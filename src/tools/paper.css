@@ -1,0 +1,250 @@
+.paper-preview {
+  width: 100%;
+  position: relative;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.paper-preview > div {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.paper {
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  overflow: hidden;
+  padding: var(--c-padding);
+  background-color: var(--c-bg);
+  color: var(--c-text);
+  font-family: -apple-system, 'PingFang SC', system-ui, sans-serif;
+  font-size: 18px;
+  text-align: left;
+  line-height: 1.72;
+  border-radius: 0;
+  color-scheme: light;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  font-weight: 400;
+  isolation: isolate;
+  flex-shrink: 0;
+}
+.paper,
+.paper * {
+  box-sizing: border-box;
+}
+.paper .tiptap,
+.paper .content-text {
+  font: inherit;
+  line-height: inherit;
+  color: inherit;
+  position: relative;
+  min-height: 1em;
+  white-space: pre-wrap;
+}
+.paper :is(p, h1, h2, h3, ul, ol, blockquote) {
+  margin: 0;
+  font-family: inherit;
+}
+.paper h1 {
+  color: var(--c-accent);
+  font-weight: 750;
+  font-size: 40px;
+  letter-spacing: -1.5px;
+  line-height: 1.32;
+  margin: 3px 0 5px;
+}
+.paper h2 {
+  color: var(--c-accent);
+  font-size: 28px;
+  margin-bottom: 6px;
+  line-height: 1.45;
+}
+.paper h3 {
+  color: var(--c-accent);
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 700;
+}
+.paper strong {
+  font-weight: 750;
+}
+.paper p {
+  font-size: inherit;
+  line-height: inherit;
+  min-height: 1em;
+}
+.paper ul,
+.paper ol {
+  padding-left: 18px;
+}
+.paper li::marker {
+  font-size: 0.7em;
+  color: var(--c-accent);
+}
+.paper mark {
+  color: inherit;
+  background: var(--c-marker);
+  padding: 0;
+}
+.paper blockquote {
+  padding-left: 12px;
+  border-left: 3px solid var(--c-accent);
+}
+.paper code {
+  font: inherit;
+}
+.paper .tiptap {
+  caret-color: var(--c-accent);
+}
+.paper .tiptap ::selection {
+  background: #7eb6ec99;
+}
+.design-clean {
+  justify-content: center;
+  text-align: center;
+}
+.design-clean h1,
+.design-editorial h1,
+.design-magazine h1 {
+  font-family: 'Songti SC', serif;
+  font-weight: 650;
+}
+.design-ink:before {
+  content: '';
+  height: 75%;
+  width: 2px;
+  position: absolute;
+  background: var(--c-accent);
+  left: 14px;
+  top: 32px;
+}
+.design-banner,
+.design-nightband,
+.design-headline,
+.design-marker_big,
+.design-quote {
+  justify-content: center;
+}
+.design-nightband,
+.design-banner {
+  background-image: linear-gradient(108deg, transparent 60%, var(--c-marker) 60% 77%, var(--c-accent) 77%);
+  padding-right: 38%;
+}
+.paper.design-nightband h1,
+.paper.design-banner h1 {
+  font-size: 44px;
+}
+.design-editorial {
+  border-top: 12px solid var(--c-accent);
+  justify-content: flex-end;
+}
+.design-editorial:before {
+  content: "EDITOR'S NOTE";
+  position: absolute;
+  right: 28px;
+  top: 20px;
+  letter-spacing: 3px;
+  font: 600 11px Arial;
+}
+.design-magazine {
+  font-family: 'Songti SC', serif;
+}
+.design-magazine h3 {
+  border-bottom: 1px solid var(--c-text);
+  padding-bottom: 8px;
+  margin-bottom: 6px;
+}
+.design-headline h1,
+.design-marker_big h1 {
+  font-size: 56px;
+  font-weight: 850;
+  line-height: 1.18;
+}
+.design-story {
+  background-image: linear-gradient(168deg, var(--c-marker) 16%, transparent 16%);
+  justify-content: center;
+}
+.design-quote {
+  font-family: Georgia, 'Songti SC', serif;
+}
+.design-quote:before {
+  content: '“';
+  color: var(--c-accent);
+  font-size: 86px;
+  font-weight: 800;
+  line-height: 0.75;
+}
+.design-marker h1,
+.design-marker_big h1 {
+  color: var(--c-text);
+  background: linear-gradient(transparent 55%, var(--c-marker) 55% 88%, transparent 88%);
+  display: inline;
+  box-decoration-break: clone;
+}
+.design-marker_big {
+  text-align: center;
+}
+.design-note {
+  padding-top: 54px;
+}
+.design-note:before {
+  content: '';
+  background: #ccb48a85;
+  transform: rotate(-5deg);
+  position: absolute;
+  width: 110px;
+  height: 26px;
+  top: 10px;
+  left: 34%;
+}
+.design-memo,
+.design-applenote {
+  padding-top: 56px;
+}
+.design-memo:before,
+.design-applenote:before {
+  position: absolute;
+  top: 17px;
+  left: 24px;
+  font-size: 14px;
+  content: '‹  备忘录';
+  color: #b68020;
+}
+.design-applenote:after {
+  position: absolute;
+  top: 15px;
+  right: 24px;
+  font-size: 21px;
+  content: '⋯';
+  color: #b68020;
+}
+.design-applenote h1 {
+  color: var(--c-text);
+  font-size: 32px;
+}
+.design-notebook,
+.texture-lines {
+  background-image: repeating-linear-gradient(0deg, transparent 0 29px, #8b82782e 29px 30px);
+}
+.design-notebook {
+  padding-left: 42px;
+}
+.design-notebook:before {
+  position: absolute;
+  left: 8px;
+  top: 14px;
+  bottom: 14px;
+  content: '';
+  width: 12px;
+  background: radial-gradient(circle at center, #1a1922a8 4px, transparent 4.5px) 0 0/12px 26px;
+}
+.texture-grid {
+  background-image:
+    linear-gradient(#81786b22 1px, transparent 1px), linear-gradient(90deg, #81786b22 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+.texture-dots {
+  background-image: radial-gradient(#8278634f 1px, transparent 1px);
+  background-size: 13px 13px;
+}

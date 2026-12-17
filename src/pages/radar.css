@@ -1,0 +1,133 @@
+.radar-nav {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+  padding: 8px 0;
+  background: var(--bg);
+  position: sticky;
+  top: var(--top);
+  z-index: 12;
+}
+.radar-nav a {
+  display: grid;
+  gap: 2px;
+  border: 1px solid var(--border);
+  background: var(--paper);
+  padding: 8px 12px;
+  border-radius: var(--rad);
+}
+.radar-nav a[aria-current],
+.radar-nav a:hover {
+  background: var(--aqua);
+  border-color: var(--accent);
+  color: var(--info);
+}
+.radar-nav b {
+  font-weight: 500;
+}
+.radar-nav small {
+  color: var(--muted);
+}
+.radar-block {
+  margin-top: 26px;
+  scroll-margin-top: 90px;
+}
+.radar-h b {
+  font-size: 22px;
+  color: var(--info);
+}
+.radar-h h2 {
+  font-size: 20px;
+}
+.radar-h p {
+  margin: 4px 0 0 42px;
+}
+.formula-flow {
+  margin-left: 47px;
+}
+.formula {
+  scroll-margin-top: 78px;
+}
+.formula-content {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.formula-content > div + div {
+  border-left: 1px solid var(--border);
+}
+.formula-content .box-pad + .list-row {
+  padding-top: 0;
+}
+.formula-content ol {
+  line-height: 26px;
+  color: var(--muted);
+}
+.formula-content .pre {
+  line-height: 26px;
+}
+.formula-content .mini-post {
+  gap: 4px;
+}
+.formula-content .list-row {
+  padding: 12px 16px;
+}
+.formula-content .stack.box-pad {
+  padding-top: 20px;
+}
+@media (max-width: 950px) {
+  .formula-content {
+    grid-template-columns: 1fr;
+  }
+  .formula-content > div + div {
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+  .radar-nav {
+    display: flex;
+    overflow: auto;
+  }
+  .radar-nav a {
+    flex: none;
+  }
+  .formula-flow {
+    margin-left: 0;
+  }
+  .radar-h p {
+    margin-left: 0;
+  }
+  .radar-nav small {
+    display: none;
+  }
+  .radar-nav b {
+    font-size: 13px;
+  }
+  .radar-nav {
+    gap: 6px;
+  }
+  .radar-nav a {
+    padding: 7px;
+  }
+  .radar-h h2 {
+    font-size: 18px;
+  }
+}
+
+.formula-labels .tag,
+.formula .box-head .line > .tag {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.formula .box-head > .between > .line:first-child {
+  min-width: 0;
+}
+@media (max-width: 600px) {
+  .formula .box-head > .between > .line:first-child {
+    flex-basis: 100%;
+  }
+  .formula .box-head > .between {
+    gap: 7px;
+  }
+  .formula-labels {
+    margin-left: 40px;
+  }
+}

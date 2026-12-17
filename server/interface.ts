@@ -1,0 +1,329 @@
+import { editionPosts, editionAccounts, findEdition } from '../shared/editions.ts'
+import { formulas } from '../shared/formulas.ts'
+import { statusFor } from './collection.ts'
+import express from 'express'
+import { z } from 'zod'
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+import { tools, isPostTool } from '../shared/interface.ts'
+import {
+  appearances,
+  rankAccounts,
+  rankPosts,
+  byAuthor,
+  engagement,
+  multiple,
+  pace,
+  quality,
+  original,
+  trackedOriginal,
+  articleActions,
+  dailyWindow,
+} from '../shared/analytics.ts'
+import { patternStats, trendingTopics, coverage } from '../shared/radar.ts'
+import { DAY, dateKey, same, slug } from '../shared/types.ts'
+import type { Workshop, Post } from '../shared/types.ts'
+import { byKey, hash, get, put, requireThat, logCall } from './store.ts'
+import { generate, aiRequest } from './grok.ts'
+export async function breakdown(p: Post) {
+  const id = hash(p.id + '|' + (p.article || p.text))
+  const cached = get<string>('breakdown', id)
+  if (cached) return cached
+  const result = await generate({
+    op: 'breakdown',
+    text: JSON.stringify({
+      title: p.title,
+      text: (p.article || p.text).slice(0, 22000),
+      source: p.source,
+      views: p.views,
+      bookmarks: p.bookmarks,
+      quotes: p.quotes,
+      replies: p.replies,
+    }),
+  })
+  put('breakdown', id, result)
+  return result
+}
+const params = z.object({
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  q: z.string().max(250).optional(),
+  window: z.enum(['1h', '6h', '24h', '72h', '7d', '30d', 'all']).optional(),
+  axis: z.enum(['structure', 'opening', 'form', 'topic', 'closing', 'type']).optional(),
+  channel: z.string().max(30).optional(),
+  sort: z.string().max(30).optional(),
+  structure: z.string().max(80).optional(),
+  tab: z.string().max(40).optional(),
+  zone: z.string().max(30).optional(),
+  action: z.string().max(30).optional(),
+  board: z.string().max(40).optional(),
+  date: z.iso.date().optional(),
+  period: z.enum(['day', 'week']).optional(),
+  handle: z.string().max(40).optional(),
+  id: z.string().max(24).optional(),
+  text: z.string().max(5000).optional(),
+  language: z.string().max(50).optional(),
+  style: z.string().max(80).optional(),
+  strength: z.string().max(70).optional(),
+})
+export async function queryTool(name: string, input: unknown, w: Workshop) {
+  const q = params.parse(input),
+    at = w.dataAt,
+    limit = q.limit ?? 20
+  const posts = w.posts,
+    who = w.me
+  function item(p: Post, index: number) {
+    const { views, likes, replies, reposts, quotes, bookmarks } = p
+    const rate = pace(p, at)
+    return {
+      rank: index + 1,
+      id: p.id,
+      url: p.url,
+      created_at: new Date(p.at).toISOString(),
+      author: { handle: p.handle, name: p.name, followers: p.followers ?? null },
+      form: p.form,
+      text: p.text.slice(0, 280),
+      text_truncated: p.text.length > 280,
+      metrics: { views, likes, replies, reposts, quotes, bookmarks },
+      weighted_engagement: engagement(p),
+      mult: multiple(p, at, false),
+      surge_per_hour: rate?.value ?? null,
+      surge_method: !rate ? null : rate.estimated ? 'estimated_from_publish_time' : 'measured',
+      surge_interval_minutes: rate ? Math.round(rate.elapsed / 60000) : null,
+      last_observed_at: new Date(p.fetched).toISOString(),
+      source: p.source,
+      ...(p.form === '长文'
+        ? {
+            title: p.title,
+            quality: quality(p, posts, at),
+            actions: articleActions(
+              p,
+              posts.filter((x) => x.form === '长文'),
+            ),
+          }
+        : {}),
+    }
+  }
+  const paged = (items: unknown[]) => ({
+    total: items.length,
+    truncated: items.length > limit,
+    items: items.slice(0, limit),
+  })
+  const pack = (rows: Post[]) => ({ ...paged(rows), items: rows.slice(0, limit).map(item) })
+  const date = q.date || dateKey(at)
+  switch (name) {
+    case 'whoami':
+      return { handle: who.handle, name: who.name, access: 'local', read_only: true }
+    case 'get_data_status': {
+      const { enabled, running, paused, totals, queue } = statusFor(who.id)
+      return {
+        collection: {
+          enabled,
+          paused: !!paused,
+          running: running?.kind ?? null,
+          last_24h: totals,
+          sources: queue
+            .filter((f) => f.kind !== 'reports')
+            .map((f) => ({
+              kind: f.kind,
+              last_success: f.success ? new Date(f.success).toISOString() : null,
+              status: f.last?.status ?? null,
+              interval_minutes: f.interval,
+              next: enabled && !paused && f.due ? new Date(f.due).toISOString() : null,
+            })),
+        },
+        revision: w.revision,
+        sealed_editions: w.editions.length,
+        posts: posts.length,
+        accounts: w.people.length,
+        as_of: new Date(at).toISOString(),
+        calls: w.visits.filter((v) => dateKey(v.at) === dateKey()).length,
+      }
+    }
+    case 'search_posts':
+      requireThat(q.q?.trim(), '请指定关键词 q')
+      return pack(
+        posts.filter(
+          (p) =>
+            original(p) &&
+            at - p.at <= 30 * DAY &&
+            (p.text + ' ' + (p.title || '') + ' ' + p.handle).toLowerCase().includes(q.q!.toLowerCase()),
+        ),
+      )
+    case 'get_hot_posts':
+    case 'get_post_ranking':
+    case 'get_article_ranking':
+      return pack(rankPosts(posts, at, { ...q, articles: name === 'get_article_ranking' }))
+    case 'get_account_ranking': {
+      const rows = rankAccounts(w.people, posts, at, q.board, q.window)
+      if (q.board === 'growth' && rows.length < 10)
+        return { ...paged([]), accumulating: true, observed: rows.length, minimum: 10 }
+      return paged(rows.slice(0, 50))
+    }
+    case 'get_account': {
+      const h = slug(q.handle ?? ''),
+        person = w.people.find((p) => same(p.handle, h))
+      requireThat(person, '未找到这个账号')
+      return {
+        profile: person,
+        achievements: appearances(posts, at, h, 'day', w.editions),
+        ...pack(
+          byAuthor(posts, h)
+            .filter(original)
+            .sort((a, b) => (b.views ?? 0) - (a.views ?? 0)),
+        ),
+      }
+    }
+    case 'get_post':
+    case 'breakdown_post': {
+      const p = posts.find((p) => p.id === q.id)
+      requireThat(p, '未找到此帖')
+      return name === 'get_post'
+        ? {
+            ...item(p, 0),
+            history: p.history,
+            appearances: appearances(posts, at, p.handle, 'day', w.editions).items.filter(
+              (x) => x.postId === p.id,
+            ),
+          }
+        : { id: p.id, report: await breakdown(p) }
+    }
+    case 'get_daily_board': {
+      const weekly = q.period === 'week'
+      const edition = findEdition(w.editions, date, weekly)
+      const { freeze } = dailyWindow(date, weekly)
+      const period = {
+        state: edition ? 'sealed' : freeze > at ? 'live' : 'reconstructed',
+        cutoff: new Date(freeze).toISOString(),
+        sealed_at: edition ? new Date(edition.sealed).toISOString() : null,
+      }
+      if (q.board === 'accounts' || q.board === 'growth')
+        return { period, ...paged(editionAccounts(w, date, weekly, q.board === 'growth')) }
+      return { period, ...pack(editionPosts(w, date, weekly, q.board === 'articles', q.channel)) }
+    }
+    case 'get_daily_champions': {
+      const weekly = q.period === 'week',
+        end = dailyWindow(date, weekly).from
+      const days = Array.from({ length: limit }, (_, i) => dateKey(end - i * DAY * (weekly ? 7 : 1)))
+      const counts = new Map<string, number>()
+      const champions = days.flatMap((key) => {
+        const sealed = !!findEdition(w.editions, key, weekly)
+        if (!sealed && dailyWindow(key, weekly).freeze > at) return []
+        const rows = editionPosts(w, key, weekly, q.board === 'articles', q.channel)
+        for (const p of rows.slice(0, 20)) counts.set(p.handle, (counts.get(p.handle) || 0) + 1)
+        return rows.length ? [{ date: key, sealed, champion: item(rows[0], 0) }] : []
+      })
+      return { champions, appearances: Object.fromEntries(counts) }
+    }
+    case 'get_radar_patterns': {
+      const days = q.window === '24h' ? 1 : q.window === '72h' ? 3 : 7
+      return {
+        coverage: coverage(posts, at),
+        topic_window_days: days,
+        axis: q.axis || 'structure',
+        formulas: formulas(posts, at, w.patternCopies)
+          .filter((f) => f.live)
+          .slice(0, limit)
+          .map(
+            ({
+              name,
+              authors,
+              count,
+              measured,
+              winners,
+              delta,
+              examples,
+              generatedAt,
+              flow,
+              opening,
+              template,
+            }) => ({
+              name,
+              generated_at: generatedAt ? new Date(generatedAt).toISOString() : null,
+              flow,
+              opening,
+              template,
+              authors,
+              count,
+              measured,
+              winners,
+              delta,
+              examples: examples.map((p) => p.url),
+            }),
+          ),
+        topics: trendingTopics(posts, at, days)
+          .slice(0, limit)
+          .map(({ rows, ...t }) => t),
+        patterns: patternStats(posts.filter(trackedOriginal), at, q.axis || 'structure')
+          .slice(0, limit)
+          .map(({ rows, ...t }) => t),
+      }
+    }
+    case 'rewrite_text':
+    case 'humanize_text':
+    case 'translate_text':
+      return {
+        text: await generate(
+          aiRequest.parse({
+            ...q,
+            op: name === 'rewrite_text' ? 'rewrite' : name === 'translate_text' ? 'translate' : 'human',
+          }),
+        ),
+      }
+    default:
+      throw new Error('没有这个工具')
+  }
+}
+export function apiRouter(context: (id: string) => Workshop) {
+  const router = express.Router()
+  router.use((req, res, next) => {
+    const token = req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1]
+    const id = token && byKey(token)
+    if (!id) {
+      res.status(401).json({ ok: false, error: '需要有效的本地 API Key' })
+      return
+    }
+    res.locals.uid = id
+    next()
+  })
+  const run = async (uid: string, tool: string, params: unknown) => {
+    logCall(uid, tool)
+    const ctx = context(uid)
+    const result = await queryTool(tool, params, ctx)
+    return {
+      ok: true,
+      data: { tool, query: params, data_as_of: new Date(ctx.dataAt).toISOString(), ...result },
+      meta: { access: 'local', tool },
+    }
+  }
+  for (const [name, , path] of tools) {
+    router[isPostTool(name) ? 'post' : 'get'](
+      '/v1' + path.replace(/\{(\w+)\}/, ':$1'),
+      async (req, res) => {
+        const input = { ...req.query, ...req.body, ...req.params }
+        res.json(await run(res.locals.uid, name, input))
+      },
+    )
+  }
+  router.post('/mcp', async (req, res) => {
+    const server = new McpServer({ name: 'xworkmind-local', version: '1.0.0' })
+    for (const [name, , , description] of tools)
+      server.registerTool(name, { description, inputSchema: params.shape }, async (args) => {
+        try {
+          return {
+            content: [{ type: 'text', text: JSON.stringify(await run(res.locals.uid, name, args)) }],
+          }
+        } catch (error) {
+          return { isError: true, content: [{ type: 'text', text: (error as Error).message }] }
+        }
+      })
+    const transport = new StreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+      enableJsonResponse: true,
+    })
+    res.on('close', () => void server.close())
+    await server.connect(transport)
+    await transport.handleRequest(req, res, req.body)
+  })
+  router.all('/mcp', (_, res) => res.sendStatus(405))
+  return router
+}

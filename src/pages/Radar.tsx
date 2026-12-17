@@ -1,0 +1,623 @@
+import { useState, useEffect, useMemo } from 'react'
+import { useParams, useLocation } from 'react-router-dom'
+import { BarChart2, Crown, Flame, Lightbulb, PenLine, TrendingUp, Users } from 'lucide-react'
+import { A, fmt, clock, md, relative, t, sign, useApp, useQuery, NoData } from '../core'
+import { byAuthor, original, sum, trackedOriginal } from '../../shared/analytics'
+import {
+  topics,
+  trendingTopics,
+  patternStats,
+  matchedEffect,
+  coverage,
+  examplesByAuthor,
+  promotional,
+} from '../../shared/radar'
+import type { Axis } from '../../shared/radar'
+import { DAY } from '../../shared/types'
+import { formulaUrl, formulas } from '../../shared/formulas'
+import {
+  Box,
+  Header,
+  Tag,
+  Next,
+  Fresh,
+  CopyButton,
+  Button,
+  Modal,
+  Segments,
+  Meter,
+  Fold,
+} from '../components/ui'
+import { MiniPost } from '../components/Post'
+import { Report } from '../components/AI'
+import { Distribution } from './Account'
+import { Measures } from './Details'
+import './radar.css'
+type Formula = ReturnType<typeof formulas>[number]
+function FormulaBlock({
+  formula: f,
+  index,
+  comparable,
+}: {
+  formula: Formula
+  index: number
+  comparable: boolean
+}) {
+  const rising = comparable && f.live && f.delta > 0
+  return (
+    <Box id={'f-' + f.id} flat className="formula">
+      <div className="box-head stack-xs">
+        <div className="between">
+          <div className="line">
+            <Tag tone="warn">
+              <Crown />
+              {index + 1}
+            </Tag>
+            <h2>{f.name}</h2>
+          </div>
+          <div className="line gap4 formula-labels">
+            <Tag tone="plain">{t(f.live ? '数据归纳' : '写作模板')}</Tag>
+            <Tag tone={rising ? 'good' : 'plain'}>
+              <TrendingUp />
+              {rising ? t('起量') : t('参考')}
+            </Tag>
+          </div>
+        </div>
+        <div className="formula-flow">
+          <b>{t('公式')}</b> {f.flow}
+        </div>
+        <div className="actions small muted">
+          <Users size={14} /> {t('本周')} {f.authors} {t('位作者 ·')} {f.winners} {t('条跑赢平时')}{' '}
+          <span className={comparable && f.delta >= 0 ? 'good' : 'muted'}>
+            {!comparable
+              ? '上周跑赢 ' + (f.winners - f.delta) + ' 条，覆盖不足'
+              : f.delta === 0
+                ? t('与上周持平')
+                : '比上周' + (f.delta > 0 ? '多' : '少') + Math.abs(f.delta) + ' 条'}
+          </span>
+        </div>
+        <small className="muted">
+          {f.win != null
+            ? f.measured +
+              ' 条有作者基线，其中 ' +
+              f.winners +
+              ' 条跑赢平时' +
+              (f.measured >= 5 ? '（' + f.win + '%）' : '') +
+              '。'
+            : t('同作者可比样本不足，不估算跑赢比例。')}
+        </small>
+      </div>
+      <div className="formula-content">
+        <div className="stack box-pad">
+          <b className="small muted">{t('开头怎么写')}</b>
+          {f.generatedAt && (
+            <small className="muted">
+              模板提炼于 {md(f.generatedAt)} {clock(f.generatedAt)} · SuperGrok
+            </small>
+          )}
+          <p>{f.opening}</p>
+          <b className="small muted">{t('骨架')}</b>
+          <ol>
+            {f.flow.split('→').map((s) => (
+              <li key={s}>{s}</li>
+            ))}
+          </ol>
+          <div className="between">
+            <b className="small muted">{t('填空模板')}</b>
+            <CopyButton value={f.template} label={t('复制模板')} />
+          </div>
+          <div className="inset pre">{f.template}</div>
+          <div>
+            <A className="btn primary" to={formulaUrl(f)}>
+              <PenLine />
+              {t('照着写')}
+            </A>
+          </div>
+        </div>
+        <div>
+          <div className="small label box-pad">
+            {t('同结构参考 ·')} {f.examples.length} {t('条，不同作者')}
+          </div>
+          {f.examples.map((p) => (
+            <div key={p.id} className="list-row">
+              <MiniPost p={p} detail={false} />
+            </div>
+          ))}
+          {!f.examples.length && (
+            <div className="empty">
+              <Lightbulb />
+              {t('该结构暂无同周示例。')}
+              <A className="link" to="/rankings">
+                {t('去榜单找素材')}
+              </A>
+            </div>
+          )}
+        </div>
+      </div>
+    </Box>
+  )
+}
+function Topic() {
+  const { id } = useParams(),
+    { w } = useApp(),
+    [q, patch] = useQuery()
+  const name = id
+  const period = q.get('window') || '7d'
+  const row = topics(
+    w.posts,
+    w.dataAt,
+    period === '24h' ? 1 : period === '72h' ? 3 : period === '30d' ? 30 : 7,
+  ).find((v) => v.name === name)
+  const sort = q.get('sort') || 'views'
+  const rows = [...(row?.rows || [])].sort((a, b) =>
+    sort === 'time'
+      ? b.at - a.at
+      : sort === 'bookmarks'
+        ? (b.bookmarks ?? 0) - (a.bookmarks ?? 0)
+        : sort === 'replies'
+          ? (b.replies ?? 0) - (a.replies ?? 0)
+          : (b.views ?? 0) - (a.views ?? 0),
+  )
+  return (
+    <>
+      <Header
+        title={name || '话题详情'}
+        sub={t('已收录的相关讨论和写法')}
+        side={
+          <A to="/radar#topics" className="link">
+            {t('← 范式雷达')}
+          </A>
+        }
+      />
+      <div className="between">
+        <Segments
+          value={period}
+          items={{ '24h': '24 小时', '72h': '3 天', '7d': '7 天', '30d': '30 天' }}
+          onChange={(window) => patch({ window })}
+        />
+      </div>
+      {row ? (
+        <div className="stack-lg mt">
+          <Measures
+            items={[
+              ['参与作者', row.authors],
+              ['帖子', row.count],
+              ['曝光', fmt(row.views)],
+              ['收藏', fmt(sum(rows, (p) => p.bookmarks))],
+            ]}
+          />
+          <Box
+            title={t('参与作者')}
+            sub={'最早收录 @' + row.starter + ' · ' + md(row.first) + ' · 每位作者仅出现一次'}
+          >
+            <div className="actions">
+              {examplesByAuthor(
+                row.rows.filter((p) => !promotional(p)),
+                row.authors,
+              ).map((p) => (
+                <A to={'/u/' + p.handle} className="link small" key={p.handle.toLowerCase()}>
+                  @{p.handle}
+                </A>
+              ))}
+            </div>
+          </Box>
+          <Box
+            title={t('就这个写')}
+            icon={PenLine}
+            extra={
+              <A className="btn primary" to={'/studio?topic=' + row.id + '&start=radar_topic'}>
+                {t('带素材去写作台')}
+              </A>
+            }
+          >
+            <Report
+              label={t('分析话题切入点')}
+              op="playbook"
+              text={
+                row.name +
+                '\n' +
+                rows
+                  .slice(0, 14)
+                  .map((p) => p.text.slice(0, 120) + ' ' + p.url)
+                  .join('\n')
+              }
+            />
+          </Box>
+          <Box
+            title={t('代表帖子')}
+            icon={Flame}
+            extra={
+              <Segments
+                value={sort}
+                items={{ views: '曝光', bookmarks: '收藏', replies: '回复', time: '最新' }}
+                onChange={(sort) => patch({ sort })}
+              />
+            }
+            flat
+          >
+            {rows.map((p, i) => (
+              <div className="list-row" key={p.id}>
+                <MiniPost p={p} index={i} />
+              </div>
+            ))}
+          </Box>
+        </div>
+      ) : (
+        <NoData>{t('没有找到这个话题的可用样本。')}</NoData>
+      )}
+    </>
+  )
+}
+function Evidence({ pool }: { pool: import('../../shared/types').Post[] }) {
+  const { w } = useApp()
+  const [axis, choose] = useState<Axis>('structure')
+  const patterns = useMemo(
+    () =>
+      patternStats(pool, w.dataAt, axis).map((r) => ({
+        ...r,
+        ...matchedEffect(pool, w.dataAt, axis, r.name),
+      })),
+    [pool, w.dataAt, axis],
+  )
+  return (
+    <div className="stack">
+      <p>
+        {t(
+          '命中指浏览超过作者自身近期已定型作品的第 75 百分位。每位作者需要至少 10 条可比记录，并且用过和未用过这种写法的帖子各至少 3 条。',
+        )}
+      </p>
+      <p>
+        {t(
+          '同作者命中率差按两组样本量加权。至少 10 位合格作者时按作者重采样 2,000 次得到 95% 区间。仅表示关联，不能据此认定因果。',
+        )}
+      </p>
+      <Segments
+        value={axis}
+        items={{ structure: '结构', form: '格式', opening: '开头', closing: '收尾', type: '原创与引用' }}
+        onChange={(key) => choose(key as Axis)}
+      />
+      <div className="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              {['标签', '近 7 天帖子', '作者', '可比作者', '同作者差异', '95% 区间', '本周中位浏览'].map(
+                (v) => (
+                  <th key={v}>{t(v)}</th>
+                ),
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            {patterns.map((p) => (
+              <tr key={p.name}>
+                <td>{p.name}</td>
+                <td>{p.count}</td>
+                <td>{p.authors}</td>
+                <td>{p.n}</td>
+                <td>
+                  {p.diff != null && p.n >= 10
+                    ? sign(Math.round(p.diff * 100)) + ' 个百分点'
+                    : t('样本不足')}
+                </td>
+                <td>
+                  {p.low != null && p.high != null
+                    ? Math.round(p.low * 100) + '% ～ ' + Math.round(p.high * 100) + '%'
+                    : '—'}
+                </td>
+                <td>{fmt(p.median)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted">
+        {t(
+          '结构、格式等来自已导入标签或文本特征。本地没有原站人工抽查结果。模板库为独立编写，按实际样本匹配示例。',
+        )}
+      </p>
+      <Next to="/methodology/patterns">{t('查看计算方法')}</Next>
+    </div>
+  )
+}
+export default function Radar() {
+  const { id } = useParams()
+  return id ? <Topic /> : <Overview />
+}
+function Overview() {
+  const { w } = useApp(),
+    [q, patch] = useQuery(),
+    hash = useLocation().hash
+  const [expanded, set] = useState(false),
+    [topicMore, more] = useState(false),
+    [current, active] = useState('radar-formulas'),
+    [focus, show] = useState<{ axis: Axis; name: string }>()
+  const at = w.dataAt,
+    win = q.get('window') || '7d',
+    sort = q.get('sort') || 'authors'
+  const mine = byAuthor(w.posts, w.me.handle).filter(original)
+  const pool = useMemo(() => w.posts.filter(trackedOriginal), [w.posts])
+  const weekly = useMemo(() => coverage(pool, at), [pool, at])
+  const topicDays = win === '24h' ? 1 : win === '72h' ? 3 : 7
+  const compare = topicDays === 7 ? weekly : coverage(pool, at, topicDays)
+  const cards = useMemo(() => formulas(w.posts, at, w.patternCopies), [w.posts, at, w.patternCopies])
+  const live = cards.filter((f) => f.live),
+    templates = cards.filter((f) => !f.live),
+    liveCount = live.length
+  const rows = trendingTopics(pool, at, topicDays).sort((a, b) =>
+    sort === 'growth'
+      ? b.growth - a.growth
+      : sort === 'posts'
+        ? b.count - a.count
+        : sort === 'latest'
+          ? b.first - a.first
+          : b.authors - a.authors,
+  )
+  const anchors = [
+    ['radar-formulas', '本周公式', liveCount + ' 组趋势 · ' + (cards.length - liveCount) + ' 个模板'],
+    ['patterns', '四个榜', '这周比上周'],
+    ['topics', '话题', rows.length + ' 个话题'],
+    ['your-writing', '你的写法', '按你的帖子对照'],
+    ['evidence', '依据', '统计细节'],
+  ]
+  const axes: Record<string, string> = {
+    structure: '公式（结构）',
+    opening: '开头钩子',
+    form: '格式',
+    topic: '话题',
+  }
+  useEffect(() => {
+    if (hash.startsWith('#f-') && cards.findIndex((f) => '#f-' + f.id === hash) > 2) set(true)
+  }, [hash])
+  useEffect(() => {
+    const update = () => {
+      const m = anchors.findLast(
+        ([key]) => (document.getElementById(key)?.getBoundingClientRect().top ?? 1000) < 200,
+      )
+      active(m?.[0] || 'radar-formulas')
+    }
+    window.addEventListener('scroll', update, { passive: true })
+    return () => window.removeEventListener('scroll', update)
+  }, [])
+  const section = (i: number, title: string, sub: string) => (
+    <header className="radar-h">
+      <div className="line gap12">
+        <b>0{i}</b>
+        <h2>{title}</h2>
+      </div>
+      <p className="muted">{sub}</p>
+    </header>
+  )
+  return (
+    <>
+      <Header
+        title={t('范式雷达')}
+        sub={
+          '这周什么公式在起量 · 近 7 天收录 ' +
+          weekly.current.authors +
+          ' 位作者的 ' +
+          weekly.current.count +
+          ' 条原创和引用。对照上期 ' +
+          weekly.previous.authors +
+          ' 位作者、' +
+          weekly.previous.count +
+          ' 条。'
+        }
+        side={<Fresh />}
+      />
+      <nav className="radar-nav">
+        {anchors.map(([key, name, sub], i) => (
+          <a key={key} href={'#' + key} aria-current={current === key ? 'location' : undefined}>
+            <b>
+              0{i + 1}　{t(name)}
+            </b>
+            <small>{sub}</small>
+          </a>
+        ))}
+      </nav>
+      <div className="radar-block stack" id="radar-formulas">
+        {section(
+          1,
+          '本周爆款公式',
+          '只用近 7 天跑赢各自作者平时水平的作品归纳。每组至少两位作者，例子按作者去重。',
+        )}
+        <div className="small muted line wrap">
+          {t('样本更新于')} {md(at)}{' '}
+          {new Date(at).toLocaleTimeString('zh-CN', {
+            hour: '2-digit',
+            minute: '2-digit',
+            timeZone: 'Asia/Shanghai',
+          })}{' '}
+          · 每天至少两位作者的时段，本周 {weekly.current.observed}/7 天，上周 {weekly.previous.observed}/7
+          天
+          {!weekly.comparable && (
+            <A className="link" to="/settings#collection">
+              有缺口，查看回补进度 →
+            </A>
+          )}
+        </div>
+        {!live.length && (
+          <p className="inset muted">
+            本周还没有两个不同作者用同一写法跑赢各自基线。可到后台回补作者历史。
+          </p>
+        )}
+        {live.slice(0, expanded ? liveCount : 3).map((f, i) => (
+          <FormulaBlock key={f.id} formula={f} index={i} comparable={weekly.comparable} />
+        ))}
+        {liveCount > 3 && (
+          <Button onClick={() => set(!expanded)}>
+            {expanded ? t('收起其他公式') : '还有 ' + (liveCount - 3) + ' 个公式'}
+          </Button>
+        )}
+        <Fold
+          title={'常用写作模板 · ' + templates.length + ' 个（不参与本周排名）'}
+          open={templates.some((f) => hash === '#f-' + f.id)}
+        >
+          <div className="cols-2">
+            {templates.map((f) => (
+              <div key={f.id} className="inset stack-sm" id={'f-' + f.id}>
+                <div className="between">
+                  <b>{f.name}</b>
+                  <CopyButton value={f.template} label={t('复制模板')} />
+                </div>
+                <p className="muted small">{f.flow}</p>
+                <div className="pre">{f.template}</div>
+                <A className="link" to={formulaUrl(f)}>
+                  照着写 →
+                </A>
+              </div>
+            ))}
+          </div>
+        </Fold>
+      </div>
+      <div className="radar-block stack" id="patterns">
+        {section(
+          2,
+          '四个榜：这周比上周',
+          '按跑赢作者平时的作品数排序。涨跌是两周跑赢比例之差，点击可查看参与计算的帖子。',
+        )}
+        <div className="cols-4">
+          {Object.entries(axes).map(([key, name]) => {
+            const stats = patternStats(pool, at, key as Axis)
+            return (
+              <Box key={name} title={name} icon={BarChart2} flat>
+                {stats.slice(0, 8).map((row) => (
+                  <button
+                    key={row.name}
+                    onClick={() => show({ name: row.name, axis: key as Axis })}
+                    className="list-row between full left"
+                  >
+                    <div className="grow stack-xs">
+                      <b>{row.name}</b>
+                      <small className="muted">
+                        跑赢 {row.winners} / {row.measured} · {row.win == null ? '样本不足' : row.win + '%'}
+                      </small>
+                      <Meter value={row.winners} max={Math.max(1, stats[0].winners)} />
+                    </div>
+                    <div className="right">
+                      <b
+                        className={
+                          row.rateChange == null || !weekly.comparable
+                            ? 'muted'
+                            : row.rateChange < 0
+                              ? 'bad'
+                              : 'good'
+                        }
+                      >
+                        {row.rateChange == null || !weekly.comparable
+                          ? '—'
+                          : sign(row.rateChange) + ' 个百分点'}
+                      </b>
+                      <div className="muted small">
+                        上期 {row.priorWins} / {row.priorMeasured}
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </Box>
+            )
+          })}
+        </div>
+      </div>
+      <div className="radar-block stack" id="topics">
+        {section(3, '大家在发什么', '同话题的不同作者和代表帖。样本覆盖有限，数量不代表全网。')}
+        <div className="between">
+          <Segments
+            value={win}
+            items={{ '24h': '24 小时', '72h': '72 小时', '7d': '7 天' }}
+            onChange={(window) => patch({ window })}
+          />
+          <Segments
+            value={sort}
+            items={{ authors: '作者数', latest: '最新出现', posts: '帖子数', growth: '新增作者' }}
+            onChange={(sort) => patch({ sort })}
+          />
+        </div>
+        <div className="between small muted">
+          <span>
+            {rows.length} 个热门话题 · {compare.current.authors} 位作者的 {compare.current.count} 条作品，
+            {sum(rows, (x) => x.count)} 条归入热门话题
+          </span>
+          <Next to="/methodology/patterns">怎么算的</Next>
+        </div>
+        {!rows.length && <NoData>当前窗口还没有至少 5 位非推广作者讨论的话题。</NoData>}
+        <div className="cols-2">
+          {rows.slice(0, topicMore ? rows.length : 6).map((r) => (
+            <Box
+              key={r.id}
+              title={
+                <span className="line wrap">
+                  <A to={'/radar/topics/' + r.id + '?window=' + win}>{r.name}</A>
+                  {at - r.first < DAY && <Tag>{t('新')}</Tag>}
+                  {r.share >= 0.1 && <Tag tone="good">{t('很多人在发')}</Tag>}
+                  {r.promotion >= 0.3 && <Tag tone="warn">{t('含较多推广')}</Tag>}
+                </span>
+              }
+              sub={
+                r.authors +
+                ' 位作者 · 占活跃作者 ' +
+                (r.share * 100).toFixed(1) +
+                '% · ' +
+                r.count +
+                ' 条 · 最早 @' +
+                r.starter +
+                ' ' +
+                relative(r.first, at) +
+                (compare.comparable
+                  ? ' · 较上期 ' + sign(r.growth) + ' 位作者，' + sign(r.delta) + ' 条帖子'
+                  : ' · 上期收录 ' + r.previous + ' 条，覆盖不足')
+              }
+              extra={
+                <A className="btn sm stroke" to={'/studio?topic=' + r.id + '&start=radar_topic'}>
+                  {t('就这个写')}
+                </A>
+              }
+            >
+              <div className="stack-sm">
+                {r.style && (
+                  <p>
+                    「{r.style.name}」有 {r.style.measured} 条可比，其中 {r.style.winners} 条跑赢作者平时。
+                  </p>
+                )}
+                <small className="muted">按浏览量选取同话题作品，每位作者一条。</small>
+                {examplesByAuthor(r.rows.filter((p) => !promotional(p))).map((p) => (
+                  <MiniPost key={p.id} p={p} detail={false} />
+                ))}
+                <Next to={'/radar/topics/' + r.id + '?window=' + win}>{t('查看全部相关帖子')}</Next>
+              </div>
+            </Box>
+          ))}
+        </div>
+        {rows.length > 6 && (
+          <Button onClick={() => more(!topicMore)}>
+            {topicMore ? t('收起话题') : '还有这些话题 · ' + (rows.length - 6)}
+          </Button>
+        )}
+      </div>
+      <div id="your-writing" className="radar-block stack">
+        {section(4, '你的写法', '把这周的发布记录和榜单中的写法对照。')}
+        <Distribution posts={mine} at={at} />
+        <Next to="/account?tab=profile">{t('定位与写法')}</Next>
+      </div>
+      <div id="evidence" className="radar-block stack">
+        {section(5, '依据', '读数据时，先看覆盖了多少位作者。')}
+        <Fold defer title={t('展开依据：同作者对比、标签可信度、样本说明、统计表')}>
+          <Evidence pool={pool} />
+        </Fold>
+      </div>
+      {focus && (
+        <Modal title={focus.name + ' · 证据帖'} close={() => show(undefined)} wide>
+          <div className="stack">
+            {patternStats(pool, at, focus.axis)
+              .find((r) => r.name === focus.name)
+              ?.rows.slice(0, 15)
+              .map((p) => (
+                <div className="list-row" key={p.id}>
+                  <MiniPost p={p} />
+                </div>
+              ))}
+          </div>
+        </Modal>
+      )}
+    </>
+  )
+}

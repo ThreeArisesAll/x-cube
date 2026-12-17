@@ -1,0 +1,348 @@
+.top {
+  height: var(--top);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--bg);
+  padding: 0 34px 0 16px;
+  position: sticky;
+  top: 0;
+  z-index: 35;
+}
+.brand,
+.top-trigger,
+.top-actions {
+  display: flex;
+  align-items: center;
+}
+.brand {
+  gap: 10px;
+  white-space: nowrap;
+}
+.brand strong {
+  font-size: 14px;
+  letter-spacing: 0.01em;
+}
+.brand img {
+  width: 32px;
+  height: 32px;
+}
+.top-actions {
+  gap: 14px;
+  font-size: 12px;
+}
+.top-trigger {
+  min-height: 32px;
+  gap: 8px;
+  padding: 2px 10px;
+  border-radius: 4px;
+  color: var(--muted);
+}
+.top-trigger b {
+  font-weight: 500;
+}
+.top-trigger:last-child {
+  padding-right: 6px;
+}
+.frame {
+  display: flex;
+  align-items: flex-start;
+}
+.rail {
+  position: sticky;
+  top: var(--top);
+  padding: 24px 12px 16px;
+  display: flex;
+  gap: 16px;
+  flex-direction: column;
+  width: var(--rail);
+  height: calc(100dvh - var(--top));
+  overflow-y: auto;
+  flex-shrink: 0;
+  z-index: 10;
+  scrollbar-width: thin;
+}
+.nav-entry + .nav-entry {
+  margin-top: 4px;
+}
+.nav-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 8px 12px;
+  line-height: 22px;
+  font-size: 14px;
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-radius: var(--btn-rad);
+}
+.nav-link[aria-current='page'] {
+  background: var(--soft);
+  font-weight: 500;
+  color: var(--accent-ink);
+}
+.nav-sep {
+  border-top: 1px solid var(--faint);
+  margin-top: 12px;
+  padding: 14px 12px 4px;
+  color: var(--sub);
+  font-size: 12px;
+  line-height: 18px;
+}
+.rail-bottom {
+  margin-top: auto;
+  display: grid;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.author {
+  border: 1px solid var(--faint);
+  border-radius: 5px;
+  padding: 8px 10px;
+  line-height: 16px;
+  background: color-mix(in srgb, var(--paper) 60%, transparent);
+}
+.author:hover {
+  background: var(--paper);
+}
+.collapse {
+  padding: 6px 12px;
+  justify-content: flex-start;
+  gap: 12px;
+  border-radius: 4px;
+}
+.shell main {
+  padding: 24px 32px 64px 8px;
+  flex: 1;
+}
+.page {
+  max-width: 1440px;
+  margin-inline: auto;
+  width: 100%;
+}
+.tabbar {
+  display: none;
+}
+.skip {
+  position: fixed;
+  left: 10px;
+  top: -100px;
+  color: var(--accent-ink);
+  background: var(--paper);
+  padding: 6px 12px;
+}
+.skip:focus {
+  top: 8px;
+}
+.menu-holder {
+  position: relative;
+}
+.menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  border-radius: 5px;
+  background: var(--paper);
+  border: 1px solid var(--border);
+  padding: 5px;
+  width: 240px;
+  max-width: calc(100vw - 28px);
+  max-height: calc(100dvh - 68px);
+  overflow: auto;
+  z-index: 42;
+}
+.menu small {
+  display: block;
+  color: var(--sub);
+  font-weight: 400;
+}
+.menu > small {
+  margin: 5px 9px 3px;
+}
+.menu-row,
+.menu-action {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 6px 9px;
+  border-radius: 4px;
+  gap: 10px;
+  text-align: left;
+  font-size: 14px;
+  width: 100%;
+}
+.menu-row > :first-child {
+  width: 16px;
+  flex: none;
+}
+.menu-row[aria-checked='true'] {
+  font-weight: 500;
+}
+.palette {
+  display: flex;
+  width: 40px;
+  height: 16px;
+  border: 1px solid var(--border);
+}
+.palette i {
+  flex: 1;
+}
+.lang-option {
+  padding-left: 1px;
+}
+.menu hr {
+  margin: 5px;
+}
+.identity {
+  font-size: 14px;
+  padding: 10px;
+}
+.menu-action {
+  min-height: 38px;
+}
+.collapsed {
+  --rail: 56px;
+}
+.collapsed .rail {
+  padding-inline: 8px;
+  align-items: center;
+}
+.collapsed .rail .nav-link,
+.collapsed .collapse {
+  width: 40px;
+  justify-content: center;
+  padding-inline: 0;
+}
+.collapsed .rail :is(.nav-link span, .nav-sep span, .author, .collapse span) {
+  display: none;
+}
+.collapsed .nav-sep {
+  padding: 0;
+  margin: 12px 0;
+}
+:root[data-density='compact'] .rail {
+  padding-top: 16px;
+}
+:root[data-density='compact'] .nav-link {
+  min-height: 34px;
+  padding-block: 5px;
+}
+:root[data-density='compact'] main {
+  padding-top: 16px;
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .rail {
+    width: 56px;
+    padding-inline: 8px;
+    align-items: center;
+  }
+  .rail .nav-link,
+  .rail .collapse {
+    width: 40px;
+    padding-inline: 0;
+    justify-content: center;
+  }
+  .rail :is(.nav-link span, .nav-sep span, .author, .collapse) {
+    display: none;
+  }
+  .rail .nav-sep {
+    padding: 0;
+    margin: 12px 0;
+  }
+  .shell main {
+    padding-right: 20px;
+  }
+}
+@media (max-width: 767px) {
+  .top {
+    padding-inline: 16px;
+  }
+  .rail {
+    display: none;
+  }
+  .shell main {
+    padding: 24px 16px calc(88px + env(safe-area-inset-bottom));
+  }
+  .top-actions {
+    gap: 10px;
+  }
+  .top-trigger {
+    padding-inline: 6px;
+  }
+  .tabbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    background: var(--bg);
+    border-top: 1px solid var(--border);
+    padding-bottom: env(safe-area-inset-bottom);
+    z-index: 34;
+  }
+  .tabbar :is(a, button) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--muted);
+    height: 52px;
+  }
+  .tabbar a[aria-current='page'] {
+    color: var(--accent-ink);
+    font-weight: 600;
+  }
+  .mobile-nav .nav-sep {
+    padding-block: 6px 2px;
+    margin-top: 5px;
+  }
+  .mobile-nav .nav-link {
+    min-height: 34px;
+    padding-block: 4px;
+  }
+  .menu {
+    right: -8px;
+  }
+}
+@media (max-width: 360px) {
+  .top-actions {
+    gap: 4px;
+  }
+  .brand {
+    gap: 6px;
+  }
+  .top {
+    padding-inline: 12px;
+  }
+  .top-trigger {
+    padding-inline: 3px;
+  }
+  .brand strong {
+    font-size: 13px;
+  }
+  .top-actions .menu {
+    max-width: calc(100vw - 80px);
+  }
+}
+@media print {
+  .rail,
+  .top,
+  .tabbar,
+  .no-print,
+  .notices {
+    display: none !important;
+  }
+  .shell main {
+    padding: 0;
+  }
+  .box {
+    break-inside: avoid;
+  }
+}

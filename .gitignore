@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.local/
+data/*
+!data/.gitkeep
+*.log
+.DS_Store
+.env*
+!.env.example
+test-results/
+playwright-report/
+*.tsbuildinfo
+
+X创意工坊-源码.zip

@@ -1,0 +1,35 @@
+.xwm-local-polyglot,
+.xwm-local-polyglot *,
+.xwm-local-polyglot *:focus,
+.xwm-local-polyglot *:hover {
+  outline: none !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+.xwm-local-polyglot {
+  font: 14px/1.65 system-ui;
+  margin: 5px 0;
+  color: inherit;
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.xwm-local-polyglot button {
+  font: 500 12px/1.5 system-ui;
+  background: transparent;
+  border: 0;
+  color: #8e6ae7;
+  padding: 3px 8px 3px 0;
+  cursor: pointer;
+}
+.xwm-local-polyglot button:hover,
+.xwm-local-polyglot button:focus-visible {
+  text-decoration: underline;
+}
+.xwm-local-polyglot button:disabled {
+  opacity: 0.6;
+}
+.xwm-local-polyglot > div:nth-child(2):not(:empty) {
+  border-left: 2px solid #9761e7;
+  padding: 4px 8px;
+}

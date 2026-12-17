@@ -1,0 +1,9 @@
+node_modules
+dist
+.local
+data
+public
+package-lock.json
+src/tools/photos.ts
+src/messages.en.json
+

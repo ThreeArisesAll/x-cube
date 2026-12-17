@@ -1,0 +1,70 @@
+{
+  "name": "x-creative-workshop",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24.12.0"
+  },
+  "scripts": {
+    "dev": "node server/main.ts --dev",
+    "start": "node server/main.ts",
+    "service": "node scripts/service.ts",
+    "build": "tsc --noEmit && node scripts/extension.ts && vite build",
+    "check": "tsc --noEmit",
+    "test": "npm run build && node --test tests/*.test.ts",
+    "xwm": "node scripts/xwm.ts",
+    "extension": "node scripts/extension.ts",
+    "format": "prettier --write src server shared tests scripts extension index.html vite.config.ts tsconfig.json package.json"
+  },
+  "bin": {
+    "xwm": "scripts/xwm.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@napi-rs/canvas": "^1.2.1",
+    "@tiptap/core": "^3.35.2",
+    "@tiptap/extension-highlight": "^3.35.2",
+    "@tiptap/extension-text-align": "^3.35.2",
+    "@tiptap/extension-text-style": "^3.35.2",
+    "@tiptap/react": "^3.35.2",
+    "@tiptap/starter-kit": "^3.35.2",
+    "chokidar": "^6.0.1",
+    "compression": "^1.8.2",
+    "dice-coefficient": "^2.1.1",
+    "diff": "^9.0.0",
+    "dompurify": "^3.5.1",
+    "express": "^5.3.0",
+    "fflate": "^0.8.4",
+    "html-to-image": "^1.11.13",
+    "lucide-react": "^1.94.0",
+    "markdown-it": "^15.1.0",
+    "nodemailer": "^10.6.7",
+    "opencc-js": "^1.4.2",
+    "papaparse": "^5.7.2",
+    "pdf-lib": "^1.17.1",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "react-router-dom": "^7.18.8",
+    "recharts": "^3.11.3",
+    "roughjs": "^4.6.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/compression": "^1.8.1",
+    "@types/express": "^5.0.6",
+    "@types/markdown-it": "^14.2.0",
+    "@types/node": "^24.19.5",
+    "@types/nodemailer": "^8.0.2",
+    "@types/papaparse": "^5.5.3",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "prettier": "^3.10.3",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4"
+  }
+}

@@ -1,0 +1,945 @@
+import { useCollection, jobTime } from '../collection'
+import {
+  boardNames,
+  editionPosts,
+  editionAccounts,
+  findEdition,
+  recentWinners,
+} from '../../shared/editions'
+import { useEffect, useMemo, useState } from 'react'
+import { useLocation } from 'react-router-dom'
+import {
+  Trophy,
+  Flame,
+  FileText,
+  Users,
+  BookOpen,
+  ShieldAlert,
+  SlidersHorizontal,
+  Clock,
+  PenLine,
+  Zap,
+  Sparkles,
+  ScanSearch,
+  Quote,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
+  MessageCircle,
+  Share2,
+} from 'lucide-react'
+import type { Metric, Post, Signal } from '../../shared/types'
+import { metrics, windows, dateKey, DAY, dayAt } from '../../shared/types'
+import {
+  dailyWindow,
+  rankAccounts,
+  rankPosts,
+  velocity,
+  pace,
+  measuredSurge,
+  surgeLeaders,
+  articleActions,
+  quality,
+  tags,
+  sum,
+} from '../../shared/analytics'
+import {
+  A,
+  t,
+  useApp,
+  clock,
+  md,
+  fmt,
+  integer,
+  useQuery,
+  useTitle,
+  useLocal,
+  useJob,
+  NoData,
+  studioLink,
+  copy,
+  HOUR,
+} from '../core'
+import { Box, Tag, Button, Help, Segments, Fresh, Avatar, Expand } from '../components/ui'
+import { Stats, PostActions, Watch } from '../components/Post'
+import './rankings.css'
+const boards = [
+  ['推文榜', '/rankings', FileText],
+  ['账号榜', '/rankings/accounts', Users],
+  ['长文榜', '/rankings/articles', BookOpen],
+  ['风控与收益', '/rankings/signals', ShieldAlert],
+] as const
+const labels: Record<string, string> = {
+  '1h': '1 小时',
+  '6h': '6 小时',
+  '24h': '24 小时',
+  '7d': '7 天',
+  '30d': '30 天',
+  all: '全部',
+}
+const accountLabels: Record<string, string> = {
+  posts: '发帖数',
+  replies: '评论数',
+  growth: '涨粉数',
+  total_views: '总流量数',
+}
+const signalLabels: Record<string, string> = {
+  frozen: '冻结监测',
+  lost_blue: '掉蓝标监测',
+  demonetized: '疑似停分成',
+  payouts: '收益晒单',
+}
+function Position({ index }: { index: number }) {
+  return (
+    <span className={'rank-num num-' + index} title={'第 ' + (index + 1) + ' 名'}>
+      {index + 1}
+    </span>
+  )
+}
+function Author({ p }: { p: Post }) {
+  return (
+    <div className="rank-meta line small muted">
+      <A to={'/u/' + p.handle} className="line gap4" title={'@' + p.handle}>
+        <Avatar name={p.name} src={p.avatar} size={32} />
+        <b className="ellipsis">{p.name}</b>
+      </A>
+      <span>·</span>
+      <span className="nowrap">
+        {md(p.at)} {clock(p.at)}
+      </span>
+      <span className="nowrap">· {t(p.form)}</span>
+    </div>
+  )
+}
+function score(p: Post, key: string, at: number) {
+  return key === 'surge' ? velocity(p, at) : p[key as Metric]
+}
+function RankedPost({
+  p,
+  i,
+  sort,
+  view,
+  max,
+  article = false,
+  badge,
+}: {
+  p: Post
+  i: number
+  sort: string
+  view: string
+  max: number
+  article?: boolean
+  badge?: string
+}) {
+  const { w } = useApp(),
+    n = score(p, sort, w.dataAt),
+    label =
+      sort === 'surge'
+        ? pace(p, w.dataAt)?.estimated
+          ? '新帖预估 / 时'
+          : '每小时增速'
+        : metrics[sort as Metric]
+  const classes = article
+    ? articleActions(
+        p,
+        w.posts.filter((p) => p.form === '长文'),
+      )
+    : tags(p, w.dataAt)
+  const grade = article ? quality(p, w.posts, w.dataAt) : null
+  const details = '/rankings/articles/' + p.id
+  return (
+    <article
+      className={'rank-row box ' + (view === 'list' ? 'as-list ' : '') + (i < 3 ? 'podium-' + i : '')}
+    >
+      <div className="rank-first">
+        <div className="rank-ribbon">
+          <Position index={i} />
+          <Help label={t('为什么排在这')}>
+            <p>
+              {t('这一期按')}
+              {label}
+              {t('降序排列，')}
+              {p.name} {t('的这条帖子以')} {integer(n)} {t('排在第')} {i + 1}{' '}
+              {t('名。数值相同时先比较曝光，再比较帖子编号。')}
+            </p>
+            <p>{t('榜单只覆盖本地已收录的样本。指标未取到时显示「—」。')}</p>
+          </Help>
+        </div>
+        <div className="grow">
+          <Author p={p} />
+          <div className="rank-value line">
+            <strong title={integer(n)}>{fmt(n)}</strong>
+            <span className="small muted">{t(label)}</span>
+            <i>
+              <span style={{ width: (Math.max(0, n ?? 0) / Math.max(1, max)) * 100 + '%' }} />
+            </i>
+          </div>
+        </div>
+      </div>
+      <div className="rank-copy grow">
+        {article ? (
+          <>
+            <A to={details}>
+              <h2 className="clamp">{p.title || p.text}</h2>
+            </A>
+            {p.title && <p className="muted clamp">{p.text}</p>}
+          </>
+        ) : (
+          <Expand text={p.text} lines={view === 'list' ? 2 : 3} n={105} />
+        )}
+      </div>
+      <div className="rank-bottom stack-xs">
+        <div className="line wrap">
+          {badge && <Tag tone="good">{t(badge)}</Tag>}
+          {classes.map((s, k) => (
+            <Tag key={s} tone={k === 0 ? 'pink' : ''}>
+              {s === '值得评论' ? <MessageCircle /> : <Flame />}
+              {t(s)}
+            </Tag>
+          ))}
+          {article && (
+            <A to={details + '#ai-report'}>
+              <Tag tone="plain">
+                {grade ? (grade.projected ? t('预估分') : t('质量分')) + ' ' + grade.score : t('查看详情')}
+              </Tag>
+            </A>
+          )}
+        </div>
+        <Stats post={p} />
+        <PostActions p={p} from={article ? 'rankings-art-row' : 'rankings-hot-row'} />
+      </div>
+    </article>
+  )
+}
+function AccountRows({ data, label }: { data: ReturnType<typeof rankAccounts>; label: string }) {
+  if (!data.length || (label === '涨粉数' && data.length < 10))
+    return (
+      <Box flat>
+        <NoData>
+          {label === '涨粉数'
+            ? '已有 ' + data.length + ' 个账号具备两端快照。达到 10 个后开放涨粉榜。'
+            : label === '评论数'
+              ? '需要两个时点的账号发帖总数才能推算发出的评论，缺失时保留为空。'
+              : '这个时段还没有可比的账号数据。'}
+        </NoData>
+      </Box>
+    )
+  return (
+    <div className="cols-3 account-ranks">
+      {data.slice(0, 50).map(({ person: p, views, value, followers, pair }, i) => (
+        <div key={p.handle} className={'box rank-person ' + (i < 3 ? 'podium-' + i : '')}>
+          <Position index={i} />
+          <Avatar name={p.name} src={p.avatar} size={36} />
+          <div className="grow">
+            <A to={'/rankings/accounts/' + p.handle} className="line">
+              <b className="ellipsis">{p.name}</b>
+            </A>
+            <div className="small muted">
+              @{p.handle} · {fmt(followers)} {t('粉丝')}
+            </div>
+          </div>
+          <div className="right">
+            <b className="lg pink">{integer(value)}</b> <span className="small">{label}</span>
+            <div className="small muted">
+              {pair && (label === '涨粉数' || label === '涨粉') ? (
+                <span
+                  title={
+                    md(pair.from) + ' ' + clock(pair.from) + ' 至 ' + md(pair.to) + ' ' + clock(pair.to)
+                  }
+                >
+                  {integer(pair.before)} → {integer(pair.after)}
+                </span>
+              ) : (
+                <>
+                  {t('总曝光')} {fmt(views)}
+                </>
+              )}
+            </div>
+          </div>
+          <Watch handle={p.handle} />
+        </div>
+      ))}
+    </div>
+  )
+}
+function Signals({ rows, kind }: { rows: Signal[]; kind: string }) {
+  const { w, act, toast } = useApp(),
+    { status, control } = useCollection(),
+    { busy, error, run } = useJob()
+  const feed = status?.queue.find((f) => f.kind === 'reports')
+  const candidates = status?.pending?.filter((s) => s.kind === kind) ?? []
+  const record = (row: Signal, accept: boolean) =>
+    run(async () => {
+      await control('review', { url: row.url, accept })
+      toast(accept ? '已收录，经核对的公开自述仅在工作区可见' : '已忽略，后续不会重复提醒')
+    })
+  return (
+    <div className="stack">
+      <div className="inset stack-xs">
+        <div className="between">
+          <b>{t('数据来源与 4 项护栏')}</b>
+          <Tag>{t('仅站内可见 · 不开放 MCP / CLI')}</Tag>
+        </div>
+        {[
+          '来源为本地导入和作者主动公开的自述，无法证明平台内部的实际处置或结算。',
+          '搜索候选保留原帖链接，未经人工核对不会进入记录。搜索无结果不会被判为冻结。',
+          '按时间倒序显示，已恢复的状态会单独标记。',
+          '只在工作区显示，有误时可重新导入同一条记录更正。',
+        ].map((v, i) => (
+          <div className="small muted" key={i}>
+            <b>{i + 1}　</b>
+            {v}
+          </div>
+        ))}
+      </div>
+      {w.me.owner && (
+        <Box
+          title={t('核对公开自述') + ' · ' + candidates.length + ' 条待核查'}
+          extra={
+            <Button
+              size="sm"
+              busy={busy || status?.running?.kind === 'reports'}
+              disabled={!w.providers.grok || !feed || feed.queued || !!status?.paused}
+              onClick={() => run(() => control('run', { key: feed!.key }))}
+            >
+              {t('搜索带原帖的候选')}
+            </Button>
+          }
+        >
+          <div className="stack-sm">
+            <small className="muted">
+              使用 SuperGrok 检索近 30 天的四类公开自述。请打开原帖核实作者和原话，再决定是否收录。
+              {status && feed && (
+                <>
+                  {' '}
+                  <A className="link" to="/settings#collection">
+                    采集状态 · {jobTime(status, feed)} →
+                  </A>
+                </>
+              )}
+            </small>
+            {candidates.map((v) => (
+              <div key={v.url} className="list-row between">
+                <a className="link grow" target="_blank" rel="noreferrer" href={v.url}>
+                  @{v.handle} · {v.text} ↗
+                </a>
+                <div className="actions">
+                  <small className="muted">
+                    {md(v.at)} {clock(v.at)}
+                  </small>
+                  <Button size="sm" disabled={busy} onClick={() => record(v, false)}>
+                    忽略
+                  </Button>
+                  <Button size="sm" disabled={busy} onClick={() => record(v, true)}>
+                    {t('确认收录')}
+                  </Button>
+                </div>
+              </div>
+            ))}
+            {error && <span className="bad">{error}</span>}
+          </div>
+        </Box>
+      )}
+      <h2>
+        {t(signalLabels[kind] || '')} {t('· 共')} {rows.length} {t('条记录')}
+      </h2>
+      {!rows.length ? (
+        <Box flat>
+          <NoData>{t('当前范围暂无可核实的监测样本')}</NoData>
+        </Box>
+      ) : (
+        rows.map((s) => (
+          <Box
+            key={s.at + s.handle}
+            title={<A to={'/u/' + s.handle}>@{s.handle}</A>}
+            extra={
+              <Tag tone={s.recovered ? 'good' : 'warn'}>
+                {s.recovered ? t('已恢复') : signalLabels[kind]}
+              </Tag>
+            }
+          >
+            <p>{s.text}</p>
+            <div className="between small muted">
+              <span>
+                {dateKey(s.at)} {clock(s.at)}
+              </span>
+              {s.url && (
+                <a className="link" target="_blank" rel="noreferrer" href={s.url}>
+                  {t('核对原文 ↗')}
+                </a>
+              )}
+              {w.me.owner && (
+                <button
+                  className="link small"
+                  onClick={() =>
+                    act('hide-signal', { id: s.handle + '-' + s.kind + '-' + s.at }, '已隐藏记录')
+                  }
+                >
+                  {t('隐藏误判记录')}
+                </button>
+              )}
+            </div>
+          </Box>
+        ))
+      )}
+    </div>
+  )
+}
+function Daily() {
+  const { w } = useApp(),
+    [q, patch] = useQuery(),
+    path = useLocation().pathname
+  const board = path.endsWith('/accounts') ? 'accounts' : path.endsWith('/articles') ? 'articles' : 'posts'
+  const weekly = q.get('period') === 'week',
+    date = q.get('date') || dateKey(w.dataAt),
+    channel = q.get('channel') || 'all'
+  const range = dailyWindow(Number.isFinite(dayAt(date)) ? date : dateKey(w.dataAt), weekly),
+    now = dateKey(w.dataAt)
+  const locked = findEdition(w.editions, range.key, weekly)
+  const rows = editionPosts(w, range.key, weekly, board === 'articles', channel)
+  const accounts = editionAccounts(w, range.key, weekly, q.get('board') === 'growth')
+  const step = weekly ? 7 * DAY : DAY
+  const view = [
+    ['帖子日榜', ''],
+    ['帖子周榜', '?period=week'],
+    ['账号日榜', '/accounts'],
+    ['涨粉周榜', '/accounts?period=week'],
+    ['长文日榜', '/articles'],
+    ['长文周榜', '/articles?period=week'],
+  ]
+  const champions = recentWinners(w, range.key, weekly, board === 'articles', channel)
+  const last = findEdition(w.editions, dateKey(range.from - step), weekly)
+  const prior = last
+    ? new Set(
+        editionPosts(w, last.key, weekly, board === 'articles', channel)
+          .slice(0, 20)
+          .map((p) => p.handle.toLowerCase()),
+      )
+    : null
+  const newcomer = (p: Post, i: number) =>
+    !!locked &&
+    i < 20 &&
+    !!prior &&
+    !prior.has(p.handle.toLowerCase()) &&
+    rows.findIndex((row) => row.handle.toLowerCase() === p.handle.toLowerCase()) === i
+  return (
+    <>
+      <nav className="actions">
+        {view.map(([label, suffix], i) => (
+          <A
+            key={label}
+            to={
+              '/rankings/daily' +
+              suffix +
+              (q.get('date') ? (suffix.includes('?') ? '&' : '?') + 'date=' + date : '')
+            }
+            className={
+              'btn ' +
+              (i === ['posts', 'accounts', 'articles'].indexOf(board) * 2 + Number(weekly) ? 'primary' : '')
+            }
+          >
+            {t(label)}
+          </A>
+        ))}
+      </nav>
+      {board === 'posts' && !weekly && (
+        <Segments items={boardNames} value={channel} onChange={(channel) => patch({ channel })} />
+      )}
+      {board === 'accounts' && !weekly && (
+        <Segments
+          value={q.get('board') || 'influence'}
+          items={{ influence: '影响力', growth: '涨粉' }}
+          onChange={(board) => patch({ board })}
+        />
+      )}
+      <div className="between">
+        <div className="actions">
+          <Button onClick={() => patch({ date: dateKey(range.from - step) })}>
+            <ChevronLeft />
+            {t('上一期')}
+          </Button>
+          <input
+            aria-label={t('选择日期')}
+            type="date"
+            style={{ width: 160 }}
+            value={date}
+            max={now}
+            onChange={(e) => patch({ date: e.target.value })}
+          />
+          <Button
+            disabled={range.to >= w.dataAt}
+            onClick={() => patch({ date: dateKey(range.from + step) })}
+          >
+            {t('下一期')}
+            <ChevronRight />
+          </Button>
+        </div>
+        <Button size="sm" onClick={() => patch({ date: null })}>
+          {t('回到今天')}
+        </Button>
+      </div>
+      <div className="between">
+        <p className="muted">
+          {t('北京时间')} {dateKey(range.from)}
+          {weekly ? ' 至 ' + dateKey(range.to) : ''} ·{' '}
+          {locked
+            ? '已定格 · ' +
+              md(locked.sealed) +
+              ' ' +
+              clock(locked.sealed) +
+              ' · 数据截至 ' +
+              md(locked.sourceAt) +
+              ' ' +
+              clock(locked.sourceAt)
+            : range.freeze > w.dataAt
+              ? range.to < w.dataAt
+                ? '待定格 · 次日 08:00 封榜'
+                : t('实时，定格前排名会变化')
+              : t('历史榜 · 依据本地已记录的样本重建')}
+        </p>
+        <A className="link" to="/methodology/rankings">
+          {t('日榜规则')}
+        </A>
+      </div>
+      {board !== 'accounts' && champions.length > 0 && (
+        <Box title={t('近期冠军')} flat>
+          <div className="daily-winners">
+            {champions.map((x) => (
+              <button className="stack-xs" onClick={() => patch({ date: x.date })} key={x.date}>
+                <small className="muted">{x.date}</small>
+                <b>{x.p.name}</b>
+                {x.first && <Tag>首次夺冠</Tag>}
+                {!x.locked && <small className="muted">重建</small>}
+                <Tag tone="warn">
+                  {board === 'articles'
+                    ? fmt(x.p.bookmarks) + ' ' + t('收藏')
+                    : fmt(x.p.views) + ' ' + t('曝光')}
+                </Tag>
+              </button>
+            ))}
+          </div>
+        </Box>
+      )}
+      {board === 'accounts' ? (
+        <AccountRows
+          data={accounts}
+          label={weekly || q.get('board') === 'growth' ? t('涨粉') : t('总曝光')}
+        />
+      ) : rows.length ? (
+        <div className="rank-grid">
+          {rows.map((p, i) => (
+            <RankedPost
+              key={p.id}
+              p={p}
+              i={i}
+              badge={newcomer(p, i) ? '新上榜' : undefined}
+              max={(board === 'articles' ? rows[0].bookmarks : rows[0].views) || 1}
+              sort={board === 'articles' ? 'bookmarks' : 'views'}
+              view="card"
+              article={board === 'articles'}
+            />
+          ))}
+        </div>
+      ) : (
+        <NoData>{t('这期没有样本。')}</NoData>
+      )}
+    </>
+  )
+}
+export default function Rankings() {
+  const { w } = useApp(),
+    path = useLocation().pathname,
+    [q, patch] = useQuery()
+  const daily = path.includes('/daily'),
+    account = !daily && path.endsWith('/accounts'),
+    article = !daily && path.endsWith('/articles'),
+    signal = path.endsWith('/signals')
+  const kind = account ? 1 : article ? 2 : signal ? 3 : 0
+  const windowKey = q.get('window') || '',
+    win = Object.hasOwn(windows, windowKey) ? windowKey : article ? '7d' : signal ? '30d' : '24h'
+  const tabKey = q.get('tab') || ''
+  const tab = signal
+      ? Object.hasOwn(signalLabels, tabKey)
+        ? tabKey
+        : 'frozen'
+      : !article && !account && tabKey === 'surge'
+        ? 'surge'
+        : 'hot',
+    surge = tab === 'surge'
+  const boardKey = q.get('board') || '',
+    board = Object.hasOwn(accountLabels, boardKey) || boardKey === 'received' ? boardKey : 'posts'
+  const zone = q.get('zone') === 'overseas' ? 'overseas' : 'zh',
+    action = q.get('action') || ''
+  const sortKey = q.get('sort') || '',
+    sort = Object.hasOwn(metrics, sortKey) ? sortKey : surge ? 'surge' : 'views'
+  const [view, show] = useLocal('rank-view', 'card'),
+    [open, toggle] = useState(false),
+    [count, setCount] = useState(article ? 50 : 20)
+  const key = q.toString()
+  useEffect(() => {
+    setCount(article ? 50 : 20)
+  }, [key, path])
+  const at = w.dataAt
+  const surgeTop = useMemo(
+    () => (surge ? surgeLeaders(w.posts, at) : new Set<string>()),
+    [w.posts, at, surge],
+  )
+  const comparable = surge ? w.posts.filter((p) => measuredSurge(p, at)).length : 0
+  const rows = useMemo(
+    () =>
+      rankPosts(w.posts, at, {
+        tab,
+        sort,
+        zone,
+        window: win,
+        action,
+        articles: article,
+        q: q.get('q') || '',
+        channel: q.get('channel') || 'all',
+        structure: q.get('structure') || '',
+      }),
+    [w, article, key],
+  )
+  const label = account
+    ? accountLabels[board] || '获评数'
+    : signal
+      ? signalLabels[tab] || '冻结监测'
+      : daily
+        ? '每日榜'
+        : boards[kind][0]
+  useTitle(label)
+  const roll = rankAccounts(w.people, w.posts, at, board, win)
+  const intro = account
+    ? (
+        {
+          posts: '时间窗口内发布原创帖与引用帖最多的活跃账号',
+          replies: '根据总发帖量变化与原创、引用帖推算发出的评论',
+          received: '这段时间发布的帖子累计收到的评论数',
+          growth: '按本地粉丝快照的净增长排序',
+          total_views: '按所选时间发布帖子的总曝光排序',
+        } as Record<string, string>
+      )[board]
+    : article
+      ? '我们跟踪的账号发的 X 长文，满足上榜条件就上榜。按行动推荐筛选，点开查看质量与传播表现。'
+      : signal
+        ? '关注公开自述和已导入的监测记录。候选与已收录事件分开展示，按发布时间倒序排列。'
+        : daily
+          ? '按北京时间统计，各期在次日或下周一早上 08:00 定格。'
+          : surge
+            ? '按近一小时新增的浏览量排序，快照不足的帖子不参与。'
+            : '合并全网中文热帖与跟踪池推文，按曝光、评论、收藏、转发、引用、点赞多维排序'
+  const scores: Record<string, string> = surge ? { surge: '每小时增速', ...metrics } : metrics
+  const range =
+    article || signal
+      ? ['24h', '7d', '30d', 'all']
+      : account
+        ? ['1h', '24h', '7d', '30d']
+        : ['1h', '6h', '24h', '7d']
+  const title = article
+    ? zone === 'overseas'
+      ? '外文区'
+      : '中文区'
+    : account
+      ? label
+      : surge
+        ? '极速飙升'
+        : '全网热帖'
+  const { status: collectionStatus } = useCollection()
+  const controls = signal
+    ? Object.fromEntries(
+        Object.entries(signalLabels).map(([k, v]) => [
+          k,
+          v +
+            ' · ' +
+            w.signals.filter((s) => s.kind === k).length +
+            ((collectionStatus?.pending?.filter((s) => s.kind === k).length || 0) > 0
+              ? ' · 待核 ' + collectionStatus!.pending!.filter((s) => s.kind === k).length
+              : ''),
+        ]),
+      )
+    : account
+      ? accountLabels
+      : article
+        ? { zh: '中文区', overseas: '外文区' }
+        : { hot: '全网热帖', surge: '极速飙升' }
+  const signals = w.signals.filter((s) => s.kind === tab && at - s.at <= (windows[win] || 720) * HOUR)
+  const authors = article
+    ? Object.values(Object.groupBy(rows, (p) => p.handle))
+        .map((ps) => ({ p: ps![0], count: ps!.length, score: sum(ps!, (p) => score(p, sort, at)) }))
+        .sort((a, b) => b.count - a.count || b.score - a.score)
+    : []
+  return (
+    <div className="rankings stack-sm">
+      <header className="rank-head box">
+        <div className="between small">
+          <span className="line">
+            <Trophy size={15} /> {daily ? t('每日榜 · 全部话题') : t('榜单 · 公开样本')}
+          </span>
+          <Fresh label={t('数据截至')} />
+        </div>
+        <h1>{t(label)}</h1>
+        <p className="muted">{t(intro)}</p>
+        <div className="between">
+          <nav className="rank-tabs">
+            {boards.map(([n, href, I], i) => (
+              <A to={href} key={n} aria-current={!daily && i === kind ? 'page' : undefined}>
+                <I size={19} />
+                {t(n)}
+              </A>
+            ))}
+          </nav>
+          {!article && !account && !signal && !daily && rows.length > 0 && (
+            <A className="btn big" to={studioLink(rows[0], 'rank_top')}>
+              <PenLine />
+              {t('照榜首写一条')}
+            </A>
+          )}
+        </div>
+      </header>
+      {daily ? (
+        <Daily />
+      ) : (
+        <>
+          <div className="between rank-controls">
+            <div className="actions">
+              {Object.entries(controls).map(([id, n]) => {
+                const active = account
+                  ? board === id || (id === 'replies' && board === 'received')
+                  : article
+                    ? zone === id
+                    : tab === id
+                return (
+                  <Button
+                    key={id}
+                    tone={active ? 'primary' : ''}
+                    aria-pressed={active}
+                    onClick={() =>
+                      patch(
+                        account
+                          ? { board: id }
+                          : article
+                            ? { zone: id, action: null }
+                            : { tab: id, sort: null },
+                      )
+                    }
+                  >
+                    {id === 'hot' ? <Flame /> : id === 'surge' ? <Zap /> : null}
+                    {t(n)}
+                  </Button>
+                )
+              })}
+            </div>
+            <div className="line wrap">
+              <span className="small line gap4 muted">
+                <Clock size={13} />
+                {t('时间范围')}
+              </span>
+              <Segments
+                value={win}
+                items={Object.fromEntries(range.map((k) => [k, labels[k]]))}
+                onChange={(v) => patch({ window: v })}
+              />
+            </div>
+          </div>
+          {signal ? (
+            <Signals key={tab} rows={signals} kind={tab} />
+          ) : (
+            <>
+              {account && ['replies', 'received'].includes(board) && (
+                <Segments
+                  value={board}
+                  items={{ replies: '发评论数', received: '获评数' }}
+                  onChange={(board) => patch({ board })}
+                />
+              )}
+              {!account && (
+                <>
+                  <section className="box sort-box">
+                    <button className="between full" aria-expanded={open} onClick={() => toggle(!open)}>
+                      <span className="line">
+                        <SlidersHorizontal size={15} className="accent" />
+                        {t('筛选与排序')}
+                        {(q.get('sort') || action || q.get('q')) && <Tag>{action || scores[sort]}</Tag>}
+                      </span>
+                      <ChevronDown size={16} />
+                    </button>
+                    {open && (
+                      <div className="stack-sm box-pad">
+                        <div className="between">
+                          <Segments items={scores} value={sort} onChange={(sort) => patch({ sort })} />
+                          <Segments value={view} items={{ card: '卡片', list: '列表' }} onChange={show} />
+                        </div>
+                        <div className="actions">
+                          <input
+                            type="search"
+                            aria-label={t('筛选关键词')}
+                            style={{ width: 250 }}
+                            placeholder={t('搜索账号、正文或标题…')}
+                            value={q.get('q') || ''}
+                            onChange={(e) => patch({ q: e.target.value }, true)}
+                          />
+                          {article ? (
+                            <select
+                              aria-label={t('行动分组')}
+                              className="fit"
+                              value={action}
+                              onChange={(e) => patch({ action: e.target.value })}
+                            >
+                              <option value="">{t('全部行动')}</option>
+                              {[
+                                '值得转发',
+                                '值得评论',
+                                '值得二创',
+                                ...(zone === 'overseas' ? ['值得翻译'] : []),
+                              ].map((k) => (
+                                <option value={k} key={k}>
+                                  {t(k)}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <select
+                              aria-label={t('内容分类')}
+                              className="fit"
+                              value={q.get('channel') || 'all'}
+                              onChange={(e) => patch({ channel: e.target.value })}
+                            >
+                              {Object.entries(boardNames).map(([k, v]) => (
+                                <option key={k} value={k}>
+                                  {t(v)}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                          <A
+                            className="link small"
+                            to={'/methodology/' + (article ? 'articles' : 'rankings')}
+                          >
+                            {t('怎么算的')}
+                          </A>
+                        </div>
+                      </div>
+                    )}
+                  </section>
+                  <div className="rank-tip actions small muted">
+                    <Tag>
+                      <Sparkles />
+                      {t('每条都能拆')}
+                    </Tag>
+                    {t('点任意一条上的「拆解」，看一份爆款拆解报告')}{' '}
+                    <b className="line accent">
+                      <ScanSearch size={14} />
+                      {t('为什么爆')}
+                    </b>
+                    {t('开头、结构、角度，每一点配原文句子')}{' '}
+                    <b className="line accent">
+                      <Quote size={14} />
+                      {t('怎么转')}
+                    </b>
+                    {t('转发素材充足时可分析引用策略和填空模板')}
+                  </div>
+                </>
+              )}
+              <div className="stack-xs">
+                <h2 className="lg">
+                  {t(title)} · {!account && t(scores[sort] || '曝光数') + ' · '}
+                  {t(labels[win] || '')}
+                  {win !== 'all' && (
+                    <span>
+                      （{md(at - windows[win] * HOUR)} {clock(at - windows[win] * HOUR)} – {md(at)}{' '}
+                      {clock(at)}）
+                    </span>
+                  )}
+                </h2>
+                <p className="muted small">
+                  {t(intro)} {t('· 共')} {account ? roll.length : rows.length}{' '}
+                  {article ? t('篇') : account ? t('个') : t('条')}
+                  {t('，显示前')}{' '}
+                  {account && board === 'growth' && roll.length < 10
+                    ? 0
+                    : Math.min(account ? 50 : count, account ? roll.length : rows.length)}
+                </p>
+                {surge && (
+                  <p className="small muted">
+                    {comparable} 条有相隔 40–90 分钟的浏览快照 · 新帖不足一小时仅能推算 · 前 5%
+                    且每小时增长至少 200 标记为极速飙升
+                  </p>
+                )}
+                {article && (
+                  <p className="small muted">
+                    {t('上榜条件 ·')}{' '}
+                    {zone === 'overseas'
+                      ? t('收藏 ≥ 100、点赞 ≥ 200 或曝光 ≥ 1 万')
+                      : t('收藏 ≥ 300、点赞 ≥ 3,000、转发 ≥ 300、评论 ≥ 300，满足任意一条')}
+                  </p>
+                )}
+              </div>
+              {account ? (
+                <AccountRows data={roll} label={label} />
+              ) : !rows.length ? (
+                <Box flat>
+                  <NoData>
+                    {surge
+                      ? comparable < 20
+                        ? '数据积累中，已有 ' + comparable + ' / 20 条可比快照。后台复采完成后会自动更新。'
+                        : '这个时间范围没有具备有效增速的帖子。'
+                      : t('这个时间范围没有匹配的帖子。')}
+                  </NoData>
+                </Box>
+              ) : (
+                <>
+                  <div className={view === 'card' ? 'rank-grid' : 'stack-sm'}>
+                    {rows.slice(0, count).map((p, i) => (
+                      <RankedPost
+                        p={p}
+                        key={p.id}
+                        sort={sort}
+                        i={i}
+                        article={article}
+                        badge={surgeTop.has(p.id) ? '极速飙升' : undefined}
+                        max={score(rows[0], sort, at) || 1}
+                        view={view}
+                      />
+                    ))}
+                  </div>
+                  {count < Math.min(100, rows.length) && (
+                    <Button onClick={() => setCount(count + 20)}>
+                      {t('再看 20 条')}
+                      <ChevronDown />
+                    </Button>
+                  )}
+                </>
+              )}
+              {article && zone === 'zh' && authors.length > 0 && (
+                <Box title={t('热门贡献榜')} icon={Trophy}>
+                  <div className="cols-5">
+                    {authors.slice(0, 10).map(({ p, count }) => (
+                      <A to={'/u/' + p.handle} className="line" key={p.id}>
+                        <Avatar name={p.name} src={p.avatar} />
+                        {p.name}
+                        <Tag>
+                          {count} {t('篇')}
+                        </Tag>
+                      </A>
+                    ))}
+                  </div>
+                </Box>
+              )}
+            </>
+          )}
+        </>
+      )}
+      <div className="between">
+        <A className="link line" to="/rankings/daily">
+          <CalendarDays size={15} />
+          {t('日榜与周榜归档')}
+        </A>
+        <button className="link" onClick={() => copy(location.href)}>
+          <Share2 size={14} />
+          {t('复制榜单链接')}
+        </button>
+      </div>
+    </div>
+  )
+}

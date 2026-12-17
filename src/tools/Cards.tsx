@@ -1,0 +1,235 @@
+import { useState, useRef, useEffect, useMemo } from 'react'
+import { Copy, Download, Share2, Lock, Palette, Check, Image, Send } from 'lucide-react'
+import { useApp, useQuery, t, copy, request, download, useJob, intent } from '../core'
+import { Box, Button, Modal, Tag, Segments } from '../components/ui'
+import { cardNames, cardModel } from './cardData'
+import type { CardModel } from './cardData'
+import { drawCard, palettes } from './drawCard'
+import { same } from '../../shared/types'
+import './cards.css'
+export function CardPreview({
+  model,
+  index,
+  small = false,
+}: {
+  model: CardModel
+  index: number
+  small?: boolean
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null),
+    { w } = useApp()
+  useEffect(() => {
+    if (canvas.current)
+      drawCard(
+        canvas.current!,
+        model,
+        index,
+        model.kind === 'invite' ? w.origin + '/i/' + w.me.code : '',
+        small ? 0.32 : 1,
+      )
+  }, [model, index, small, w.me.code, w.origin])
+  return <canvas ref={canvas} aria-label={model.title} className="poster" />
+}
+export function CardMaker({
+  kind,
+  opponent = '',
+  close,
+  postId = '',
+}: {
+  kind: string
+  opponent?: string
+  close: () => void
+  postId?: string
+}) {
+  const { w } = useApp(),
+    [theme, set] = useState(Math.max(0, Object.keys(cardNames).indexOf(kind)) % 7),
+    [url, update] = useState(''),
+    [scale, size] = useState('1')
+  const [name, choose] = useState(
+    opponent || w.people.find((p) => !same(p.handle, w.me.handle))?.handle || '',
+  )
+  const model = useMemo(() => cardModel(w, kind, name, postId), [w, kind, name, postId])
+  const { busy, error, run } = useJob()
+  function render() {
+    const canvas = document.createElement('canvas')
+    drawCard(canvas, model, theme, kind === 'invite' ? w.origin + '/i/' + w.me.code : '', Number(scale))
+    return canvas
+  }
+  const png = () => render().toDataURL('image/png')
+  const copyImage = () =>
+    run(async () => {
+      const blob = await new Promise<Blob>((resolve, reject) =>
+        render().toBlob((b) => (b ? resolve(b) : reject(Error('图片生成失败')))),
+      )
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+      await Promise.resolve()
+      return true
+    })
+  const share = () =>
+    run(async () => {
+      const { key } = await request<{ key: string }>('share', { title: model.title, image: png() })
+      const path = w.origin + '/s/' + key
+      update(path)
+      await copy(path)
+    })
+  const [copied, setCopy] = useState(false)
+  return (
+    <Modal wide title={model.title} close={close} className="card-maker">
+      <div className="cols-2 start">
+        {model.lock ? (
+          <div className="empty">
+            <Lock />
+            {model.lock}
+          </div>
+        ) : (
+          <CardPreview model={model} index={theme} />
+        )}
+        <div className="stack">
+          {kind === 'duel' && (
+            <label className="field">
+              {t('对比账号')}
+              <select
+                value={name}
+                onChange={(e) => {
+                  choose(e.target.value)
+                  update('')
+                }}
+              >
+                {w.people
+                  .filter((p) => !same(p.handle, w.me.handle))
+                  .map((p) => (
+                    <option key={p.handle} value={p.handle}>
+                      @{p.handle}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
+          <h2>{model.desc}</h2>
+          <small className="muted">{model.note}</small>
+          <div className="line">
+            <Palette size={16} />
+            {t('选择配色')}
+          </div>
+          <div className="actions">
+            {palettes.map(([bg, ink, color], i) => (
+              <button
+                key={bg}
+                className="swatch"
+                style={{ background: bg, color }}
+                onClick={() => {
+                  set(i)
+                  update('')
+                }}
+                aria-label={'配色 ' + (i + 1)}
+                aria-pressed={i === theme}
+              >
+                {i === theme ? <Check size={17} /> : <b style={{ color: ink }}>Aa</b>}
+              </button>
+            ))}
+          </div>
+          <Segments
+            items={{ '1': '标准 1080 × 1440', '2': '高清 2160 × 2880' }}
+            value={scale}
+            onChange={size}
+          />
+          <Button
+            disabled={!!model.lock}
+            tone="primary"
+            size="big"
+            onClick={() => download(png(), model.title + '.png')}
+          >
+            <Download />
+            {t('下载 PNG')}
+          </Button>
+          <div className="actions">
+            <Button
+              disabled={!!model.lock}
+              onClick={async () => {
+                if (await copyImage()) setCopy(true)
+              }}
+            >
+              <Copy />
+              {copied ? t('已复制图片') : t('复制图片')}
+            </Button>
+            <Button disabled={!!model.lock} onClick={share} busy={busy}>
+              <Share2 />
+              {t('生成分享链接')}
+            </Button>
+          </div>
+          {url && (
+            <a className="link" target="_blank" rel="noreferrer" href={url}>
+              {url}
+            </a>
+          )}
+          <a
+            className="btn stroke"
+            target="_blank"
+            rel="noreferrer"
+            href={intent(model.title + ' · ' + model.desc)}
+          >
+            <Send />
+            {t('去 X 发布')}
+          </a>
+          <small className="muted">
+            {t('分享链接保存在本机，只能从同一台电脑访问。发帖请自行附上下载好的图片。')}
+          </small>
+          {error && <span className="bad">{error}</span>}
+        </div>
+      </div>
+    </Modal>
+  )
+}
+export default function Cards() {
+  const { w } = useApp(),
+    [q, patch] = useQuery(),
+    key = q.get('card') || ''
+  const cards = useMemo(
+    () =>
+      Object.keys(cardNames).map((key) =>
+        cardModel(w, key, w.people.find((p) => !same(p.handle, w.me.handle))?.handle),
+      ),
+    [w],
+  )
+  return (
+    <Box
+      title={t('我的卡片')}
+      icon={Image}
+      sub={t('用账号数据生成分享卡片。选择卡片后可以预览、改配色、下载或分享。')}
+      extra={
+        <Tag>
+          {cards.filter((c) => !c.lock).length} {t('张可以生成')}
+        </Tag>
+      }
+    >
+      <div className="posters">
+        {cards.map((model, i) => (
+          <button
+            key={model.kind}
+            className="poster-item"
+            disabled={!!model.lock}
+            onClick={() => patch({ card: model.kind })}
+          >
+            {model.lock ? (
+              <div className="empty">
+                <Lock />
+                {t('还不能生成')}
+              </div>
+            ) : (
+              <CardPreview small model={model} index={i % 7} />
+            )}
+            <b>{t(model.title)}</b>
+            <small className="muted">{model.lock || model.desc}</small>
+          </button>
+        ))}
+      </div>
+      {Object.hasOwn(cardNames, key) && (
+        <CardMaker
+          kind={key}
+          postId={q.get('post') || ''}
+          close={() => patch({ card: null, post: null })}
+        />
+      )}
+    </Box>
+  )
+}

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>X Polyglot · 本地设置</title>
+    <link rel="stylesheet" href="settings.css" />
+  </head>
+  <body>
+    <h1>X Polyglot</h1>
+    <p>只处理你主动选择的正文，使用电脑上的 SuperGrok 订阅。</p>
+    <form>
+      <label
+        >本地 API Key<input id="key" type="password" placeholder="xw_local_…" autocomplete="off"
+      /></label>
+      <label>目标语言<select id="language"></select></label>
+      <label class="row"><input type="checkbox" id="skip" checked />已是中文时隐藏翻译入口</label>
+      <button>保存并检查连接</button>
+      <p role="status"></p>
+    </form>
+    <a href="http://127.0.0.1:4173/zh-CN/mcp#connect" target="_blank" rel="noreferrer"
+      >打开本机密钥管理 ↗</a
+    >
+    <script src="settings.js"></script>
+  </body>
+</html>

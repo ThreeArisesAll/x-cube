@@ -1,0 +1,253 @@
+.lead-card .clamp {
+  -webkit-line-clamp: 3;
+}
+.goals {
+  display: flex;
+  gap: 4px;
+}
+.goals a {
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  border-radius: 24px;
+}
+.goals [aria-current],
+.goals a:hover {
+  background: var(--soft);
+  color: var(--accent-ink);
+}
+.ideas > summary {
+  padding: 16px;
+  line-height: 22px;
+  font-weight: 500;
+}
+.ideas[open] > summary {
+  border-bottom: 1px solid var(--border);
+}
+.home-top {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  align-items: start;
+}
+.summary-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.summary-metrics > div {
+  display: grid;
+  gap: 2px;
+  border: 1px solid var(--faint);
+  padding: 8px 10px;
+  border-radius: 5px;
+}
+.summary-metrics b {
+  font-weight: 500;
+}
+.review-best {
+  display: grid;
+  gap: 8px;
+}
+.review-best .ellipsis {
+  font-size: 14px;
+}
+.alerts .list-row {
+  padding-block: 11px;
+}
+.alerts .clamp {
+  line-height: 20px;
+}
+.alerts b,
+.review-best b {
+  font-weight: 500;
+}
+.path-steps,
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+.path-steps a,
+.days button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  padding: 12px 4px;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font-size: 13px;
+  text-align: center;
+}
+.path-steps a:hover,
+.today {
+  color: var(--accent-ink);
+  background: var(--soft);
+}
+.path-steps a span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.days strong {
+  font-size: 19px;
+}
+.days .claimed {
+  background: var(--mint);
+  color: var(--good);
+  opacity: 1;
+}
+.days .today {
+  border-color: var(--accent);
+}
+.days button:disabled {
+  cursor: default;
+}
+.task-dot {
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+}
+.candidate-list {
+  margin: 10px 0 0 22px;
+  border: 1px solid var(--faint);
+  border-radius: var(--rad);
+}
+.candidate {
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.candidate + .candidate {
+  border-top: 1px solid var(--faint);
+}
+.candidate p {
+  margin-top: 3px;
+  -webkit-line-clamp: 1;
+}
+.promo {
+  display: grid;
+  gap: 9px;
+  padding: 22px 40px 22px 22px;
+  position: relative;
+  background: linear-gradient(125deg, var(--soft), var(--paper) 68%, var(--pop));
+  border: 1px solid var(--border);
+  border-radius: var(--rad);
+}
+.promo > .icon {
+  position: absolute;
+  right: 15px;
+  top: 16px;
+}
+.ads-link {
+  height: 52px;
+  border: 1px dashed var(--border);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.stats {
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.stats > span {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+}
+.post-actions {
+  gap: 6px;
+}
+.post-actions .tag {
+  padding: 0 3px;
+}
+.mini-post .expand {
+  position: relative;
+}
+.progress-card {
+  position: relative;
+  padding: 18px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 156px;
+}
+.progress-card > .tag {
+  position: absolute;
+  left: 16px;
+  top: -10px;
+}
+.progress-card .right > .actions {
+  margin-top: 22px;
+  gap: 6px;
+}
+.progress-card .bars {
+  display: flex;
+  gap: 1px;
+  width: 96px;
+  height: 20px;
+  border-bottom: 1px solid var(--faint);
+  align-items: flex-end;
+}
+.bars i {
+  background: repeating-linear-gradient(50deg, #c6b4f5, #c6b4f5 2px, #e7defe 2px, #e7defe 4px);
+}
+.mt {
+  margin-top: 10px;
+}
+@media (max-width: 1150px) {
+  .home-top {
+    grid-template-columns: 1fr;
+  }
+  .path-steps {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+@media (max-width: 767px) {
+  .home-top .box-head > .line {
+    flex-basis: 100%;
+  }
+  .home-top .alerts .box-head > .line {
+    flex-basis: auto;
+  }
+  .review-best .btn {
+    padding: 3px 7px;
+  }
+  .days {
+    gap: 4px;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .candidate {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .candidate-list {
+    margin-left: 0;
+  }
+  .path-steps {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .summary-metrics > div {
+    padding: 8px;
+  }
+  .ideas > summary {
+    padding: 16px;
+  }
+  .progress-card {
+    padding-inline: 12px;
+  }
+  .progress-card .right > .actions {
+    gap: 2px;
+  }
+  .promo {
+    padding: 16px 30px 16px 16px;
+  }
+}
