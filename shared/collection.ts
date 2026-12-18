@@ -85,6 +85,10 @@ export type AccountBackfill = {
 export type InboxReceipt = { name: string; time: number; detail: string; success: boolean }
 export type Inbox = { enabled: boolean; error?: string; location: string; recent: InboxReceipt[] }
 export type CollectionStatus = {
+  publicFeed: boolean
+  publicCooldown?: number
+  publicHeartbeat?: number
+  trackedTimes: { handle: string; succeeded: number; due: number; reason?: string }[]
   inbox: Inbox
   timeline?: AccountBackfill
   pending?: Signal[]

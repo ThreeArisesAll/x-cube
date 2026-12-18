@@ -1,4 +1,3 @@
-import { editionPosts } from '../../shared/editions'
 import { useState } from 'react'
 import { useLocation, useParams } from 'react-router-dom'
 import { Lightbulb, PenLine, Quote, ScanSearch, Sparkles, TrendingUp } from 'lucide-react'
@@ -37,6 +36,7 @@ import type { Post } from '../../shared/types'
 import { same } from '../../shared/types'
 import {
   appearances,
+  quotesPost,
   byAuthor,
   original,
   multiple,
@@ -75,7 +75,7 @@ export function PostDetail({ p, historyOpen = false }: { p: Post; historyOpen?: 
     .filter((t) => t.views != null && t.at <= at - DAY && inRange(t, at, 30))
     .map((t) => t.views!)
   const history = p.history.map((x) => ({ name: md(x.at) + ' ' + clock(x.at), value: x.views }))
-  const daily = editionPosts(w, dateKey(p.at)).findIndex((row) => row.id === p.id) + 1
+  const daily = w.selectedRank?.id === p.id ? w.selectedRank.rank : 0
   return (
     <div className="stack">
       <div className="between">
@@ -89,6 +89,16 @@ export function PostDetail({ p, historyOpen = false }: { p: Post; historyOpen?: 
       </div>
       {p.title && <h2>{p.title}</h2>}
       <p className="pre base">{p.text}</p>
+      {p.relation?.type === '回复' && p.relation.parent && (
+        <a
+          className="link small"
+          target="_blank"
+          rel="noreferrer"
+          href={'https://x.com/' + p.relation.handle + '/status/' + p.relation.parent}
+        >
+          {t('已核实为回复，查看父帖')} · @{p.relation.handle} ↗
+        </a>
+      )}
       <div className="small muted">
         {p.source} · {p.source === 'X Search' ? t('公开帖子摘录或摘要 ·') : ''}
         {t('采集于')} {dateKey(p.fetched)} {clock(p.fetched)}
@@ -320,11 +330,13 @@ function Insight({ p }: { p: Post }) {
     [params, patch] = useQuery(),
     show = params.get('view') === 'history'
   const x = multiple(p, w.dataAt, false)
-  const relatedRows = related(
-    w.posts.filter((q) => q.id !== p.id),
-    p.text,
-  ).slice(0, 4)
-  const quotes = w.posts.filter((q) => q.type === '引用' && q.text.includes(p.id))
+  const relatedRows =
+    w.insight?.related ??
+    related(
+      w.posts.filter((q) => q.id !== p.id),
+      p.text,
+    ).slice(0, 4)
+  const quotes = w.insight?.quotes ?? w.posts.filter((q) => quotesPost(q, p))
   return (
     <div className="stack-lg">
       <Header
@@ -345,6 +357,16 @@ function Insight({ p }: { p: Post }) {
         <div className="stack">
           <h2 className="lg">{p.title || p.text.split('\n')[0].slice(0, 80)}</h2>
           <Expand text={p.text} />
+          {p.quoted && (
+            <a
+              href={'https://x.com/' + p.quoted.handle + '/status/' + p.quoted.id}
+              target="_blank"
+              rel="noreferrer"
+              className="link small"
+            >
+              {t('查看被引用的原帖')} · @{p.quoted.handle} ↗
+            </a>
+          )}
           <Measures
             items={[
               ['浏览', fmt(p.views)],
@@ -379,7 +401,9 @@ function Insight({ p }: { p: Post }) {
         {quotes.length ? (
           quotes.map((p) => <MiniPost key={p.id} p={p} />)
         ) : (
-          <p className="muted">{t('还没有收录带原帖链接的引用样本。引用计数不能替代引用正文。')}</p>
+          <p className="muted">
+            {t('尚未收录可核对的引用帖。平台引用总数与本地可见的引用正文数量可能不同。')}
+          </p>
         )}
       </Box>
       <Box
@@ -448,7 +472,8 @@ export function PersonPage({ handle }: { handle: string }) {
   const visible = batch ? posts.filter((p) => batch.includes(p.id)) : filtered
   const patterns = patternStats(posts, w.dataAt, 'structure')
   const [period, setPeriod] = useState<'day' | 'week'>('day')
-  const achievements = appearances(w.posts, w.dataAt, handle, period, w.editions)
+  const achievements =
+    w.authorBoards?.[period] ?? appearances(w.posts, w.dataAt, handle, period, w.editions)
   return (
     <div className="stack-lg">
       <Header

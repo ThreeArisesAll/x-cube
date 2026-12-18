@@ -3,6 +3,7 @@ export type Metrics = Record<Metric, number | null>
 export type Format = '纯文字' | '视频' | '图片' | '长文'
 export type Sample = { at: number; views: number; source?: string } & Partial<Omit<Metrics, 'views'>>
 export type Post = Metrics & {
+  analysis?: { structure: string; opening: string; closing: string; subject: string; promotional: boolean }
   id: string
   handle: string
   name: string
@@ -25,9 +26,12 @@ export type Post = Metrics & {
   history: Sample[]
   baseline?: number
   hotOnly?: boolean
+  unavailableAt?: number
   sponsored?: boolean
   region?: 'zh' | 'overseas'
   mentions?: string[]
+  quoted?: { id: string; handle: string }
+  relation?: { type: '回复' | '转发'; handle: string; at: number; parent?: string }
 }
 export type Snapshot = {
   at: number
@@ -101,6 +105,7 @@ export type Group = {
   created: number
 }
 export type Signal = {
+  badge?: { visibleAt: number; missingAt: number; confirmedAt: number; recoveredAt?: number }
   handle: string
   kind: 'frozen' | 'lost_blue' | 'demonetized' | 'payouts'
   text: string
@@ -169,6 +174,7 @@ export type LockedAccount = {
   followers: number | null
 }
 export type Edition = {
+  state: 'sealed' | 'delayed' | 'missing'
   key: string
   weekly: boolean
   cutoff: number
@@ -189,6 +195,38 @@ export type FormulaCopy = {
   postIds: string[]
 }
 export type Workshop = {
+  badges?: { checked: number; individuals: number; repeated: number; pending: number; latest: number }
+  award?: { day: string; rank: number }
+  topic?: {
+    name: string
+    offset: number
+    handles: string[]
+    count: number
+    views: number
+    bookmarks: number
+    first: number
+    starter: string
+    examples: string[]
+  }
+  daily?: import('./editions').DailyBoard
+  authorBoards?: Record<'day' | 'week', ReturnType<typeof import('./analytics').appearances>>
+  selectedRank?: { id: string; rank: number }
+  insight?: { related: Post[]; quotes: Post[] }
+  research?: import('./research').Research
+  collectionView?: { posts: number; authors: number; baselines: number }
+  liveAccounts?: {
+    search: string
+    total: number
+    rows: ReturnType<typeof import('./analytics').rankAccounts>
+  }
+  liveBoard?: {
+    search: string
+    total: number
+    offset: number
+    high: number
+    measured: number
+    leaders: string[]
+  }
   patternCopies: FormulaCopy[]
   editions: Edition[]
   revision: number

@@ -37,7 +37,7 @@ import { byAuthor, change, lastSnap, sum, original, inRange } from '../../shared
 import { Watch, MiniPost } from '../components/Post'
 import { Lookup } from '../components/AI'
 import { Measures } from './Details'
-import Papa from 'papaparse'
+import { maxZipBytes } from '../../shared/archive'
 function Data() {
   const { w, reload } = useApp(),
     [q, set] = useState(w.prefs.query || defaultQuery),
@@ -48,7 +48,9 @@ function Data() {
     [plan, update] = useState<{ used_percent: number; reset: string }>()
   const { run, busy, error } = useJob(),
     [content, file] = useState(''),
-    [format, select] = useState('json')
+    [format, select] = useState('zip'),
+    [bundle, chooseBundle] = useState<File>(),
+    [exportRange, chooseRange] = useState('24')
   const input = useRef<HTMLInputElement>(null)
   const { control, status } = useCollection()
   const inbox = status?.inbox
@@ -63,44 +65,28 @@ function Data() {
     })
     report('后台会继续处理，可在采集记录中查看每批的新帖、更新和未通过校验的原因。')
   }
-  function exportData() {
-    const rows = w.posts.map(({ baseline, ...p }) => p)
-    if (format === 'json') {
-      const data = JSON.stringify({ posts: rows, people: w.people }, null, 2)
-      download(new Blob([data], { type: 'application/json' }), 'xworkshop-' + dateKey() + '.json')
-    } else {
-      const csv = Papa.unparse(
-        rows.map((p) => ({
-          url: p.url,
-          handle: p.handle,
-          text: p.text,
-          form: p.form,
-          type: p.type,
-          date: dateKey(p.at),
-          views: p.views,
-          likes: p.likes,
-          replies: p.replies,
-          reposts: p.reposts,
-          quotes: p.quotes,
-          bookmarks: p.bookmarks,
-          title: p.title,
-          article: p.article,
-        })),
-        { escapeFormulae: true },
-      )
-      download(
-        new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }),
-        'xworkshop-' + dateKey() + '.csv',
-      )
-    }
+  async function exportData() {
+    const query = new URLSearchParams({ hours: exportRange, format })
+    const res = await fetch('/api/export?' + query, { headers: { 'X-Workspace': w.me.id } })
+    if (!res.ok) throw Error((await res.json().catch(() => null))?.error || '导出失败，请稍后再试。')
+    const name = res.headers.get('Content-Disposition')?.match(/filename="([a-z0-9.-]+)"/i)?.[1]
+    if (!name) throw Error('文件响应不完整，请重新导出。')
+    download(await res.blob(), name)
+    report(
+      '已导出 ' +
+        res.headers.get('X-Posts') +
+        ' 条记录' +
+        (format === 'csv' ? '' : '、' + res.headers.get('X-Profiles') + ' 位作者') +
+        '。',
+    )
   }
   return (
     <Box title={t('数据管理')} icon={Database} id="data" extra={<Fresh />}>
       <div className="stack-lg">
         <Measures
           items={[
-            ['收录帖子', w.posts.length],
-            ['作者资料', w.people.length],
+            ['收录帖子', w.collectionView!.posts],
+            ['作者资料', w.collectionView!.authors],
             ['我的记录', byAuthor(w.posts, w.me.handle).length],
             ['最近快照', dateKey(w.dataAt) + ' ' + clock(w.dataAt)],
           ]}
@@ -215,6 +201,10 @@ function Data() {
         )}
         <div className="stack-sm">
           <h2>{t('导入快照')}</h2>
+          <p className="small muted">
+            超过两万条请使用分卷 ZIP。可直接选择原始 ZIP
+            恢复，不用手工解压。逐卷校验并提交，失败时已完成的分卷保留。
+          </p>
           <p className="muted">
             {t(
               '选择 X 统计后台的帖子明细 CSV、账号快照或工作区 JSON。按帖子 ID 合并，同一时间的重复快照只记一次。',
@@ -223,10 +213,20 @@ function Data() {
           <input
             type="file"
             ref={input}
-            accept=".csv,.json"
+            accept=".csv,.json,.zip"
             aria-label={t('数据文件')}
             onChange={async (e) => {
               const f = e.target.files?.[0]
+              chooseBundle(undefined)
+              if (f && /\.zip$/i.test(f.name)) {
+                file('')
+                if (f.size > maxZipBytes) {
+                  notify('分卷 ZIP 不能超过 150 MB。')
+                  return
+                }
+                chooseBundle(f)
+                return
+              }
               if (f && f.size > 20000000) {
                 notify('文件过大，请分批导入。')
                 file('')
@@ -241,7 +241,10 @@ function Data() {
               <textarea
                 placeholder={t('在此粘贴 JSON 或带表头的 CSV')}
                 value={content}
-                onChange={(e) => file(e.target.value)}
+                onChange={(e) => {
+                  chooseBundle(undefined)
+                  file(e.target.value)
+                }}
               />
               <p>{t('帖子 CSV 表头')}</p>
               <pre>Post id,Date,Post text,Post Link,Impressions,Likes,Replies,Reposts,Quotes,Bookmarks</pre>
@@ -271,15 +274,28 @@ function Data() {
           </details>
           <div className="actions">
             <Button
-              disabled={!content.trim() || busy}
+              disabled={(!content.trim() && !bundle) || busy}
               onClick={() =>
                 run(async () => {
-                  const data = await request<{
-                    added: number
-                    updates: number
-                    people: number
-                    signals: number
-                  }>('import', { content })
+                  const data = { added: 0, updates: 0, people: 0, signals: 0 }
+                  const parts = bundle
+                    ? (await import('../../shared/archive')).readArchive(
+                        new Uint8Array(await bundle.arrayBuffer()),
+                      )
+                    : [{ content, name: '当前文件' }]
+                  for (const [i, part] of parts.entries()) {
+                    if (bundle) report('正在处理第 ' + (i + 1) + ' / ' + parts.length + ' 卷…')
+                    try {
+                      const result = await request<typeof data>('import', { content: part.content })
+                      data.added += result.added
+                      data.updates += result.updates
+                      data.people += result.people
+                      data.signals += result.signals
+                    } catch (e) {
+                      await reload()
+                      throw Error(part.name + ' 无法导入，已提交 ' + i + ' 卷。' + (e as Error).message)
+                    }
+                  }
                   await reload()
                   report(
                     '导入完成，新增 ' +
@@ -293,6 +309,7 @@ function Data() {
                       ' 条。',
                   )
                   notify('导入完成')
+                  chooseBundle(undefined)
                   file('')
                   if (input.current) input.current.value = ''
                 })
@@ -301,8 +318,23 @@ function Data() {
               <FileUp />
               {t('确认导入')}
             </Button>
-            <Segments value={format} onChange={select} items={{ json: 'JSON', csv: 'CSV' }} />
-            <Button onClick={exportData}>
+            <select
+              className="fit"
+              aria-label="导出范围"
+              value={exportRange}
+              onChange={(e) => chooseRange(e.target.value)}
+            >
+              <option value="24">24 小时</option>
+              <option value="168">7 天</option>
+              <option value="720">30 天</option>
+              <option value="all">全部</option>
+            </select>
+            <Segments
+              value={format}
+              onChange={select}
+              items={{ zip: '分卷 ZIP', json: 'JSON', csv: 'CSV' }}
+            />
+            <Button disabled={busy} onClick={() => run(exportData)}>
               <Download />
               {t('导出公开样本')}
             </Button>
@@ -315,7 +347,8 @@ function Data() {
   )
 }
 function Watchlist() {
-  const { status } = useCollection()
+  const { status, control } = useCollection()
+  const { run, busy, error } = useJob()
   const { w, act } = useApp(),
     [handle, set] = useState(''),
     [days, range] = useState('7')
@@ -344,7 +377,7 @@ function Watchlist() {
               aria-label={t('X 用户名')}
               value={handle}
               onChange={(e) => set(e.target.value)}
-              placeholder={t('输入 X 用户名或主页链接')}
+              placeholder={t('输入 X 用户名、主页或原帖链接')}
             />
             <Button type="submit" tone="primary" disabled={!handle.trim()}>
               <Plus />
@@ -352,7 +385,9 @@ function Watchlist() {
             </Button>
           </form>
           <div className="between mt">
-            <small className="muted">{t('名单只保存在本机。加入后不会在 X 上关注对方。')}</small>
+            <small className="muted">
+              {t('只在本机观察，不会在 X 上关注。首次识别失败时，可重新提交该作者的一条公开原帖链接。')}
+            </small>
             <Segments value={days} onChange={range} items={{ '7': '7 天', '30': '30 天' }} />
           </div>
         </Box>
@@ -368,17 +403,21 @@ function Watchlist() {
         )}
         <div className="between">
           <span className="small muted">
-            {status?.enabled
-              ? status.balanced
-                ? '观察名单中的账号按当前均衡间隔分批更新。'
-                : '观察名单中的每个账号都会按小时排入后台采集。'
-              : '自动采集未开启。'}
+            {status?.publicFeed
+              ? '已核对的账号优先检查公开时间线。订阅检索与公开作者池独立运行。'
+              : status?.enabled
+                ? status.balanced
+                  ? '观察名单中的账号按当前均衡间隔分批更新。'
+                  : '观察名单中的每个账号都会按小时排入后台采集。'
+                : '自动采集未开启。'}
           </span>
           <Next to="/settings#collection">{t('查看后台采集')}</Next>
         </div>
+        {error && <p className="bad">{error}</p>}
         {w.watched.map((h) => {
           const feed = status?.queue.find((f) => f.kind === 'author' && same(f.target, h))
 
+          const tracked = status?.trackedTimes?.find((x) => same(x.handle, h))
           const p = w.people.find((p) => same(h, p.handle)),
             rows = byAuthor(w.posts, h).filter((post) => original(post) && inRange(post, w.dataAt, +days)),
             best = [...rows].sort((a, b) => (b.views ?? 0) - (a.views ?? 0))[0]
@@ -393,13 +432,33 @@ function Watchlist() {
               }
               extra={
                 <div className="actions">
-                  <Lookup account={h} label={t('更新帖子')} />
+                  {tracked && status?.publicFeed && (
+                    <Button
+                      size="sm"
+                      disabled={!tracked.due || busy}
+                      onClick={() => run(() => control('priority', { handle: h }))}
+                    >
+                      {tracked.due ? t('检查时间线') : t('已排队')}
+                    </Button>
+                  )}
+                  {w.providers.grok && <Lookup account={h} label={t('检索历史')} />}
                   <Watch handle={h} full />
                 </div>
               }
             >
               <div className="stack">
-                {status && feed && (
+                {tracked && status?.publicFeed && (
+                  <p className="small muted">
+                    公开作者池 ·{' '}
+                    {tracked.succeeded
+                      ? '上次成功 ' + md(tracked.succeeded) + ' ' + clock(tracked.succeeded)
+                      : '尚无成功回执'}{' '}
+                    ·{' '}
+                    {tracked.reason ||
+                      (tracked.due > status.now ? '下次检查 ' + clock(tracked.due) : '等待核对')}
+                  </p>
+                )}
+                {status && feed && status.enabled && (
                   <p className="small muted">
                     {feed.success ? '上次成功 ' + md(feed.success) + ' ' + clock(feed.success) + ' · ' : ''}
                     {status.running?.kind === 'author' && same(status.running.target, h)

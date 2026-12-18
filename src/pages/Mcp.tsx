@@ -4,8 +4,7 @@ import { useApp, clock, dateKey, fmt, md, relative } from '../core'
 import { Header, Button, Segments, Tag, Box, CopyButton, Modal, Fold, Next } from '../components/ui'
 import { Terminal, Key, FileSearch, Trash, PlugZap, Database, Bookmark } from 'lucide-react'
 import { tools, isPostTool } from '../../shared/interface'
-import { byAuthor, original, inRange, rankPosts, sum } from '../../shared/analytics'
-import { topics, related } from '../../shared/radar'
+import { useSamples } from '../useSamples'
 
 import { MiniPost } from '../components/Post'
 import { Report } from '../components/AI'
@@ -16,21 +15,15 @@ function Brief() {
     [choice, choose] = useState(w.prefs.template || 'morning'),
     [query, set] = useState('AI 工具'),
     [shown, show] = useState(false)
-  const at = w.dataAt,
-    mine = byAuthor(w.posts, w.me.handle)
-      .filter(original)
-      .filter((p) => inRange(p, at, 7))
-  const items =
-    choice === 'week'
-      ? [...mine].sort((a, b) => (b.views ?? 0) - (a.views ?? 0))
+  const result = useSamples(
+    !shown
+      ? undefined
       : choice === 'examples'
-        ? related(
-            w.posts.filter((p) => original(p) && inRange(p, at, 30)),
-            query,
-          )
-        : rankPosts(w.posts, at, { window: '24h', sort: 'bookmarks' })
-  const examples = items.slice(0, 6),
-    trends = topics(items, at, choice === 'morning' ? 1 : 30)
+        ? { kind: choice, query }
+        : { kind: choice === 'week' ? 'week' : 'morning' },
+  )
+  const samples = result?.data,
+    examples = samples?.items || []
   const question =
     choice === 'week'
       ? '查 @' + w.me.handle + ' 最近 7 天的发布与互动，总结值得继续的三种做法，指出样本不足之处。'
@@ -87,18 +80,21 @@ function Brief() {
             {t('接入 AI 或命令行 ↓')}
           </a>
         </div>
-        {shown && (
+        {shown && !samples && (
+          <p className={result?.error ? 'bad' : 'muted'}>{result?.error || t('加载中…')}</p>
+        )}
+        {samples && (
           <>
             <Measures
               items={[
-                ['相关帖子', items.length],
-                ['作者', new Set(items.map((p) => p.handle)).size],
-                ['浏览', fmt(sum(items, (p) => p.views))],
-                ['收藏', fmt(sum(items, (p) => p.bookmarks))],
+                ['相关帖子', samples.total],
+                ['作者', samples.authors],
+                ['浏览', fmt(samples.views)],
+                ['收藏', fmt(samples.bookmarks)],
               ]}
             />
             <div className="actions">
-              {trends.slice(0, 5).map((row) => (
+              {samples.trends.map((row) => (
                 <Tag key={row.id}>
                   {row.name} · {row.count}
                 </Tag>
@@ -174,8 +170,8 @@ export default function Mcp() {
           <div className="stack">
             <Measures
               items={[
-                ['收录帖子', w.posts.length],
-                ['跟踪账号', w.people.length],
+                ['收录帖子', w.collectionView!.posts],
+                ['跟踪账号', w.collectionView!.authors],
                 ['今天调用', count],
                 ['数据截至', md(w.dataAt) + ' ' + clock(w.dataAt)],
               ]}

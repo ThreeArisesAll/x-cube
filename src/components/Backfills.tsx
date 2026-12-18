@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { A, md, useApp, useJob, t, message } from '../core'
 import { useCollection } from '../collection'
-import { baselines } from '../../shared/analytics'
 import { Button } from './ui'
 
 export function Backfills({ note }: { note: string }) {
@@ -81,7 +80,7 @@ export function Backfills({ note }: { note: string }) {
       <div className="inset stack-sm">
         <div className="between">
           <div className="stack-xs grow">
-            <b>{message('作者基线 · 已有 {0} 位可比', baselines(w.posts, w.dataAt).size)}</b>
+            <b>{message('作者基线 · 已有 {0} 位可比', w.collectionView!.baselines)}</b>
             <small className="muted">
               逐人回补近 30 天作品。发布满 24 小时、能看到浏览量的原创或引用满 10
               条，才计算这个人的平时水平。优先本人和观察名单，接着按活跃度选取。

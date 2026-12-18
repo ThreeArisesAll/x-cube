@@ -1,6 +1,5 @@
 import { t } from './core'
 import { useState, useEffect, lazy, Suspense, useCallback, useRef } from 'react'
-import { applySync, type SyncPacket } from '../shared/sync'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import type { Workshop } from '../shared/types'
@@ -41,7 +40,7 @@ const Groups = lazy(() => import('./pages/Groups'))
 const Community = lazy(() => import('./pages/Community'))
 const Settings = lazy(() => import('./pages/Settings'))
 const Docs = lazy(() => import('./pages/Docs'))
-function Login({ login }: { login: () => Promise<void> }) {
+function Login() {
   const [handles, set] = useState<{ name: string; handle: string }[]>([]),
     [handle, choose] = useState(''),
     [name, rename] = useState('')
@@ -60,7 +59,6 @@ function Login({ login }: { login: () => Promise<void> }) {
         invite: params.get('invite'),
         group: params.get('group'),
       })
-      await login()
       localStorage.setItem('xw.sessionChanged', String(Date.now()))
       location.replace(
         local(
@@ -118,36 +116,91 @@ function Login({ login }: { login: () => Promise<void> }) {
     </>
   )
 }
+function pageRequest(pathname: string, search: string) {
+  const part = pathname.replace(/^\/(?:zh-CN|zh-TW|en)(?:\/|$)/, '').replace(/\/$/, '')
+  const q = new URLSearchParams(search)
+  const creator = part.match(/^(?:u|rankings\/accounts)\/(\w{1,15})$/)
+  if (creator) return 'creator/' + creator[1]
+  const entry = part.match(/^insight\/(\d{5,23})$/)
+  if (entry) return 'entry/' + entry[1]
+  const daily = part.match(/^rankings\/daily(?:\/(accounts|articles))?$/)
+  if (daily) return 'daily-board/' + (daily[1] || 'posts') + '?filter=' + encodeURIComponent(search)
+  if (part === '') return 'research/brief'
+  if (part === 'drafts') return 'writing-view'
+  if (part === 'studio') return 'writing-view?filter=' + encodeURIComponent(search)
+  if (part.startsWith('radar/topics/')) {
+    const topic = part.slice('radar/topics/'.length)
+    try {
+      q.set('name', decodeURIComponent(topic))
+    } catch {
+      q.set('name', topic)
+    }
+    return 'topic-view?filter=' + encodeURIComponent(q.toString())
+  }
+  if (part === 'radar') {
+    const span = q.get('window')
+    return 'research/radar?days=' + (span === '24h' ? 1 : span === '72h' ? 3 : 7)
+  }
+  if (part === 'account' && q.get('tab') === 'articles') return 'article-view'
+  if ((part === 'account' && q.get('tab') === 'cards') || part === 'tools/account-duel') return 'cards'
+  if (part.startsWith('tools/account-') || part === 'tools/my-cards') return 'my-posts'
+  if (part === 'account' && q.get('tab') === 'posts') {
+    const post = q.get('post') || ''
+    return /^\d{5,23}$/.test(post) ? 'my-posts?post=' + post : 'my-posts'
+  }
+  if (part === 'account') return 'research/account'
+  if (part === 'rankings') return 'live-board?filter=' + encodeURIComponent(search)
+  if (part === 'rankings/signals') return 'signals'
+  if (part === 'rankings/accounts') return 'live-accounts?filter=' + encodeURIComponent(search)
+  if (/^rankings\/articles(?:\/\d+)?$/.test(part)) return 'article-view'
+  if (part === 'settings' || part === 'watchlist') return 'collection-view'
+  if (part === 'mcp') return 'collection-view'
+  if (/^groups\/[a-z0-9]{20}$/i.test(part)) return 'personal?group=' + part.split('/')[1]
+  return 'personal'
+}
 function App() {
   const loc = useLocation()
+  const [signedIn, setSignedIn] = useState<boolean>()
+  const screen = pageRequest(loc.pathname, loc.search)
+  const route =
+    signedIn === false
+      ? /^(?:live-board|live-accounts|article-view|entry|creator|daily-board)(?:[/?]|$)/.test(screen)
+        ? 'public/' + screen
+        : 'public'
+      : screen
+  const scope = useRef(route)
+  const loaded = useRef('')
+  scope.current = route
   const isLogin = loc.pathname.endsWith('/login')
   const invite = loc.pathname.match(/^\/(i|g)\/([a-z0-9]+)$/i)
 
   const [w, set] = useState<Workshop>(),
     [error, fail] = useState('')
-  const current = useRef<Workshop | undefined>(undefined),
-    serial = useRef(0),
+  const serial = useRef(0),
     applied = useRef(0)
-  const reload = useCallback(async (reset = false) => {
-    const base = reset ? undefined : current.current
+  const reload = useCallback(async () => {
     const ticket = ++serial.current
-    const next = base
-      ? applySync(base, await request<SyncPacket>('sync?since=' + base.revision))
-      : await request<Workshop>('state')
-    if (ticket < applied.current) return
+    const page = scope.current
+    const next = await request<Workshop>(page)
+    if (ticket < applied.current || page !== scope.current) return
+    loaded.current = page
     applied.current = ticket
-    current.current = next
     setWorkspace(next.me.id)
     set(next)
   }, [])
   useEffect(() => {
     request<{ loggedIn: boolean }>('connect', {})
-      .then(({ loggedIn }) => {
-        if (loggedIn) return reload()
-        return request<Workshop>('public').then(set)
-      })
+      .then(({ loggedIn }) => setSignedIn(loggedIn))
       .catch((e) => fail(errText(e)))
-  }, [reload])
+  }, [])
+  useEffect(() => {
+    if (signedIn === undefined || route === loaded.current) return
+    const timer = setTimeout(
+      () => void reload().catch((e) => fail(errText(e))),
+      route.includes('live-board') && loc.search.includes('q=') ? 160 : 0,
+    )
+    return () => clearTimeout(timer)
+  }, [route, reload, signedIn])
   useEffect(() => {
     const sync = (e: StorageEvent) => {
       if (e.key === 'xw.sessionChanged') location.reload()
@@ -184,6 +237,11 @@ function App() {
       </div>
     )
   if (!w) return <Busy />
+  if (
+    loaded.current.split('?')[0] !== route.split('?')[0] ||
+    (/^(?:writing|topic)-view/.test(route) && loaded.current !== route)
+  )
+    return <Busy />
   if (/^\/s\//.test(loc.pathname))
     return (
       <Routes>
@@ -201,7 +259,7 @@ function App() {
         replace
       />
     )
-  if (isLogin) return <Login login={() => reload(true)} />
+  if (isLogin) return <Login />
   if (!user) {
     if (loc.pathname === '/' || /^\/(zh-CN|zh-TW|en)\/?$/.test(loc.pathname)) return <Guest />
     const part = loc.pathname.replace(/^\/(?:zh-CN|zh-TW|en)/, '')
@@ -216,7 +274,7 @@ function App() {
     <AppContext.Provider
       value={{
         w,
-        reload: user ? reload : async () => set(await request<Workshop>('public')),
+        reload,
         act,
         toast: notify,
         logout,

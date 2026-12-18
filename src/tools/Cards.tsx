@@ -6,7 +6,44 @@ import { cardNames, cardModel } from './cardData'
 import type { CardModel } from './cardData'
 import { drawCard, palettes } from './drawCard'
 import { same } from '../../shared/types'
+import type { Post } from '../../shared/types'
 import './cards.css'
+
+export function useCardModel(kind: string, name: string, postId = '') {
+  const { w } = useApp()
+  const peer =
+    kind === 'duel' &&
+    w.people.some((p) => same(p.handle, name)) &&
+    !w.posts.some((p) => same(p.handle, name))
+      ? name.toLowerCase()
+      : ''
+  const [data, set] = useState<{ name: string; revision: number; posts: Post[]; error?: string }>()
+  useEffect(() => {
+    if (!peer) return
+    let current = true
+    const timer = setTimeout(() => {
+      request<Post[]>('card-peer/' + peer)
+        .then((posts) => {
+          if (current) set({ name: peer, revision: w.revision, posts })
+        })
+        .catch((e) => {
+          if (current) set({ name: peer, revision: w.revision, posts: [], error: e.message })
+        })
+    }, 160)
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
+  }, [peer, w.revision])
+  return useMemo(() => {
+    if (!peer) return cardModel(w, kind, name, postId)
+    if (data?.name !== peer || data.revision !== w.revision || data.error) {
+      const lock = (data?.name === peer && data.error) || t('加载中…')
+      return { ...cardModel(w, kind, name, postId), lock, desc: lock }
+    }
+    return cardModel({ ...w, posts: [...w.posts, ...data.posts] }, kind, name, postId)
+  }, [w, kind, name, postId, peer, data])
+}
 export function CardPreview({
   model,
   index,
@@ -48,7 +85,7 @@ export function CardMaker({
   const [name, choose] = useState(
     opponent || w.people.find((p) => !same(p.handle, w.me.handle))?.handle || '',
   )
-  const model = useMemo(() => cardModel(w, kind, name, postId), [w, kind, name, postId])
+  const model = useCardModel(kind, name, postId)
   const { busy, error, run } = useJob()
   function render() {
     const canvas = document.createElement('canvas')

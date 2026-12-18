@@ -1,4 +1,20 @@
+import { liveBoard, rollingPosts } from './liveBoard.ts'
+import { dailyView } from './daily.ts'
+import { authorView, insightView } from './insight.ts'
+import { liveAccounts, articleView } from './liveAccounts.ts'
+import { researchView, evidenceFor } from './research.ts'
+import { writingMaterials, writingView, topicView } from './writing.ts'
+import { personalView, cardView, peerPosts } from './personal.ts'
+import { samplesFor } from './samples.ts'
+import { selection } from '../shared/research.ts'
+import { collectionView } from './collectionView.ts'
+import { exportFile } from './export.ts'
 import { startCollector } from './collector.ts'
+import { startPublicFeed } from './feed/worker.ts'
+import { coverageFor } from './feed/coverage.ts'
+import { badgeStats } from './feed/badges.ts'
+import { activate, syncWatchlist, feedPlan, requestTimeline } from './feed/roster.ts'
+import { guestView, publicSource } from './guest.ts'
 import { serviceName, instance, markRunning } from './lifecycle.ts'
 import { startInboxes, setInbox, closeInboxes } from './inbox.ts'
 import express from 'express'
@@ -14,7 +30,7 @@ import {
   statusFor,
   collectionHistory,
 } from './collection.ts'
-import { stateUpdates, digest } from './updates.ts'
+import { stateUpdates, digest, digestView } from './updates.ts'
 import { videoRoutes } from './videos.ts'
 import { resolve } from 'node:path'
 import { existsSync } from 'node:fs'
@@ -25,7 +41,6 @@ import {
   createProfile,
   dataDir,
   get,
-  revision,
   newSession,
   session,
   signOut,
@@ -33,6 +48,7 @@ import {
   user,
   save,
   snapshotFor,
+  workspace,
   syncFor,
   ingest,
   uid,
@@ -41,11 +57,11 @@ import {
 import type { UserData } from './store.ts'
 import { aiRequest, generate, available, grok, exactPost, visibilityEvidence } from './grok.ts'
 import { breakdown, apiRouter } from './interface.ts'
-import { parseInput } from './ingest.ts'
+import { parseInput, parseLink } from './ingest.ts'
 import { mutate, addDrafts } from './actions.ts'
-import { same, slug } from '../shared/types.ts'
-import { rankPosts, enrich } from '../shared/analytics.ts'
-import type { Group, Post, Workshop, Person } from '../shared/types.ts'
+import { same, slug, DAY } from '../shared/types.ts'
+import { rankPosts } from '../shared/analytics.ts'
+import type { Group, Post } from '../shared/types.ts'
 process.umask(0o077)
 const dev = process.argv.includes('--dev'),
   port = Number(process.env.PORT || 4173)
@@ -85,7 +101,7 @@ app.use((req, res, next) => {
 })
 app.get('/api/health', (_, res) => res.json({ service: serviceName, instance, status: 'ok' }))
 app.use('/api', express.json({ limit: '24mb' }))
-const integrations = apiRouter(context)
+const integrations = apiRouter((id) => workspace(id, providers, origin))
 app.use('/api', (req, res, next) =>
   /^\/(?:v1\/|mcp(?:\/|$))/.test(req.path) ? integrations(req, res, next) : next(),
 )
@@ -113,54 +129,24 @@ api.use((req, res, next) => {
   }
   next()
 })
-api.get('/public', (_, res) => {
-  const dataAt = get<number>('meta', 'dataAt') || Date.now()
-  const posts = enrich(
-    all<Post>('post')
-      .filter((p) => p.source === 'X Search')
-      .map((p) => ({ ...p, text: p.text.slice(0, 280), article: undefined })),
-    dataAt,
-  )
-  const handles = new Set(posts.map((p) => p.handle.toLowerCase()))
-  const people = all<Person>('person')
-    .filter((p) => handles.has(p.handle.toLowerCase()))
-    .map(({ handle, name, avatar }) => ({ handle, name, avatar, history: [] }))
-  const view: Workshop = {
-    patternCopies: [],
-    editions: [],
-    revision: revision(),
-    me: { id: '', handle: '', name: '', field: '', created: 0, code: '', bio: '', owner: false },
-    posts,
-    people,
-    dataAt,
-    alerts: [],
-    drafts: [],
-    prefs: {},
-    watched: [],
-    ledger: [],
-    groups: [],
-    members: [],
-    rewards: [],
-    referred: [],
-    signals: [],
-    keys: [],
-    visits: [],
-    prompts: [],
-    checkins: [],
-    tasks: {},
-    videos: [],
-    providers: { video: false, grok: false, email: false },
-    origin,
-  }
-  res.json(view)
+api.get(['/public', '/public/:screen', '/public/:screen/:key'], (req, res) => {
+  const { screen, key } = z
+    .object({
+      screen: z
+        .enum(['live-board', 'live-accounts', 'article-view', 'creator', 'entry', 'daily-board'])
+        .optional(),
+      key: z.string().max(24).optional(),
+    })
+    .parse(req.params)
+  const filter = z
+    .string()
+    .max(1600)
+    .parse(req.query.filter || '')
+  res.json(guestView(origin, screen, key, filter))
 })
 api.get('/preview', (_, res) => {
   const at = get<number>('meta', 'dataAt') || Date.now(),
-    rows = rankPosts(
-      all<Post>('post').filter((p) => p.source === 'X Search'),
-      at,
-      { window: '7d' },
-    )
+    rows = rankPosts(rollingPosts(at - 7 * DAY).filter(publicSource), at, { window: '7d' })
   const posts = rows.slice(0, 3).map(({ id, name, handle, avatar, at, url, views, bookmarks, text }) => ({
     id,
     name,
@@ -204,6 +190,8 @@ api.post('/session', (req, res) => {
       g ? user(g.leader).me.code : invite,
     )
   res.locals.login(u)
+  const proof = parseLink(String(handle))
+  if (proof) syncWatchlist(proof)
   if (g) mutate(u.me.id, 'group', { action: 'join', id: g.id })
   res.json({ ok: true })
 })
@@ -245,6 +233,24 @@ api.use((req, res, next) => {
 })
 api.use('/videos', videoRoutes())
 let collector: ReturnType<typeof startCollector>
+let publicFeed: ReturnType<typeof startPublicFeed>
+api.get('/coverage', (_, res) => res.json(coverageFor()))
+api.post('/collection/priority', (req, res) => {
+  const { handle } = z
+    .object({ handle: z.string().regex(/^\w{1,15}$/) })
+    .strict()
+    .parse(req.body)
+  requestTimeline(res.locals.id, handle)
+  publicFeed.changed()
+  res.status(202).json(statusFor(res.locals.id))
+})
+api.post('/coverage', (req, res) => {
+  requireThat(user(res.locals.id).me.owner, '只有本机管理员可以调整公开作者池')
+  const { enabled } = z.object({ enabled: z.boolean() }).strict().parse(req.body)
+  activate(enabled)
+  publicFeed.changed()
+  res.json(coverageFor())
+})
 api.post('/collection/inbox', (req, res) => {
   const { enabled } = z.object({ enabled: z.boolean() }).strict().parse(req.body)
   setInbox(res.locals.id, enabled)
@@ -307,10 +313,111 @@ api.post('/collection/run', (req, res) => {
   void collector.tick()
   res.status(202).json(statusFor(res.locals.id))
 })
-api.get('/digest/:kind', (req, res) =>
-  res.json(digest(context(res.locals.id), z.enum(['daily', 'weekly', 'news']).parse(req.params.kind))),
+api.get('/digest/:kind', (req, res) => {
+  const kind = z.enum(['daily', 'weekly', 'news']).parse(req.params.kind)
+  res.json(digest(digestView(res.locals.id, providers, origin, kind), kind))
+})
+api.get('/live-board', (req, res) => {
+  const search = z
+    .string()
+    .max(1600)
+    .parse(req.query.filter || '')
+  res.json(liveBoard(res.locals.id, providers, origin, search))
+})
+api.get('/live-accounts', (req, res) => {
+  const search = z
+    .string()
+    .max(1600)
+    .parse(req.query.filter || '')
+  res.json(liveAccounts(res.locals.id, providers, origin, search))
+})
+api.get('/article-view', (_, res) => res.json(articleView(res.locals.id, providers, origin)))
+api.get('/personal', (req, res) =>
+  res.json(
+    personalView(res.locals.id, providers, origin, z.string().max(60).optional().parse(req.query.group)),
+  ),
+)
+api.get('/cards', (_, res) => res.json(cardView(res.locals.id, providers, origin)))
+api.get('/signals', (_, res) => {
+  const w = personalView(res.locals.id, providers, origin)
+  res.json({ ...w, badges: badgeStats(w.dataAt) })
+})
+api.post('/samples', (req, res) => res.json(samplesFor(res.locals.id, selection.parse(req.body))))
+api.get('/card-peer/:name', (req, res) => {
+  const handle = z
+    .string()
+    .regex(/^\w{1,15}$/)
+    .parse(req.params.name)
+  res.json(peerPosts(handle, get<number>('meta', 'dataAt') || Date.now()))
+})
+api.get('/writing-view', (req, res) =>
+  res.json(
+    writingView(res.locals.id, providers, origin, z.string().max(1600).optional().parse(req.query.filter)),
+  ),
+)
+api.get('/topic-view', (req, res) =>
+  res.json(topicView(res.locals.id, providers, origin, z.string().max(1600).parse(req.query.filter))),
+)
+api.get('/daily-board/:kind', (req, res) => {
+  const kind = z.enum(['posts', 'articles', 'accounts']).parse(req.params.kind)
+  res.json(
+    dailyView(
+      res.locals.id,
+      providers,
+      origin,
+      kind,
+      z
+        .string()
+        .max(1600)
+        .parse(req.query.filter || ''),
+    ),
+  )
+})
+api.get('/creator/:name', (req, res) => {
+  const handle = z
+    .string()
+    .regex(/^\w{1,15}$/)
+    .parse(req.params.name)
+  res.json(authorView(res.locals.id, providers, origin, handle))
+})
+api.get('/my-posts', (req, res) => {
+  const post = z
+    .string()
+    .regex(/^\d{5,23}$/)
+    .optional()
+    .parse(req.query.post)
+  res.json(authorView(res.locals.id, providers, origin, undefined, post))
+})
+api.get('/entry/:post', (req, res) => {
+  const post = z
+    .string()
+    .regex(/^\d{5,23}$/)
+    .parse(req.params.post)
+  res.json(insightView(res.locals.id, providers, origin, post))
+})
+api.get('/research/:screen', (req, res) => {
+  const screen = z.enum(['brief', 'radar', 'account']).parse(req.params.screen)
+  const days = z.enum(['1', '3', '7']).parse(req.query.days ?? '7')
+  res.json(researchView(res.locals.id, providers, origin, screen, Number(days)))
+})
+api.get('/evidence', (req, res) =>
+  res.json(evidenceFor(z.enum(['structure', 'opening', 'form', 'closing', 'type']).parse(req.query.axis))),
 )
 api.get('/state', (_req, res) => res.json(context(res.locals.id)))
+api.get('/collection-view', (_, res) => res.json(collectionView(res.locals.id, providers, origin)))
+api.get('/export', (req, res) => {
+  const { hours, format } = z
+    .object({ hours: z.enum(['24', '168', '720', 'all']), format: z.enum(['zip', 'json', 'csv']) })
+    .parse(req.query)
+  const file = exportFile(res.locals.id, hours, format)
+  res.set({
+    'Content-Disposition': 'attachment; filename="' + file.filename + '"',
+    'Content-Type': file.contentType,
+    'X-Posts': String(file.posts),
+    'X-Profiles': String(file.people),
+  })
+  res.send(file.data)
+})
 api.get('/sync', (req, res) => {
   const since = z.coerce.number().int().nonnegative().parse(req.query.since)
   res.json(syncFor(res.locals.id, providers, origin, since))
@@ -323,6 +430,8 @@ api.post('/action/:op', (req, res) => {
   }
   const result = mutate(id, req.params.op, req.body)
   if (req.params.op === 'watch') {
+    syncWatchlist(req.body.remove ? null : parseLink(String(req.body.handle)))
+    if (feedPlan().enabled) publicFeed.changed()
     if (req.body.remove) {
       const task = statusFor(id).timeline
       if (task?.remaining.length && same(task.handle, slug(req.body.handle)))
@@ -428,14 +537,20 @@ api.get('/usage', async (_, res) => res.json(await grok('check')))
 api.post('/generate', async (req, res) => {
   const id = res.locals.id,
     body = aiRequest.parse(req.body),
-    w = context(id)
+    { me } = user(id)
   if (body.op === 'breakdown') {
-    const p = w.posts.find((p) => p.id === body.ref)
+    const p = body.ref && get<Post>('post', body.ref)
     requireThat(p, '找不到素材')
     res.json({ result: await breakdown(p) })
     return
   }
-  const result = await generate(body, w)
+  const posts = writingMaterials(
+    me.handle,
+    [body.ref, ...(body.examples || [])],
+    get<number>('meta', 'dataAt') || Date.now(),
+    body.op === 'write' || body.op === 'voice',
+  )
+  const result = await generate(body, { me, posts })
   const drafts = body.op === 'write' ? addDrafts(id, result as string[], '起草', body.ref) : undefined
   res.json({ result, drafts })
 })
@@ -473,13 +588,15 @@ if (dev) {
 }
 const server = app.listen(port, '127.0.0.1', () => {
   markRunning(dataDir, port)
-  stateUpdates(context)
+  stateUpdates((id, kind) => digestView(id, providers, origin, kind))
   startInboxes()
   collector = startCollector()
+  publicFeed = startPublicFeed()
   console.log('X 创意工坊 · 本机工作区 ' + origin + '/zh-CN')
 })
 function stop() {
   collector?.close()
+  publicFeed?.close()
   closeInboxes()
   server.close()
 }

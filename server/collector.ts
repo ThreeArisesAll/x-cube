@@ -1,15 +1,18 @@
+import { trackObserved } from './feed/revisit.ts'
 import { channels, defaultCeiling } from '../shared/collection.ts'
 import type { CollectionRun, FeedState } from '../shared/collection.ts'
 import { DAY, HOUR, same, dateKey, dayAt } from '../shared/types.ts'
 import { baselines } from '../shared/analytics.ts'
 import { acquire } from './sources.ts'
+import { searchRevisits } from './pool.ts'
+import { seedAuthor, feedPlan } from './feed/roster.ts'
+import { sourceName } from './feed/parse.ts'
 import type { Acquisition, Batch } from './sources.ts'
 import {
   alert,
   all,
   get,
   ingestBatch,
-  postsSince,
   postsFor,
   put,
   requireThat,
@@ -134,7 +137,31 @@ export function commitRun(id: string, job: Acquisition, batch: Batch, run: Colle
       if (p.followers != null && !owners.includes(p.handle!.toLowerCase()))
         owners.push(p.handle!.toLowerCase())
     const empty = posts.length === 0 && !batch.people?.length
-    const stats = empty ? { added: 0, updates: 0 } : ingestBatch(batch, 'X Search')
+    const stats = empty
+      ? { added: 0, updates: 0 }
+      : ingestBatch(batch, batch.identities ? sourceName : 'X Search')
+    if (batch.identities && posts.length)
+      trackObserved(
+        batch.identities.map((p) => p.proof),
+        now,
+      )
+    for (const identity of batch.identities || []) {
+      const hot = job.kind === 'hot'
+      seedAuthor(
+        identity.handle,
+        identity.id,
+        identity.proof,
+        hot ? '中文热门检索' : '公开原帖',
+        hot ? 80 : 60,
+        now,
+      )
+    }
+    if (job.kind === 'author' || job.kind === 'timeline') {
+      for (const post of posts) {
+        if (post.id && post.handle && same(post.handle, job.target))
+          seedAuthor(post.handle, null, post.id, '公开原帖', 60, now)
+      }
+    }
     let newCandidates = 0
     if (job.kind === 'reports') {
       requireThat(user(id).me.owner, '只有本机管理员可核查公开事件')
@@ -235,10 +262,13 @@ export function claim(id: string, now = Date.now()) {
     const lease = get<{ id: string; until: number }>('meta', 'collectionLease')
     if (lease && lease.until > now) return
     for (const feed of candidates) {
-      const pool = ['refresh', 'history', 'discovery', 'profile', 'patterns'].includes(feed.kind)
-        ? postsSince(now - 30 * DAY)
-        : []
+      const pool = feed.kind === 'refresh' ? searchRevisits(now - 7 * DAY, feedPlan().enabled) : []
       const job = plan(u, book, feed, now, pool)
+      if (job.kind === 'hot' || job.kind === 'profile' || job.kind === 'discovery') {
+        const stream = feedPlan()
+        job.verifyLinks =
+          stream.enabled && (stream.cooldown || 0) <= now && (stream.detailsUntil || 0) <= now
+      }
       if (job.kind === 'patterns' && !job.patterns?.length) {
         book.feeds[feed.key] = { ...feed, queued: false, due: now + HOUR }
         put(stores, id, book)

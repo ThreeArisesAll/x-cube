@@ -9,10 +9,10 @@ import { Measures, StyleAudit } from '../pages/Details'
 import { MiniPost } from '../components/Post'
 import { ArrowRight, PenLine, Sparkles, ScanSearch, Flame } from 'lucide-react'
 import { languages } from './catalog'
-import { related } from '../../shared/radar'
-import { original, median, inRange } from '../../shared/analytics'
+import { useSamples } from '../useSamples'
+import { median } from '../../shared/analytics'
 import { Report, Lookup } from '../components/AI'
-import type { Metric, Post } from '../../shared/types'
+import type { Post } from '../../shared/types'
 
 import './writing.css'
 export function Controls({
@@ -318,23 +318,11 @@ function Playbook() {
   const [input, show] = useState(''),
     [focus, select] = useState<Post>()
   const key = (
-    { 浏览量: 'views', 收藏: 'bookmarks', 评论: 'replies', 转发: 'reposts', 点赞: 'likes' } as Record<
-      string,
-      Metric
-    >
-  )[metric]
-  const days = period === '24 小时' ? 1 : parseInt(period)
-  const rows = useMemo(
-    () =>
-      input
-        ? related(
-            w.posts.filter((p) => original(p) && inRange(p, w.dataAt, days)),
-            input,
-          ).sort((a, b) => (b[key] || 0) - (a[key] || 0))
-        : [],
-    [input, w, days, key],
-  )
-  const used = rows.slice(0, 20)
+    { 浏览量: 'views', 收藏: 'bookmarks', 评论: 'replies', 转发: 'reposts', 点赞: 'likes' } as const
+  )[metric as '浏览量' | '收藏' | '评论' | '转发' | '点赞']
+  const days = period === '24 小时' ? 1 : period === '7 天' ? 7 : 30
+  const result = useSamples(input ? { kind: 'playbook', query: input, days, metric: key } : undefined)
+  const used = result?.data?.items || []
   const evidence = used
     .map(
       (p, i) =>
@@ -400,12 +388,15 @@ function Playbook() {
             </div>
           </div>
         </Box>
-        {input && (
+        {input && !result?.data && (
+          <p className={result?.error ? 'bad' : 'muted'}>{result?.error || t('加载中…')}</p>
+        )}
+        {result?.data && (
           <Box title={t('样本说明')} sub={period + ' · 按' + metric + '排序 · ' + scene} icon={ScanSearch}>
             <div className="stack">
               <Measures
                 items={[
-                  ['相关帖子', rows.length],
+                  ['相关帖子', result.data.total],
                   ['实际采用', used.length],
                   ['指标中位数', fmt(median(used.flatMap((p) => (p[key] == null ? [] : [p[key]!]))))],
                   ['指标最高', fmt(used[0]?.[key])],

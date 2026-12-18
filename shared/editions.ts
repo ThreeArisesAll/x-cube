@@ -25,16 +25,19 @@ export function makeEdition(
   sealed: number,
 ): Edition {
   const { key, freeze } = dailyWindow(date, weekly)
+  // Never use the first measurement made after the selected close as evidence for an earlier rank.
+  const measured = posts.filter((p) => p.fetched <= asOf || p.history.some((s) => s.at <= asOf))
   const values: Edition['values'] = {},
     orders: Edition['posts'] = {}
   for (const channel of [...(weekly ? ['all'] : Object.keys(boardNames)), 'articles']) {
     const list = dailyPosts(
-      posts,
+      measured,
       asOf,
       date,
       weekly,
       channel === 'articles',
       channel === 'articles' ? 'all' : channel,
+      asOf,
     )
     orders[channel] = list.map((p) => p.id)
     for (const { id, fetched, views, likes, replies, reposts, quotes, bookmarks } of list) {
@@ -42,11 +45,12 @@ export function makeEdition(
     }
   }
   const accounts = (growth: boolean) =>
-    dailyAccounts(people, posts, asOf, date, weekly, growth).map(({ person, ...stats }) => ({
+    dailyAccounts(people, measured, asOf, date, weekly, growth, asOf).map(({ person, ...stats }) => ({
       handle: person.handle,
       ...stats,
     }))
   return {
+    state: asOf > freeze ? 'delayed' : 'sealed',
     key,
     weekly,
     cutoff: freeze,
@@ -62,6 +66,7 @@ type Source = Pick<Workshop, 'posts' | 'people' | 'dataAt' | 'editions'>
 export function editionPosts(w: Source, date: string, weekly = false, articles = false, channel = 'all') {
   const e = findEdition(w.editions, date, weekly)
   if (!e) return dailyPosts(w.posts, w.dataAt, date, weekly, articles, weekly ? 'all' : channel)
+  if (e.state === 'missing') return []
   const ids =
     e.posts[articles ? 'articles' : weekly ? 'all' : Object.hasOwn(boardNames, channel) ? channel : 'all']
   const posts = new Map(w.posts.map((p) => [p.id, p]))
@@ -118,23 +123,55 @@ export function boardWinners(edition: Edition, posts: Post[]) {
   return results
 }
 export function recentWinners(w: Source, day: string, weekly: boolean, articles: boolean, channel: string) {
+  const handles = new Map(w.posts.map((p) => [p.id, p.handle]))
+  return championHistory(
+    w.editions,
+    w.dataAt,
+    day,
+    weekly,
+    articles,
+    channel,
+    (date) => editionPosts(w, date, weekly, articles, channel)[0],
+    (id) => handles.get(id),
+  )
+}
+export function championHistory(
+  editions: Edition[],
+  at: number,
+  day: string,
+  weekly: boolean,
+  articles: boolean,
+  channel: string,
+  firstPost: (day: string) => Post | undefined,
+  author: (id: string) => string | undefined,
+) {
   const end = dailyWindow(day, weekly).from
   return Array.from({ length: 7 }, (_, i) => dateKey(end - i * DAY * (weekly ? 7 : 1)))
-    .filter(
-      (date) => dailyWindow(date, weekly).freeze <= w.dataAt || !!findEdition(w.editions, date, weekly),
-    )
+    .filter((date) => dailyWindow(date, weekly).freeze <= at || !!findEdition(editions, date, weekly))
     .flatMap((date) => {
-      const p = editionPosts(w, date, weekly, articles, channel)[0]
-      const e = findEdition(w.editions, date, weekly)
+      const p = firstPost(date)
+      const e = findEdition(editions, date, weekly)
       if (!p) return []
       const key = articles ? 'articles' : weekly ? 'all' : channel
-      const previous = w.editions.filter((x) => x.weekly === weekly && x.cutoff < (e?.cutoff ?? 0))
+      const previous = editions.filter(
+        (x) => x.state !== 'missing' && x.weekly === weekly && x.cutoff < (e?.cutoff ?? 0),
+      )
       const first =
         previous.length >= 14 &&
         !previous.some((x) => {
           const id = x.posts[key]?.[0]
-          return id && w.posts.some((old) => old.id === id && same(old.handle, p.handle))
+          return id && same(author(id) || '', p.handle)
         })
       return [{ date, p, first, locked: !!e }]
     })
+}
+
+export type DailyBoard = {
+  search: string
+  kind: 'posts' | 'articles' | 'accounts'
+  locked?: Pick<Edition, 'key' | 'sealed' | 'sourceAt' | 'state'>
+  rows: Post[]
+  accounts: ReturnType<typeof editionAccounts>
+  champions: ReturnType<typeof recentWinners>
+  previous?: string[]
 }

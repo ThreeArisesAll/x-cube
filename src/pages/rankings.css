@@ -99,6 +99,20 @@
   align-items: center;
   gap: 5px;
 }
+#rank-results {
+  scroll-margin-top: 80px;
+  height: 0;
+}
+.rank-jump input[name='rank'] {
+  height: 30px;
+  width: 95px;
+  padding: 3px 7px;
+}
+.rank-row .rank-ribbon .rank-long {
+  width: max-content;
+  min-width: 36px;
+  font-size: 13px;
+}
 .rank-num {
   display: grid;
   place-items: center;

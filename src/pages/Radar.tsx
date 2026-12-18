@@ -1,17 +1,9 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect } from 'react'
 import { useParams, useLocation } from 'react-router-dom'
 import { BarChart2, Crown, Flame, Lightbulb, PenLine, TrendingUp, Users } from 'lucide-react'
-import { A, fmt, clock, md, relative, t, sign, useApp, useQuery, NoData } from '../core'
-import { byAuthor, original, sum, trackedOriginal } from '../../shared/analytics'
-import {
-  topics,
-  trendingTopics,
-  patternStats,
-  matchedEffect,
-  coverage,
-  examplesByAuthor,
-  promotional,
-} from '../../shared/radar'
+import { A, request, fmt, clock, md, relative, t, sign, useApp, useQuery, NoData } from '../core'
+import { byAuthor, original, sum } from '../../shared/analytics'
+import type { EvidenceRow } from '../../shared/research'
 import type { Axis } from '../../shared/radar'
 import { DAY } from '../../shared/types'
 import { formulaUrl, formulas } from '../../shared/formulas'
@@ -143,21 +135,9 @@ function Topic() {
     [q, patch] = useQuery()
   const name = id
   const period = q.get('window') || '7d'
-  const row = topics(
-    w.posts,
-    w.dataAt,
-    period === '24h' ? 1 : period === '72h' ? 3 : period === '30d' ? 30 : 7,
-  ).find((v) => v.name === name)
+  const row = w.topic
   const sort = q.get('sort') || 'views'
-  const rows = [...(row?.rows || [])].sort((a, b) =>
-    sort === 'time'
-      ? b.at - a.at
-      : sort === 'bookmarks'
-        ? (b.bookmarks ?? 0) - (a.bookmarks ?? 0)
-        : sort === 'replies'
-          ? (b.replies ?? 0) - (a.replies ?? 0)
-          : (b.views ?? 0) - (a.views ?? 0),
-  )
+  const rows = w.posts
   return (
     <>
       <Header
@@ -173,17 +153,17 @@ function Topic() {
         <Segments
           value={period}
           items={{ '24h': '24 小时', '72h': '3 天', '7d': '7 天', '30d': '30 天' }}
-          onChange={(window) => patch({ window })}
+          onChange={(window) => patch({ window, start: null })}
         />
       </div>
       {row ? (
         <div className="stack-lg mt">
           <Measures
             items={[
-              ['参与作者', row.authors],
+              ['参与作者', row.handles.length],
               ['帖子', row.count],
               ['曝光', fmt(row.views)],
-              ['收藏', fmt(sum(rows, (p) => p.bookmarks))],
+              ['收藏', fmt(row.bookmarks)],
             ]}
           />
           <Box
@@ -191,12 +171,9 @@ function Topic() {
             sub={'最早收录 @' + row.starter + ' · ' + md(row.first) + ' · 每位作者仅出现一次'}
           >
             <div className="actions">
-              {examplesByAuthor(
-                row.rows.filter((p) => !promotional(p)),
-                row.authors,
-              ).map((p) => (
-                <A to={'/u/' + p.handle} className="link small" key={p.handle.toLowerCase()}>
-                  @{p.handle}
+              {row.handles.map((handle) => (
+                <A to={'/u/' + handle} className="link small" key={handle.toLowerCase()}>
+                  @{handle}
                 </A>
               ))}
             </div>
@@ -205,7 +182,10 @@ function Topic() {
             title={t('就这个写')}
             icon={PenLine}
             extra={
-              <A className="btn primary" to={'/studio?topic=' + row.id + '&start=radar_topic'}>
+              <A
+                className="btn primary"
+                to={'/studio?topic=' + encodeURIComponent(row.name) + '&start=radar_topic'}
+              >
                 {t('带素材去写作台')}
               </A>
             }
@@ -213,14 +193,7 @@ function Topic() {
             <Report
               label={t('分析话题切入点')}
               op="playbook"
-              text={
-                row.name +
-                '\n' +
-                rows
-                  .slice(0, 14)
-                  .map((p) => p.text.slice(0, 120) + ' ' + p.url)
-                  .join('\n')
-              }
+              text={[row.name, ...row.examples].join('\n')}
             />
           </Box>
           <Box
@@ -230,16 +203,35 @@ function Topic() {
               <Segments
                 value={sort}
                 items={{ views: '曝光', bookmarks: '收藏', replies: '回复', time: '最新' }}
-                onChange={(sort) => patch({ sort })}
+                onChange={(sort) => patch({ sort, start: null })}
               />
             }
             flat
           >
             {rows.map((p, i) => (
               <div className="list-row" key={p.id}>
-                <MiniPost p={p} index={i} />
+                <MiniPost p={p} index={row.offset + i} />
               </div>
             ))}
+            {row.count > rows.length && (
+              <div className="list-row between">
+                <Button
+                  disabled={row.offset === 0}
+                  onClick={() => patch({ start: String(Math.max(1, row.offset - 49)) })}
+                >
+                  {t('上一页')}
+                </Button>
+                <span>
+                  {row.offset + 1}–{row.offset + rows.length} / {row.count}
+                </span>
+                <Button
+                  disabled={row.offset + rows.length >= row.count}
+                  onClick={() => patch({ start: String(row.offset + rows.length + 1) })}
+                >
+                  {t('下一页')}
+                </Button>
+              </div>
+            )}
           </Box>
         </div>
       ) : (
@@ -248,17 +240,26 @@ function Topic() {
     </>
   )
 }
-function Evidence({ pool }: { pool: import('../../shared/types').Post[] }) {
+function Evidence() {
   const { w } = useApp()
   const [axis, choose] = useState<Axis>('structure')
-  const patterns = useMemo(
-    () =>
-      patternStats(pool, w.dataAt, axis).map((r) => ({
-        ...r,
-        ...matchedEffect(pool, w.dataAt, axis, r.name),
-      })),
-    [pool, w.dataAt, axis],
-  )
+  const [patterns, setPatterns] = useState<EvidenceRow[]>()
+  const [error, fail] = useState('')
+  useEffect(() => {
+    let active = true
+    setPatterns(undefined)
+    fail('')
+    request<EvidenceRow[]>('evidence?axis=' + axis)
+      .then((rows) => {
+        if (active) setPatterns(rows)
+      })
+      .catch((e) => {
+        if (active) fail(e.message)
+      })
+    return () => {
+      active = false
+    }
+  }, [axis, w.revision])
   return (
     <div className="stack">
       <p>
@@ -276,6 +277,11 @@ function Evidence({ pool }: { pool: import('../../shared/types').Post[] }) {
         items={{ structure: '结构', form: '格式', opening: '开头', closing: '收尾', type: '原创与引用' }}
         onChange={(key) => choose(key as Axis)}
       />
+      {error ? (
+        <p className="bad">{error}</p>
+      ) : !patterns ? (
+        <p className="muted">{t('正在计算同作者对比…')}</p>
+      ) : null}
       <div className="table-scroll">
         <table>
           <thead>
@@ -288,7 +294,7 @@ function Evidence({ pool }: { pool: import('../../shared/types').Post[] }) {
             </tr>
           </thead>
           <tbody>
-            {patterns.map((p) => (
+            {patterns?.map((p) => (
               <tr key={p.name}>
                 <td>{p.name}</td>
                 <td>{p.count}</td>
@@ -335,15 +341,12 @@ function Overview() {
     win = q.get('window') || '7d',
     sort = q.get('sort') || 'authors'
   const mine = byAuthor(w.posts, w.me.handle).filter(original)
-  const pool = useMemo(() => w.posts.filter(trackedOriginal), [w.posts])
-  const weekly = useMemo(() => coverage(pool, at), [pool, at])
-  const topicDays = win === '24h' ? 1 : win === '72h' ? 3 : 7
-  const compare = topicDays === 7 ? weekly : coverage(pool, at, topicDays)
-  const cards = useMemo(() => formulas(w.posts, at, w.patternCopies), [w.posts, at, w.patternCopies])
+  const { weekly, compare, topics: currentTopics, table } = w.research!.radar!
+  const cards = w.research!.cards
   const live = cards.filter((f) => f.live),
     templates = cards.filter((f) => !f.live),
     liveCount = live.length
-  const rows = trendingTopics(pool, at, topicDays).sort((a, b) =>
+  const rows = [...currentTopics].sort((a, b) =>
     sort === 'growth'
       ? b.growth - a.growth
       : sort === 'posts'
@@ -477,7 +480,7 @@ function Overview() {
         )}
         <div className="cols-4">
           {Object.entries(axes).map(([key, name]) => {
-            const stats = patternStats(pool, at, key as Axis)
+            const stats = table[key]
             return (
               <Box key={name} title={name} icon={BarChart2} flat>
                 {stats.slice(0, 8).map((row) => (
@@ -579,7 +582,7 @@ function Overview() {
                   </p>
                 )}
                 <small className="muted">按浏览量选取同话题作品，每位作者一条。</small>
-                {examplesByAuthor(r.rows.filter((p) => !promotional(p))).map((p) => (
+                {r.rows.map((p) => (
                   <MiniPost key={p.id} p={p} detail={false} />
                 ))}
                 <Next to={'/radar/topics/' + r.id + '?window=' + win}>{t('查看全部相关帖子')}</Next>
@@ -601,13 +604,13 @@ function Overview() {
       <div id="evidence" className="radar-block stack">
         {section(5, '依据', '读数据时，先看覆盖了多少位作者。')}
         <Fold defer title={t('展开依据：同作者对比、标签可信度、样本说明、统计表')}>
-          <Evidence pool={pool} />
+          <Evidence />
         </Fold>
       </div>
       {focus && (
         <Modal title={focus.name + ' · 证据帖'} close={() => show(undefined)} wide>
           <div className="stack">
-            {patternStats(pool, at, focus.axis)
+            {table[focus.axis]
               .find((r) => r.name === focus.name)
               ?.rows.slice(0, 15)
               .map((p) => (

@@ -1,20 +1,13 @@
+import { feedPlan, trackedTimes } from './feed/roster.ts'
+import { rollingPosts } from './liveBoard.ts'
 import { inboxFor } from './inbox.ts'
 import { channels, defaultCeiling } from '../shared/collection.ts'
 import type { CollectionStatus, Feed } from '../shared/collection.ts'
 import { DAY, same, dateKey, dayAt, slug } from '../shared/types.ts'
-import { measuredSurge, baselines } from '../shared/analytics.ts'
-import {
-  get,
-  ingestBatch,
-  postsSince,
-  put,
-  requireThat,
-  revision,
-  save,
-  transaction,
-  user,
-} from './store.ts'
-import { minute, stores, bookFor, keyOf, handleList, feedsFor, rankedAuthors } from './schedule.ts'
+import { measuredSurge } from '../shared/analytics.ts'
+import { authorPool } from './pool.ts'
+import { get, ingestBatch, put, requireThat, revision, save, transaction, user } from './store.ts'
+import { minute, stores, bookFor, keyOf, handleList, feedsFor } from './schedule.ts'
 
 export function queueCollection(id: string, key?: string) {
   return transaction(() => {
@@ -179,11 +172,12 @@ export function fillAuthors(id: string, count: number, now = Date.now()) {
         '作者历史回补正在进行',
       )
       requireThat(Number.isInteger(count) && count >= 1 && count <= 30, '请选择 1 至 30 位作者')
-      const pool = postsSince(now - 30 * DAY),
-        known = baselines(pool, now),
+      const { ranked, baselines: known } = authorPool(now),
         priority = handleList(u)
-      const ranked = rankedAuthors(pool, priority, now)
-      const handles = [...priority, ...ranked.map((a) => a.handle)]
+      const handles = [
+        ...priority,
+        ...ranked.filter((a) => !priority.some((h) => same(a.handle, h))).map((a) => a.handle),
+      ]
       const remaining = handles
         .filter(
           (h) =>
@@ -240,7 +234,7 @@ function observedWindow(now: number) {
   const version = revision()
   if (recentActivity?.version !== version) {
     const at = get<number>('meta', 'dataAt') || now
-    const posts = postsSince(at - DAY).filter((p) => p.at <= at)
+    const posts = rollingPosts(at - DAY)
     recentActivity = {
       version,
       fresh: posts.length,
@@ -255,8 +249,13 @@ export function statusFor(id: string, now = Date.now()): CollectionStatus {
   const u = user(id),
     book = bookFor(id)
   const logs = book.recent.filter((r) => r.started >= now - DAY)
+  const stream = feedPlan()
   return {
     now,
+    publicFeed: stream.enabled,
+    publicCooldown: stream.cooldown,
+    publicHeartbeat: stream.heartbeat,
+    trackedTimes: trackedTimes([u.me.handle, ...u.watched]),
     inbox: inboxFor(id),
     pending: u.me.owner ? book.pending : undefined,
     timeline: book.timeline,

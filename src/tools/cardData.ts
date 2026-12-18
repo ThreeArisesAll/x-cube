@@ -1,4 +1,3 @@
-import { editionPosts, findEdition } from '../../shared/editions'
 import { original, byAuthor, lastSnap, inRange, median, multiple, sum } from '../../shared/analytics'
 import { HOUR, dateKey, dayAt, same, streak } from '../../shared/types'
 import type { Workshop, Post } from '../../shared/types'
@@ -225,19 +224,9 @@ export function cardModel(w: Workshop, kind: string, opponent = '', postId = '')
       note = '用同一个本机服务打开邀请链接'
       break
     case 'award': {
-      let rank = 0,
-        day = ''
-      for (const key of new Set(mine.map((p) => dateKey(p.at)))) {
-        if (!findEdition(w.editions, key)) continue
-        const i = editionPosts(w, key).findIndex((p) => same(p.handle, me.handle))
-        if (i >= 0 && i < 10 && (!rank || i + 1 < rank)) {
-          day = key
-          rank = i + 1
-        }
-      }
-      if (!rank) lock = '进入已结束的本地日榜前 10 名后可生成'
-      hero = '第 ' + rank + ' 名'
-      desc = day + ' · 本地帖子日榜'
+      if (!w.award) lock = '进入已结束的本地日榜前 10 名后可生成'
+      hero = w.award ? '第 ' + w.award.rank + ' 名' : ''
+      desc = w.award ? w.award.day + ' · 本地帖子日榜' : '本地帖子日榜'
       note = '本地 08:00 定格名次'
       break
     }

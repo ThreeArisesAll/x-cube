@@ -1,46 +1,96 @@
-import type { Person } from '../shared/types.ts'
-import { DAY, HOUR, dateKey, weekKey } from '../shared/types.ts'
+import type { Person, Edition, Post } from '../shared/types.ts'
+import { DAY, dateKey, weekKey } from '../shared/types.ts'
+import { dailyWindow } from '../shared/analytics.ts'
 import { boardWinners, makeEdition } from '../shared/editions.ts'
-import { all, alert, get, put, postsSince, revision, transaction, save } from './store.ts'
+import { all, alert, db, get, put, revision, transaction, save } from './store.ts'
 import type { UserData } from './store.ts'
 
-// 08:00 in Beijing is midnight UTC. Never stamp a reconstruction as a live close.
+// Midnight UTC is 08:00 in Beijing. Select a recorded observation independently of when this tick runs.
+const observations = (day: number) => get<{ first: number; last: number }>('board-observation', String(day))
+function closingObservation(cutoff: number, now: number) {
+  const last = observations(cutoff - DAY)?.last
+  const first =
+    observations(cutoff)?.first ??
+    observations(cutoff + DAY)?.first ??
+    observations(cutoff + 2 * DAY)?.first
+  if (first === cutoff) return cutoff
+  if (last && last >= cutoff - 90 * 60000) return last
+  if (first && first <= now && first <= cutoff + 2 * DAY) return first
+  if (now >= cutoff + 2 * DAY) return null
+  return undefined
+}
+const published = db.prepare(
+  `SELECT value FROM docs INDEXED BY post_published WHERE collection='post' AND json_extract(value,'$.at') BETWEEN ? AND ?`,
+)
+function lock(cutoff: number, asOf: number | null, now: number) {
+  const day = dateKey(cutoff - DAY)
+  const includeWeek = weekKey(cutoff) === dateKey(cutoff)
+  const range = dailyWindow(day, includeWeek)
+  const pool = asOf
+    ? Array.from(published.iterate(range.from, range.to), (r) => JSON.parse(String(r.value)) as Post)
+    : []
+  const people = asOf ? all<Person>('person') : []
+  for (const weekly of includeWeek ? [false, true] : [false]) {
+    const { key } = dailyWindow(day, weekly)
+    const id = (weekly ? 'week-' : 'day-') + key
+    if (get('edition', id)) continue
+    if (asOf == null) {
+      const missed: Edition = {
+        state: 'missing',
+        key,
+        weekly,
+        cutoff,
+        sourceAt: 0,
+        sealed: 0,
+        posts: {},
+        values: {},
+        impact: [],
+        growth: [],
+      }
+      put('edition', id, missed)
+      continue
+    }
+    const edition = makeEdition(people, pool, asOf, day, weekly, Math.max(cutoff, asOf))
+    put('edition', id, edition)
+    const winners = boardWinners(edition, pool)
+    for (const u of all<UserData>('user')) {
+      const hits = winners.get(u.me.handle.toLowerCase())
+      if (!hits) continue
+      for (const win of hits)
+        alert(u, {
+          id: id + '-' + win.name,
+          title: win.name + ' · 第 ' + win.rank + ' 名',
+          at: now,
+          text:
+            edition.key +
+            ' 的' +
+            win.name +
+            (edition.state === 'delayed' ? '已延后定格' : '已定格') +
+            '，你进入了前十名。',
+          href: win.path,
+        })
+      save(u)
+    }
+  }
+  put('meta', 'boardCutoff', cutoff)
+}
 export function sealDue(now = Date.now()) {
-  const cutoff = Math.floor(now / DAY) * DAY
   const start = get<number>('meta', 'boardsStarted')
   if (start == null) {
     put('meta', 'boardsStarted', now)
     return
   }
-  if (cutoff < start || get<number>('meta', 'boardCutoff') === cutoff) return
-  const asOf = get<number>('meta', 'dataAt')
-  if (!asOf || asOf < cutoff - 3 * HOUR || asOf > cutoff + 3 * HOUR || now > cutoff + 3 * HOUR) return
+  const latest = Math.floor(now / DAY) * DAY
+  const next = () => (get<number>('meta', 'boardCutoff') ?? Math.floor(start / DAY) * DAY) + DAY
+  if (next() > latest) return
   transaction(() => {
-    if (get<number>('meta', 'boardCutoff') === cutoff) return
-    const day = dateKey(cutoff - DAY)
-    const pool = postsSince(cutoff - 8 * DAY),
-      people = all<Person>('person')
-    for (const weekly of weekKey(cutoff) === dateKey(cutoff) ? [false, true] : [false]) {
-      const edition = makeEdition(people, pool, asOf, day, weekly, now)
-      const id = (weekly ? 'week-' : 'day-') + edition.key
-      if (get('edition', id)) continue
-      put('edition', id, edition)
-      const winners = boardWinners(edition, pool)
-      for (const u of all<UserData>('user')) {
-        const hits = winners.get(u.me.handle.toLowerCase())
-        if (!hits) continue
-        for (const win of hits)
-          alert(u, {
-            id: id + '-' + win.name,
-            title: win.name + ' · 第 ' + win.rank + ' 名',
-            text: edition.key + ' 的' + win.name + '已定格，你进入了前十名。',
-            at: now,
-            href: win.path,
-          })
-        save(u)
-      }
+    let changed = false
+    for (let cutoff = next(); cutoff <= latest; cutoff += DAY) {
+      const observed = closingObservation(cutoff, now)
+      if (observed === undefined) break
+      lock(cutoff, observed, now)
+      changed = true
     }
-    put('meta', 'boardCutoff', cutoff)
-    put('meta', 'revision', revision() + 1)
+    if (changed) put('meta', 'revision', revision() + 1)
   })
 }

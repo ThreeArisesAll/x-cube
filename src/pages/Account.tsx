@@ -52,7 +52,7 @@ import {
 } from '../../shared/analytics'
 import { same } from '../../shared/types'
 import type { Post, Visibility } from '../../shared/types'
-import { formulaUrl, formulas } from '../../shared/formulas'
+import { formulaUrl } from '../../shared/formulas'
 import { diagnostics, groups } from '../../shared/health'
 import { patternStats, personalDistribution } from '../../shared/radar'
 import { Header, Fresh, Box, Tag, Next, Segments, Button, Modal, Help, Meter } from '../components/ui'
@@ -104,9 +104,7 @@ function Overview() {
     (p) => p.type === '回复' && dateKey(p.at) === dateKey(at),
   ).length
   const delta = person && change(person, at, DAY)
-  const patterns = formulas(w.posts, at, w.patternCopies)
-    .sort((a, b) => b.authors - a.authors)
-    .slice(0, 3)
+  const patterns = [...w.research!.cards].sort((a, b) => b.authors - a.authors).slice(0, 3)
   return (
     <div className="stack-lg account-section">
       <Box

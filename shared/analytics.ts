@@ -12,9 +12,20 @@ export const sum = <T>(items: T[], fn: (t: T) => number | null | undefined) =>
   items.reduce((a, p) => a + (fn(p) ?? 0), 0)
 export const byAuthor = (posts: Post[], handle: string) => posts.filter((p) => same(p.handle, handle))
 export const original = (p: Post) => p.type === '原创' || p.type === '引用'
+export function quotesPost(p: Post, reference: Pick<Post, 'id' | 'handle'>) {
+  if (p.type !== '引用' || p.id === reference.id) return false
+  if (p.quoted) return p.quoted.id === reference.id && same(p.quoted.handle, reference.handle)
+  if (!p.text.includes(reference.id)) return false
+  for (const link of p.text.matchAll(
+    /https?:\/\/(?:(?:www|mobile)\.)?(?:twitter|x)\.com\/(\w{1,15})\/status(?:es)?\/(\d{5,23})(?!\d)/gi,
+  )) {
+    if (link[2] === reference.id && same(link[1], reference.handle)) return true
+  }
+  return false
+}
 export const trackedOriginal = (p: Post) => original(p) && !p.hotOnly && p.region !== 'overseas'
 export const inRange = (p: Post, at: number, days: number) => p.at <= at && p.at > at - days * DAY
-export function baselines(posts: Post[], at: number) {
+export function baselines(posts: Iterable<Post>, at: number) {
   const groups = new Map<string, number[]>()
   for (const p of posts)
     if (original(p) && p.views != null && p.at <= at - DAY && p.at >= at - 30 * DAY) {
@@ -30,7 +41,7 @@ export function baselines(posts: Post[], at: number) {
 export function ageFraction(h: number) {
   return h < 1 ? 0.11 : h < 2 ? 0.36 : h < 3 ? 0.46 : h < 6 ? 0.56 : h < 12 ? 0.73 : h < 24 ? 0.91 : 1
 }
-export function multiple(p: Post, at: number, age = true) {
+export function multiple(p: Pick<Post, 'baseline' | 'views' | 'at'>, at: number, age = true) {
   return p.views != null && p.baseline
     ? p.views / (p.baseline * (age ? ageFraction((at - p.at) / HOUR) : 1))
     : null
@@ -96,7 +107,11 @@ export function worthComment(p: Post) {
 }
 export const engagement = (p: Post) =>
   5 * ((p.replies ?? 0) + (p.quotes ?? 0) + (p.bookmarks ?? 0)) + (p.reposts ?? 0) + 0.708 * (p.likes ?? 0)
-export function classify(p: Pick<Post, 'text' | 'form' | 'title' | 'source' | 'article'>) {
+export function classify(p: Pick<Post, 'text' | 'form' | 'title' | 'source' | 'article' | 'analysis'>) {
+  if (p.analysis) {
+    const { structure, opening, closing } = p.analysis
+    return { structure, opening, closing }
+  }
   const text = p.article || p.text
   const s = [p.title, text].filter(Boolean).join(' '),
     start = s.trim().slice(0, 46)
@@ -193,6 +208,7 @@ export function tags(p: Post, at: number) {
 }
 export const eligibleArticle = (p: Post) =>
   p.form === '长文' &&
+  !(p.region === 'overseas' && p.unavailableAt) &&
   (p.region === 'overseas'
     ? (p.bookmarks ?? 0) >= 100 || (p.likes ?? 0) >= 200 || (p.views ?? 0) >= 1e4
     : (p.bookmarks ?? 0) >= 300 ||
@@ -304,6 +320,7 @@ export function rankPosts(posts: Post[], at: number, o: RankOpts = {}) {
   const filtered = posts.filter(
     (p) =>
       original(p) &&
+      !(p.hotOnly && p.unavailableAt) &&
       p.at >= from &&
       p.at <= (o.to ?? at) &&
       (!o.q ||
@@ -442,57 +459,75 @@ export function changePair(
     value: end[key]! - start[key]!,
   }
 }
+export type AccountPost = Pick<
+  Post,
+  'handle' | 'at' | 'views' | 'replies' | 'followers' | 'baseline' | 'type' | 'hotOnly'
+>
 export function rankAccounts(
-  people: Person[],
-  posts: Post[],
+  people: Iterable<Person>,
+  posts: Iterable<AccountPost>,
   at: number,
   board = 'posts',
   win = '24h',
   from?: number,
 ) {
   const range = from == null ? (windows[win] ?? 24) * HOUR : at - from
-  const grouped = Object.groupBy(
-    posts.filter((p) => p.at >= at - range && p.at <= at && original(p) && !p.hotOnly),
-    (p) => p.handle.toLowerCase(),
-  )
-  return people
-    .map((person) => {
-      const mine = grouped[person.handle.toLowerCase()] || []
-      const views = sum(mine, (p) => p.views),
-        received = sum(mine, (p) => p.replies),
-        pair = changePair(person, at, range, 'followers', from != null),
-        growth = pair?.value ?? null,
-        total = changePair(person, at, range, 'posts', from != null)
-      const sent =
-        total == null
-          ? null
-          : Math.max(0, total.value - mine.filter((p) => p.at > total.from && p.at <= total.to).length)
-      const value =
-        board === 'replies'
-          ? sent
-          : board === 'received'
-            ? received
-            : board === 'growth'
-              ? growth
-              : board === 'total_views'
-                ? views
-                : board === 'efficiency'
-                  ? views / (mine.length || 1)
-                  : board === 'viral'
-                    ? mine.filter((p) => (multiple(p, at) ?? 0) > 2).length
-                    : mine.length
-      return {
-        person,
-        views,
-        received,
-        growth,
-        pair,
-        sent,
-        value,
-        posts: mine.length,
-        followers: lastSnap(person, 'followers', at)?.followers ?? mine[0]?.followers ?? null,
-      }
-    })
+  const grouped = new Map<
+    string,
+    { views: number; received: number; times: number[]; viral: number; followers?: number | null }
+  >()
+  for (const p of posts) {
+    if (p.at < at - range || p.at > at || p.hotOnly || (p.type !== '原创' && p.type !== '引用')) continue
+    const key = p.handle.toLowerCase()
+    let stats = grouped.get(key)
+    if (!stats) {
+      stats = { views: 0, received: 0, times: [], viral: 0, followers: p.followers }
+      grouped.set(key, stats)
+    }
+    stats.views += p.views ?? 0
+    stats.received += p.replies ?? 0
+    stats.times.push(p.at)
+    if (board === 'viral' && (multiple(p, at) ?? 0) > 2) stats.viral++
+  }
+  return Array.from(people, (person) => {
+    const stats = grouped.get(person.handle.toLowerCase())
+    const views = stats?.views ?? 0,
+      received = stats?.received ?? 0,
+      dates = stats?.times ?? []
+    const pair = changePair(person, at, range, 'followers', from != null)
+    const growth = pair?.value ?? null
+    const total = changePair(person, at, range, 'posts', from != null)
+    const sent =
+      total == null
+        ? null
+        : Math.max(0, total.value - dates.filter((t) => t > total.from && t <= total.to).length)
+    const value =
+      board === 'replies'
+        ? sent
+        : board === 'received'
+          ? received
+          : board === 'growth'
+            ? growth
+            : board === 'total_views'
+              ? views
+              : board === 'efficiency'
+                ? views / (dates.length || 1)
+                : board === 'viral'
+                  ? (stats?.viral ?? 0)
+                  : dates.length
+    const profile: Person = { handle: person.handle, name: person.name, avatar: person.avatar, history: [] }
+    return {
+      person: profile,
+      views,
+      received,
+      growth,
+      pair,
+      sent,
+      value,
+      posts: dates.length,
+      followers: lastSnap(person, 'followers', at)?.followers ?? stats?.followers ?? null,
+    }
+  })
     .filter((x) => x.value != null && (board === 'growth' || x.value > 0))
     .sort((a, b) => b.value! - a.value! || b.views - a.views || (b.followers ?? 0) - (a.followers ?? 0))
 }
@@ -509,11 +544,12 @@ export function dailyPosts(
   weekly = false,
   articles = false,
   channel = 'all',
+  measuredAt?: number,
 ) {
   const { from, to, freeze } = dailyWindow(date, weekly)
   const rows = posts
     .filter((p) => !p.hotOnly && p.at >= from && p.at <= Math.min(at, to))
-    .map((p) => atClose(p, freeze))
+    .map((p) => atClose(p, measuredAt ?? freeze))
   return rankPosts(rows, at, {
     from,
     to: Math.min(to, at),
@@ -536,6 +572,7 @@ export function dailyAccounts(
   date: string,
   weekly = false,
   growth = false,
+  measuredAt?: number,
 ) {
   const { from, to, freeze } = dailyWindow(date, weekly)
   if (weekly || growth) {
@@ -543,7 +580,9 @@ export function dailyAccounts(
     const rows = rankAccounts(people, posts, end, 'growth', weekly ? '7d' : '24h', from + 8 * HOUR)
     return (weekly ? rows.filter((row) => row.growth != null && row.growth > 0) : rows).slice(0, 100)
   }
-  const snapshot = posts.filter((p) => p.at >= from && p.at <= to).map((p) => atClose(p, freeze))
+  const snapshot = posts
+    .filter((p) => p.at >= from && p.at <= to)
+    .map((p) => atClose(p, measuredAt ?? freeze))
   return rankAccounts(people, snapshot, Math.min(to, at), 'total_views', '24h', from).slice(0, 100)
 }
 export function performance(posts: Post[], at: number) {
@@ -571,25 +610,31 @@ export function appearances(
   handle: string,
   period: 'day' | 'week' = 'day',
   editions: Edition[] = [],
+  periodRows?: (date: string, weekly: boolean) => Post[],
 ) {
   const weekly = period === 'week'
   const groups = Object.groupBy(
-    posts.filter((p) => p.at <= at && original(p)),
+    posts.filter((p) => p.at <= at && (original(p) || p.relation)),
     (p) => (weekly ? weekKey(p.at) : dateKey(p.at)),
   )
   const matches: Appearance[] = []
   for (const [date, group] of Object.entries(groups)) {
     const freeze = dailyWindow(date, weekly).freeze
     const sealed = editions.find((e) => e.key === date && e.weekly === weekly)
-    if (!group?.some((p) => same(p.handle, handle)) || (!sealed && at < freeze)) continue
+    if (
+      sealed?.state === 'missing' ||
+      !group?.some((p) => same(p.handle, handle)) ||
+      (!sealed && at < freeze)
+    )
+      continue
     const board = sealed
-      ? sealed.posts.all.flatMap((id) => {
+      ? sealed.posts.all.slice(0, 20).map((id) => {
           const row = group.find((p) => p.id === id)
-          return row ? [{ ...row, ...sealed.values[id] }] : []
+          return row ? { ...row, ...sealed.values[id] } : undefined
         })
-      : dailyPosts(group, at, date, weekly)
+      : dailyPosts(periodRows ? periodRows(date, weekly) : group, at, date, weekly)
     board.slice(0, 20).forEach((p, i) => {
-      if (same(p.handle, handle))
+      if (p && same(p.handle, handle))
         matches.push({
           date,
           postId: p.id,
@@ -613,7 +658,9 @@ export function appearances(
       (dayAt(last) - dayAt(days[i]) === DAY * gap ||
         (editions.some((e) => e.weekly === weekly && e.key === last) &&
           editions.some((e) => e.weekly === weekly && e.key === days[i]) &&
-          !editions.some((e) => e.weekly === weekly && e.key > days[i] && e.key < last)))
+          !editions.some(
+            (e) => e.state !== 'missing' && e.weekly === weekly && e.key > days[i] && e.key < last,
+          )))
     streak = consecutive ? streak + 1 : 1
     longest = Math.max(streak, longest)
   }

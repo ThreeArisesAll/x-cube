@@ -1,0 +1,118 @@
+export const dailyTarget = 25_723
+export type Exclusions = {
+  replies: number
+  reposts: number
+  context: number
+  outside: number
+  language: number
+  duplicate: number
+}
+export const exclusions = (): Exclusions => ({
+  replies: 0,
+  reposts: 0,
+  context: 0,
+  outside: 0,
+  language: 0,
+  duplicate: 0,
+})
+export function sumExclusions(result: Exclusions, more: Exclusions) {
+  for (const key of Object.keys(result) as (keyof Exclusions)[]) result[key] += more[key]
+}
+export type FeedPlan = {
+  historyAdded?: number
+  historyUpdated?: number
+  lastDrop?: Exclusions
+  enabled: boolean
+  detailsUntil?: number
+  lastPause?: { code: number; at: number; until: number; route: 'status' | 'timeline'; retryAfter?: number }
+  cooldown?: number
+  warning?: string
+  heartbeat?: number
+  started?: number
+  nextDirectory?: number
+  directoryAt?: number
+  directoryCount?: number
+  directoryIssue?: string
+}
+export type BatchRow = {
+  seq: number
+  started: number
+  finished: number
+  attempted: number
+  success: number
+  requests: number
+  received: number
+  rejected: number
+  eligible: number
+  added: number
+  updated: number
+  discovered: number
+  sample: string[]
+  issue: string
+}
+export type CoverageSample = {
+  observed: number
+  at: number
+  posts: number
+  authors: number
+  native: number
+  measured: number
+  freshest: number
+  pending: number
+  checksDue: number
+}
+export type Coverage = {
+  gapPages: { checked: number; complete: number; failed: number; pending: number; due: number; lag: number }
+  issues: { issue: string; authors: number; next: number }[]
+  delay: { authors: number; authorLag: number; continuations: number; pageLag: number; checkLag: number }
+  historical: { total: number; waiting: number; pages: number; added: number; failed: number }
+  samples: CoverageSample[]
+  checks: {
+    reclassified: number
+    issues: { reason: string; n: number }[]
+    planned: number
+    due: number
+    requests: number
+    measured: number
+    measuredHour: number
+    failed: number
+  }
+  plan: FeedPlan
+  now: number
+  version: number
+  depth: { checked: number; complete: number; partial: number; pending: number; stalled: number }
+  roster: {
+    total: number
+    checked: number
+    active: number
+    due: number
+    pending: number
+    failed: number
+    fresh: number
+  }
+  lastDay: {
+    calls: number
+    received: number
+    added: number
+    updated: number
+    invalid: number
+    success: number
+    attempted: number
+  }
+  lastHour: { added: number; checked: number; changed: number }
+  ranking: {
+    accountPosts: number
+    foreign: number
+    at: number
+    posts: number
+    authors: number
+    native: number
+    quotes: number
+    measured: number
+    recentNative: number
+    observed90m: number
+    freshest: number
+    byHour: number[]
+  }
+  recent: BatchRow[]
+}

@@ -31,24 +31,16 @@ import {
   dateKey,
   NoData,
   useJob,
+  request,
 } from '../core'
 import { Header, Box, Tag, Button, Next, Fresh } from '../components/ui'
 import { MiniPost, PostProgress, Comment } from '../components/Post'
 import type { Post } from '../../shared/types'
 import { checkRewards, same, streak } from '../../shared/types'
-import {
-  byAuthor,
-  dailyGrowth,
-  original,
-  trackedOriginal,
-  performance,
-  multiple,
-  inRange,
-  rankPosts,
-} from '../../shared/analytics'
+import { byAuthor, dailyGrowth, original, performance, multiple, inRange } from '../../shared/analytics'
 import { trendingTopics } from '../../shared/radar'
 import { useCollection, feedName } from '../collection'
-import { formulas, formulaUrl } from '../../shared/formulas'
+import { formulaUrl } from '../../shared/formulas'
 import './home.css'
 export function Alerts({ short = false }: { short?: boolean }) {
   const { w, act } = useApp()
@@ -363,12 +355,36 @@ function performanceSummary(n: number, hits: number) {
 }
 function FirstSync() {
   const { w } = useApp(),
-    { control, status } = useCollection()
+    { control, status, refresh } = useCollection()
   const { run, busy, error } = useJob()
   const begin = () => run(() => control('settings', { enabled: true }))
   return (
     <div className="stack-sm">
-      {status?.paused ? (
+      {w.me.owner && !status?.publicFeed && (
+        <div className="stack-sm">
+          <p>
+            启动后会从公开热榜与创作者时间线建立中文作者池，也会核对本人和观察名单的公开账号。只读 FxEmbed
+            和蓝不住开放数据，无需登录 X。
+          </p>
+          <div>
+            <Button
+              tone="primary"
+              busy={busy}
+              onClick={() =>
+                run(async () => {
+                  await request('coverage', { enabled: true })
+                  await refresh()
+                })
+              }
+            >
+              启动公开作者池
+            </Button>
+          </div>
+        </div>
+      )}
+      {status?.publicFeed ? (
+        <p>公开作者池已启动，首次核对完成后本页自动更新。</p>
+      ) : status?.paused ? (
         <p className="warn">{status.paused}</p>
       ) : status?.enabled ? (
         <p>
@@ -385,7 +401,7 @@ function FirstSync() {
           </p>
           <div>
             <Button tone="primary" busy={busy} onClick={begin}>
-              {t('开启后台采集')}
+              {t('开启 SuperGrok 补充检索')}
             </Button>
           </div>
         </>
@@ -419,22 +435,19 @@ export default function Home() {
       .filter((p) => inRange(p, at, 1))
       .sort((a, b) => (multiple(b, at) ?? 0) - (multiple(a, at) ?? 0))
       .slice(0, 2)
-  const others = w.posts.filter((p) => !same(p.handle, w.me.handle) && trackedOriginal(p))
+  const brief = w.research!.brief!
+  const { topics: topicRows, replies, hot } = brief
   const score = (p: Post) =>
     goal === 'replies'
       ? (p.replies ?? 0)
       : goal === 'leads'
         ? ((p.bookmarks || 0) * 2 + (p.replies || 0)) / Math.max(p.views || 0, 200)
         : (p.bookmarks ?? 0)
-  const idea = [...(recent.length ? recent : others)].sort((a, b) => score(b) - score(a))[0]
-  const topicRows = trendingTopics(others, at, 1).sort(
-      (a, b) => Number(b.rising) - Number(a.rising) || b.authors - a.authors,
-    ),
-    topic = topicRows[0]
-  const replies = rankPosts(others, at, { sort: 'replies', window: '24h' }).slice(0, 5)
+  const idea = [...(recent.length ? recent : brief.suggestions)].sort((a, b) => score(b) - score(a))[0]
+  const topic = topicRows[0]
   const person = w.people.find((p) => same(p.handle, w.me.handle)),
     delta = person && dailyGrowth(person, dateKey(at - DAY))
-  const patterns = formulas(w.posts, at, w.patternCopies).slice(0, 3)
+  const patterns = w.research!.cards.slice(0, 3)
   const risk = [...yesterday]
     .sort((a, b) => b.at - a.at)
     .filter((p, i, ordered) => i > 0 && ordered[i - 1].at - p.at < 15 * 60000).length
@@ -442,7 +455,7 @@ export default function Home() {
     <>
       <Header
         title={t('今日简报')}
-        sub={dateName(at) + ' · ' + t('热帖和统计来自「中文 AI 工具实测与教程」赛道的公开数据')}
+        sub={dateName(at) + ' · ' + t('基于公开中文原创与引用，按本地收录的作者和作品统计')}
         side={<Fresh />}
       />
       <div className="stack-lg home">
@@ -655,11 +668,11 @@ export default function Home() {
           sub={
             t('跟踪') +
             ' ' +
-            new Set(others.map((p) => p.handle.toLowerCase())).size +
+            brief.authors +
             ' ' +
             t('个账号 · 近 72 小时') +
             ' ' +
-            others.filter((p) => inRange(p, at, 3)).length +
+            brief.recent +
             ' ' +
             t('条热帖候选')
           }
@@ -688,18 +701,11 @@ export default function Home() {
             </div>
             <h3>{t('热帖 · 有基线的按平时倍数排，其余按曝光排')}</h3>
             <div className="cols-2">
-              {others
-                .filter((p) => inRange(p, at, 3))
-                .sort(
-                  (a, b) =>
-                    (multiple(b, at) ?? 0) - (multiple(a, at) ?? 0) || (b.views ?? 0) - (a.views ?? 0),
-                )
-                .slice(0, 6)
-                .map((p, i) => (
-                  <div className="box box-pad" key={p.id}>
-                    <MiniPost p={p} index={i} />
-                  </div>
-                ))}
+              {hot.map((p, i) => (
+                <div className="box box-pad" key={p.id}>
+                  <MiniPost p={p} index={i} />
+                </div>
+              ))}
             </div>
             <Next to="/rankings">{t('看完整榜单')}</Next>
           </div>

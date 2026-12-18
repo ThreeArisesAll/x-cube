@@ -1,0 +1,108 @@
+import { DAY, HOUR, metrics, windows } from '../shared/types.ts'
+import type { Post, Workshop, Person, Metric } from '../shared/types.ts'
+import { classify, rankPosts, measuredSurge, surgeLeaders, velocity } from '../shared/analytics.ts'
+import { db, get, workspace, revision } from './store.ts'
+
+// A 120-minute freshness limit plus a 90-minute comparison needs at most four hours.
+// The full history stays on disk. Keep the last reading even if old, so it cannot pass as a new estimate.
+function boardRow(p: Post, cutoff: number) {
+  if (p.history.length > 1) {
+    const recent = p.history.filter((s) => s.at >= cutoff - 4 * HOUR)
+    p.history = recent.length ? recent : p.history.slice(-1)
+  }
+  return p
+}
+const interval = db.prepare(`SELECT value FROM docs INDEXED BY post_published WHERE collection='post'
+ AND json_extract(value,'$.at')>=? AND json_extract(value,'$.at')<?`)
+let index: { since: number; version: number; values: Map<string, Post> } | undefined
+export function rollingPosts(from: number) {
+  const v = revision(),
+    cutoff = get<number>('meta', 'dataAt') || Date.now()
+  const since = Math.floor(from / HOUR) * HOUR
+  if (index && index.version > v) index = undefined
+  if (index && index.version !== v) {
+    for (let i = index.version + 1; i <= v; i++) {
+      const diff = get<{ posts: string[] }>('delta', String(i))
+      if (!diff) {
+        index = undefined
+        break
+      }
+      for (const id of diff.posts) {
+        const p = get<Post>('post', id)
+        if (p && p.at >= index.since) index.values.set(id, boardRow(p, cutoff))
+        else index.values.delete(id)
+      }
+    }
+  }
+  index ??= { since: Number.MAX_SAFE_INTEGER, version: v, values: new Map() }
+  index.version = v
+  if (index.since > since) {
+    // Expand only the missing interval. Do not hold a second copy of the entire query while parsing it.
+    for (const row of interval.iterate(since, index.since)) {
+      const p = boardRow(JSON.parse(String(row.value)), cutoff)
+      index.values.set(p.id, p)
+    }
+    index.since = since
+  }
+  if (index.since < cutoff - 14 * DAY - HOUR) {
+    index.since = Math.floor((cutoff - 14 * DAY) / HOUR) * HOUR
+    for (const [id, p] of index.values) if (p.at < index.since) index.values.delete(id)
+  }
+  const rows: Post[] = []
+  for (const p of index.values.values()) if (p.at >= from && p.at <= cutoff) rows.push(p)
+  return rows
+}
+export function liveBoard(
+  id: string,
+  providers: Workshop['providers'],
+  origin: string,
+  search: string,
+): Workshop {
+  const attrs = workspace(id, providers, origin)
+  const person = get<Person>('person', attrs.me.handle.toLowerCase())
+  return { ...attrs, people: person ? [person] : [], editions: [], ...boardPage(attrs.dataAt, search) }
+}
+export function boardPage(at: number, search: string, include?: (p: Post) => boolean) {
+  const q = new URLSearchParams(search)
+  const range = q.get('window') || '24h'
+  const window = ['1h', '6h', '24h', '7d'].includes(range) ? range : '24h'
+  const surge = q.get('tab') === 'surge',
+    key = q.get('sort') || ''
+  const sort = Object.hasOwn(metrics, key) ? (key as Metric) : surge ? 'surge' : 'views'
+  const start = at - windows[window] * HOUR
+  const pool = rollingPosts(surge ? at - 7 * DAY : start)
+  const data = include ? pool.filter(include) : pool
+  const structure = q.get('structure') || ''
+  const rows = rankPosts(
+    structure ? data.map((p) => (p.structure ? p : { ...classify(p), ...p })) : data,
+    at,
+    {
+      window,
+      sort,
+      q: q.get('q') || '',
+      channel: q.get('channel') || 'all',
+      tab: surge ? 'surge' : 'hot',
+      structure,
+    },
+  )
+  const leaderIds = surge ? surgeLeaders(data, at) : new Set<string>()
+  const rank = Number(q.get('start'))
+  const offset = Number.isSafeInteger(rank) && rank > 1 ? Math.max(0, Math.min(rows.length, rank) - 1) : 0
+  const visible = rows.slice(offset, offset + 100)
+  const high = rows.length ? (sort === 'surge' ? velocity(rows[0], at) : rows[0][sort]) || 1 : 1
+  return {
+    posts: visible.map((p) => ({
+      ...classify(p),
+      ...p,
+      history: p.history.filter((v) => v.at >= at - 4 * HOUR),
+    })),
+    liveBoard: {
+      search,
+      total: rows.length,
+      offset,
+      high,
+      measured: surge ? data.filter((p) => measuredSurge(p, at)).length : 0,
+      leaders: visible.filter((p) => leaderIds.has(p.id)).map((p) => p.id),
+    },
+  }
+}

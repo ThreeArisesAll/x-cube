@@ -1,12 +1,34 @@
 import { z } from 'zod'
-import { enrich } from '../shared/analytics.ts'
+import { baselines, classify, inRange, trackedOriginal } from '../shared/analytics.ts'
+import { promotional } from '../shared/radar.ts'
 import { formulas } from '../shared/formulas.ts'
 import type { Post, FormulaCopy } from '../shared/types.ts'
 import { grok } from './grok.ts'
 export type PatternSource = { id: string; shape: string; examples: { id: string; text: string }[] }
-export function patternSources(pool: Post[], at: number): PatternSource[] {
-  const published = pool.filter((p) => p.source === 'X Search')
-  return formulas(enrich(published, at), at)
+export function patternSources(pool: Iterable<Post>, at: number): PatternSource[] {
+  const candidates: Post[] = []
+  // Only public readings enter the baseline. Live pattern selection depends on
+  // winning examples in the last two weeks, never on their observation histories.
+  function* readings() {
+    for (const p of pool) {
+      if (p.source !== 'X Search' && p.source !== 'FxEmbed') continue
+      if (inRange(p, at, 14) && trackedOriginal(p) && (p.views ?? 0) > 200 && !promotional(p)) {
+        const row = { ...classify(p), ...p }
+        if (row.structure !== '未识别' && row.opening !== '未识别') {
+          candidates.push({ ...row, text: p.text.slice(0, 110), history: [], article: undefined })
+        }
+      }
+      yield p
+    }
+  }
+  const medians = baselines(readings(), at)
+  const winning = candidates
+    .filter((p) => {
+      p.baseline = medians.get(p.handle.toLowerCase())
+      return p.baseline && p.views != null && p.views > p.baseline
+    })
+    .sort((a, b) => b.at - a.at || b.id.localeCompare(a.id))
+  return formulas(winning, at)
     .filter((f) => f.live && f.examples.length >= 2)
     .map((f) => ({
       id: f.id,

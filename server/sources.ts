@@ -4,6 +4,7 @@ import type { Post, Person, SourcePayload, Signal } from '../shared/types.ts'
 import { original, velocity, isChinese } from '../shared/analytics.ts'
 import { parseLink, snowflake, normalized, signal } from './ingest.ts'
 import { grok, rowsFromSearch } from './grok.ts'
+import { referenceQuery, verifyReferences } from './feed/references.ts'
 import type { PatternSource } from './patterns.ts'
 export type Acquisition = Feed & {
   from: number
@@ -12,9 +13,11 @@ export type Acquisition = Feed & {
   targets: Post[]
   query: string
   reviewDate?: boolean
+  verifyLinks?: boolean
   patterns?: PatternSource[]
 }
 export type Batch = SourcePayload & {
+  identities?: { id: string; handle: string; proof: string }[]
   candidates?: Signal[]
   rejected: number
   detail: string
@@ -29,7 +32,7 @@ const minute = 60_000
 export function nextObservation(p: Post, now: number) {
   const age = now - p.at,
     observed = p.history.at(-1)?.at ?? p.fetched
-  if (!original(p) || age < 0 || age >= 7 * DAY) return Infinity
+  if (!original(p) || p.unavailableAt || age < 0 || age >= 7 * DAY) return Infinity
   if (p.hotOnly) return age < 3 * DAY ? observed + 6 * HOUR : Infinity
   if (p.form === '长文' && p.region === 'overseas') return observed + 12 * HOUR
   const hourly = age < 6 * HOUR || (age < DAY && (velocity(p, observed) ?? 0) >= 300)
@@ -55,7 +58,13 @@ export function revisitSelection(
   const tracking = new Set(handles.map((h) => h.toLowerCase()))
   const due = posts
     .flatMap((p) => {
-      if (!original(p) || at - p.at > 7 * DAY || at - (attempts[p.id] || 0) < 40 * minute) return []
+      if (
+        !original(p) ||
+        p.unavailableAt ||
+        at - p.at > 7 * DAY ||
+        at - (attempts[p.id] || 0) < 40 * minute
+      )
+        return []
       const observed = p.history.at(-1)?.at ?? p.fetched
       const age = at - p.at,
         delay = at - observed
@@ -448,6 +457,19 @@ export function parseBatch(
   }
 }
 export async function acquire(job: Acquisition): Promise<Batch> {
+  if (job.verifyLinks && (job.kind === 'hot' || job.kind === 'profile' || job.kind === 'discovery')) {
+    const selection = { ...job, kind: job.kind }
+    const receipt = await grok('search', referenceQuery(selection))
+    const { items, bad } = lines(receipt.result)
+    const batch = await verifyReferences(items, selection)
+    return {
+      ...batch,
+      rejected: batch.rejected + bad,
+      calls: receipt.x_search_calls,
+      used: receipt.used_percent,
+      reset: Date.parse(receipt.reset),
+    }
+  }
   const receipt = await grok('search', taskFor(job))
   const parsed = parseBatch(receipt.result, job, Date.now())
   return {

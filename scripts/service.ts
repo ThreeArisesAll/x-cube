@@ -10,8 +10,10 @@ const base = 'http://127.0.0.1:' + port
 async function check() {
   let response: Response
   try {
-    response = await fetch(base + '/api/health', { signal: AbortSignal.timeout(1700), redirect: 'error' })
-  } catch {
+    response = await fetch(base + '/api/health', { signal: AbortSignal.timeout(8000), redirect: 'error' })
+  } catch (err) {
+    if (err instanceof Error && err.name === 'TimeoutError')
+      throw Error('服务响应超时，无法确认运行状态。请稍后重试。')
     return
   }
   const data = await response.json().catch(() => null)

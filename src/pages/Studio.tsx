@@ -2,9 +2,7 @@ import { useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { PenLine, Inbox, Sparkles, ExternalLink, Trash2, Check, History, Clock3 } from 'lucide-react'
 import type { Draft } from '../../shared/types'
-import { formulas } from '../../shared/formulas'
 import { byAuthor, multiple, original } from '../../shared/analytics'
-import { topics } from '../../shared/radar'
 import {
   A,
   useApp,
@@ -320,14 +318,9 @@ function Write() {
   const topic = q.get('topic'),
     mine = byAuthor(w.posts, w.me.handle).filter(original)
   const top = [...mine].sort((a, b) => (b.views || 0) - (a.views || 0))[0]
-  const formula = formulas(w.posts, at, w.patternCopies).find((f) => f.id === q.get('formula'))
+  const formula = w.research!.cards[0]
   const source = useLocation()
-  const hot = topics(
-    w.posts.filter((p) => p.handle !== w.me.handle),
-    at,
-    topic ? 30 : 1,
-  )
-  const relatedPosts = hot.find((v) => v.name === topic)?.rows.slice(0, 3) || []
+  const { ideas: hot, related: relatedPosts } = w.research!.writing!
   const idea = typeof source.state?.idea === 'string' ? source.state.idea : ''
   const initial = idea || formula?.template || topic || ''
   const draftKey = [

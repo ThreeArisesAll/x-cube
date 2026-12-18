@@ -1,3 +1,4 @@
+import { CoveragePanel } from './CoveragePanel'
 import { useState } from 'react'
 import {
   Activity,
@@ -28,7 +29,7 @@ export function CollectionPanel() {
     [focus, show] = useState<CollectionRun>()
   if (!status)
     return (
-      <Box id="collection" title="后台采集" icon={Database}>
+      <Box id="supplemental" title="SuperGrok 补充检索" icon={Database}>
         {disconnected ? <Button onClick={refresh}>{t('重连本机服务')}</Button> : <Busy />}
       </Box>
     )
@@ -42,17 +43,18 @@ export function CollectionPanel() {
   const note =
     paused ||
     (!w.providers.grok
-      ? '当前电脑没有可用的只读订阅助手，无法自动采集。'
+      ? '本机没有可用的订阅助手。公开作者池和文件接收仍可独立运行。'
       : disconnected
         ? '本机服务暂时无法连接。'
         : '')
   return (
     <>
+      <CoveragePanel />
       <Box
-        title="后台采集"
-        id="collection"
+        title="SuperGrok 补充检索"
+        id="supplemental"
         icon={Radio}
-        sub="服务运行期间自动检查新帖、复采互动和跟踪账号。关闭网页后仍会继续。"
+        sub="按关键词补充检索，核对观察名单，分析写法。独立于上方公开作者池，使用 SuperGrok 订阅内额度。"
         extra={
           <div className="actions">
             <Tag tone={note ? 'warn' : enabled ? 'good' : 'plain'}>
@@ -73,7 +75,7 @@ export function CollectionPanel() {
               }
             >
               {enabled && !paused ? <Pause /> : <Play />}
-              {enabled && !paused ? t('暂停自动采集') : paused ? t('重新校验并恢复') : t('开启自动采集')}
+              {enabled && !paused ? t('暂停补充检索') : paused ? t('重新校验并恢复') : t('开启补充检索')}
             </Button>
           </div>
         }
@@ -91,7 +93,7 @@ export function CollectionPanel() {
           <div className="between">
             <b className="line">
               <Activity size={16} className="accent" />
-              {t('近 24 小时运行记录')}
+              {t('近 24 小时补充检索')}
             </b>
             <span className="small muted">
               {message('共 {0} 批 · {1} 批未完成 · 全部时间为北京时间', totals.runs, totals.errors)}
@@ -127,7 +129,7 @@ export function CollectionPanel() {
                 onClick={() => run(() => control('run'))}
               >
                 <RotateCw />
-                {t('采集全部来源')}
+                {t('运行全部补充检索')}
               </Button>
             </div>
           </div>

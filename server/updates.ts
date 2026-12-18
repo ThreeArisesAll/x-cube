@@ -4,14 +4,22 @@ import { DAY, HOUR, dateKey, dayAt, same } from '../shared/types.ts'
 import type { Post, Workshop } from '../shared/types.ts'
 import { byAuthor, original, sum, rankPosts, change } from '../shared/analytics.ts'
 import { user, all, save, alert, get, put } from './store.ts'
+import { personalView } from './personal.ts'
+import { rollingPosts } from './liveBoard.ts'
 import type { UserData } from './store.ts'
-export function digest(w: Workshop, kind: string) {
+type DigestKind = 'weekly' | 'daily' | 'news'
+export function digestView(id: string, providers: Workshop['providers'], origin: string, kind: DigestKind) {
+  const w = personalView(id, providers, origin)
+  if (kind !== 'news') w.posts = rollingPosts(dayAt(dateKey()) - (kind === 'weekly' ? 7 : 1) * DAY)
+  return w
+}
+export function digest(w: Workshop, kind: DigestKind) {
   const days = kind === 'weekly' ? 7 : 1,
     end = dayAt(dateKey()),
     start = end - days * DAY
   const mine = byAuthor(w.posts, w.me.handle)
     .filter((p) => p.at >= start && p.at < end && original(p))
-    .sort((a, b) => (b.views ?? 0) - (a.views ?? 0))
+    .sort((a, b) => (b.views ?? 0) - (a.views ?? 0) || b.at - a.at || b.id.localeCompare(a.id))
   function list(rows: Post[]) {
     return (
       rows
@@ -76,7 +84,7 @@ export function digest(w: Workshop, kind: string) {
     hasNews: !!notices.length,
   }
 }
-export function stateUpdates(context: (id: string) => Workshop) {
+export function stateUpdates(context: (id: string, kind: DigestKind) => Workshop) {
   const mail =
     process.env.SMTP_URL && process.env.MAIL_FROM ? nodemailer.createTransport(process.env.SMTP_URL) : null
   async function tick() {
@@ -106,7 +114,7 @@ export function stateUpdates(context: (id: string) => Workshop) {
         if (!u.prefs[key] || (key === 'weekly' && d.getUTCDay() !== 1)) continue
         const cache = id + key
         if (get('mail-at', cache) === today) continue
-        const msg = digest(context(id), key)
+        const msg = digest(context(id, key), key)
         if (key === 'news' && !msg.hasNews) continue
         put('mail-at', cache, today)
         try {

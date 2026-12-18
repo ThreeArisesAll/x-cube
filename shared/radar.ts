@@ -62,6 +62,7 @@ function subject(post: Post) {
   )
 }
 export function topicOf(p: Post) {
+  if (p.analysis) return p.analysis.subject
   const cached = cachedTopics.get(p)
   if (cached) return cached
   const name = subject(p)
@@ -94,6 +95,7 @@ export function coverage(posts: Post[], at: number, days = 7) {
 }
 
 export function promotional(p: Post) {
+  if (p.analysis) return p.analysis.promotional
   return (
     p.sponsored === true ||
     /(?:^|\s)#(?:ad|sponsored)\b|广告合作|付费推广|赞助内容|使用我的邀请码|输入我的优惠码|扫码.{0,4}(入群|领取)/i.test(
@@ -283,18 +285,22 @@ export function matchedEffect(posts: Post[], at: number, axis: Axis, value: stri
   }
 }
 const relatedTerms = new WeakMap<Post, string[]>()
+export function relatedWords(s: string) {
+  return [
+    ...new Set(
+      [...segmenter.segment(s.toLowerCase())]
+        .filter((x) => x.isWordLike && x.segment.length >= 2)
+        .map((x) => x.segment),
+    ),
+  ]
+}
 export function related(posts: Post[], text: string) {
-  const split = segmenter
-  const words = (s: string) =>
-    [...split.segment(s.toLowerCase())]
-      .filter((x) => x.isWordLike && x.segment.length >= 2)
-      .map((x) => x.segment)
-  const q = new Set(words(text))
+  const q = new Set(relatedWords(text))
   return posts
     .map((p) => {
       let terms = relatedTerms.get(p)
       if (!terms) {
-        terms = [...new Set(words([p.text, p.title, p.topic].join(' ')))]
+        terms = relatedWords([p.text, p.title, p.topic].join(' '))
         relatedTerms.set(p, terms)
       }
       return { p, hits: terms.filter((w) => q.has(w)).length }

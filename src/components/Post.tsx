@@ -86,11 +86,11 @@ export function Original({ p, label }: { p: Post; label?: string }) {
       href={p.url}
       target="_blank"
       rel="noopener noreferrer"
-      title={t('看原帖')}
+      title={p.unavailableAt ? t('上次未能访问原帖，展示最后一次公开读数') : t('看原帖')}
       aria-label={label || '看原帖（在新窗口打开）'}
     >
       {label && t(label)}
-      <ExternalLink size={14} />
+      {p.unavailableAt ? <Clock size={14} /> : <ExternalLink size={14} />}
     </a>
   )
 }

@@ -7,8 +7,8 @@ import { Lookup } from '../components/AI'
 import { byAuthor, sum, original } from '../../shared/analytics'
 import { same, slug } from '../../shared/types'
 import { catalog, toolUrl } from './catalog'
-import { CardPreview, CardMaker } from './Cards'
-import { cardAction, cardModel } from './cardData'
+import { CardPreview, CardMaker, useCardModel } from './Cards'
+import { cardAction } from './cardData'
 import './tools.css'
 const Writing = lazy(() => import('./Writing'))
 const Article = lazy(() => import('./Article'))
@@ -182,8 +182,8 @@ function AccountTool({ item }: { item: Entry }) {
   const [opened, show] = useState(false),
     [value, set] = useState(q.get('handle') || '')
   const others = w.people.filter((p) => !same(p.handle, w.me.handle)),
-    h = slug(value) || others[0]?.handle || ''
-  const model = cardModel(w, isLibrary ? 'week' : key, h)
+    h = value ? slug(value) : others[0]?.handle || ''
+  const model = useCardModel(isLibrary ? 'week' : key, h)
   const count = byAuthor(w.posts, w.me.handle).filter(original).length
   useTitle(item[1])
   return (
@@ -281,7 +281,11 @@ function AccountTool({ item }: { item: Entry }) {
           )}
         </div>
         <div className="example-card">
-          <CardPreview small model={model} index={key === 'orbit' ? 2 : key === 'hits' ? 4 : 0} />
+          {isDuel && model.lock ? (
+            <p className="muted">{model.lock}</p>
+          ) : (
+            <CardPreview small model={model} index={key === 'orbit' ? 2 : key === 'hits' ? 4 : 0} />
+          )}
           <small>{t('版式预览')}</small>
         </div>
       </div>

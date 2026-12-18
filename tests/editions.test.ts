@@ -134,3 +134,57 @@ test('查询工具明确区分实时、定格和重建，支持话题窗口及�
     ),
   )
 })
+
+test('按期加载的日榜和周榜与全库顺序、累计读数、账号排名及近期冠军一致', async () => {
+  const { dailyView } = await import('../server/daily.ts')
+  const { recentWinners, boardNames } = await import('../shared/editions.ts')
+  const w = state()
+  const short = (rows: Post[]) => rows.map((p) => [p.id, p.views, p.bookmarks, p.fetched])
+  for (const date of [day, '2026-12-14', '2026-12-03']) {
+    for (const weekly of [false, true]) {
+      const query = 'date=' + date + (weekly ? '&period=week' : '')
+      for (const channel of weekly ? ['all', 'articles'] : Object.keys(boardNames).concat('articles')) {
+        const articles = channel === 'articles',
+          section = articles ? 'all' : channel
+        const result = dailyView(
+          me.me.id,
+          w.providers,
+          w.origin,
+          articles ? 'articles' : 'posts',
+          query + '&channel=' + section,
+        )
+        assert.deepEqual(short(result.daily!.rows), short(editionPosts(w, date, weekly, articles, section)))
+        assert.deepEqual(
+          result.daily!.champions.map((a) => [a.p.id, a.first, a.locked]),
+          recentWinners(w, date, weekly, articles, section).map((a) => [a.p.id, a.first, a.locked]),
+        )
+        if (!articles) assert.equal(result.posts.length, 0)
+      }
+      for (const growth of [true, false]) {
+        const result = dailyView(
+          me.me.id,
+          w.providers,
+          w.origin,
+          'accounts',
+          query + '&board=' + (growth ? 'growth' : 'influence'),
+        )
+        const key = (r: ReturnType<typeof editionAccounts>) =>
+          r.map((p) => [p.person.handle, p.value, p.pair])
+        assert.deepEqual(key(result.daily!.accounts), key(editionAccounts(w, date, weekly, growth)))
+      }
+    }
+  }
+})
+
+test('只读一个作者的作品时，排名仍保留其他作者占据的席位，单帖和周榜使用全局名次', async () => {
+  const { authorView } = await import('../server/insight.ts')
+  const w = state()
+  const person = authorView(me.me.id, w.providers, w.origin, 'mirage')
+  assert.ok(person.posts.every((p) => p.handle === 'mirage'))
+  assert.deepEqual(person.authorBoards!.day, appearances(w.posts, w.dataAt, 'mirage', 'day', w.editions))
+  assert.deepEqual(person.authorBoards!.week, appearances(w.posts, w.dataAt, 'mirage', 'week', w.editions))
+  assert.equal(person.authorBoards!.day.items[0].rank, 2)
+  const mine = authorView(me.me.id, w.providers, w.origin, undefined, '10000')
+  assert.equal(mine.selectedRank?.rank, 2)
+  assert.equal(authorView(me.me.id, w.providers, w.origin, undefined, '20000').selectedRank, undefined)
+})

@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
+import { indexWords } from './terms.ts'
 import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { randomBytes, createHash } from 'node:crypto'
@@ -17,11 +18,12 @@ import type {
 import { DAY, same } from '../shared/types.ts'
 import { enrich, multiple, original, byAuthor } from '../shared/analytics.ts'
 import { articleAlert, mergePost, normalized, person, signal } from './ingest.ts'
+import { annotate } from './annotations.ts'
 import type { SyncPacket } from '../shared/sync.ts'
 export const dataDir = resolve(process.env.WORKSHOP_DATA || 'data')
 mkdirSync(dataDir, { recursive: true, mode: 0o700 })
-const db = new DatabaseSync(resolve(dataDir, 'workshop.sqlite'))
-db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
+export const db = new DatabaseSync(resolve(dataDir, 'workshop.sqlite'))
+db.exec(`PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;
 CREATE TABLE IF NOT EXISTS docs(collection TEXT,id TEXT,value TEXT NOT NULL,PRIMARY KEY(collection,id));
 CREATE TABLE IF NOT EXISTS keys(hash TEXT PRIMARY KEY, uid TEXT, id TEXT UNIQUE, name TEXT, prefix TEXT, at INTEGER, last INTEGER);
 CREATE TABLE IF NOT EXISTS calls(uid TEXT, tool TEXT, at INTEGER);
@@ -29,20 +31,24 @@ CREATE INDEX IF NOT EXISTS by_user ON calls(uid,at);
 CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, uid TEXT,created INTEGER);`)
 db.exec(`CREATE INDEX IF NOT EXISTS post_author ON docs(lower(json_extract(value,'$.handle'))) WHERE collection='post';
 CREATE INDEX IF NOT EXISTS post_published ON docs(json_extract(value,'$.at')) WHERE collection='post';`)
+export const wordIndex = indexWords(db)
 export function postsFor(handles: string[]): Post[] {
   if (!handles.length) return []
   return db
     .prepare(
-      "SELECT value FROM docs WHERE collection='post' AND lower(json_extract(value,'$.handle')) IN (SELECT value FROM json_each(?))",
+      "SELECT value FROM docs INDEXED BY post_author WHERE collection='post' AND lower(json_extract(value,'$.handle')) IN (SELECT value FROM json_each(?))",
     )
     .all(JSON.stringify(handles.map((h) => h.toLowerCase())))
     .map((r) => JSON.parse(r.value as string))
 }
+export function* publishedSince(at: number): IterableIterator<Post> {
+  const q = db.prepare(
+    "SELECT value FROM docs INDEXED BY post_published WHERE collection='post' AND json_extract(value,'$.at') >= ?",
+  )
+  for (const row of q.iterate(at)) yield JSON.parse(String(row.value)) as Post
+}
 export function postsSince(at: number): Post[] {
-  return db
-    .prepare("SELECT value FROM docs WHERE collection='post' AND json_extract(value,'$.at') >= ?")
-    .all(at)
-    .map((r) => JSON.parse(r.value as string))
+  return Array.from(publishedSince(at))
 }
 const select = db.prepare('SELECT value FROM docs WHERE collection=? AND id=?')
 const upsert = db.prepare(
@@ -56,7 +62,7 @@ export function get<T>(kind: string, id: string): T | undefined {
   return row ? JSON.parse(row.value as string) : undefined
 }
 export function all<T>(kind: string): T[] {
-  return scan.all(kind).map((x) => JSON.parse(x.value as string))
+  return Array.from(scan.iterate(kind), (x) => JSON.parse(String(x.value)))
 }
 export function put(kind: string, id: string, data: unknown) {
   upsert.run(kind, id, JSON.stringify(data))
@@ -219,6 +225,24 @@ export function revision() {
 }
 type DeltaIds = { posts: string[]; people: string[] }
 const deltaRetention = 128
+function recordChanges(changes: DeltaIds) {
+  const next = revision() + 1
+  put('meta', 'revision', next)
+  put('delta', String(next), changes)
+  if (next > deltaRetention) remove('delta', String(next - deltaRetention))
+}
+// A failed lookup is not a new observation. Only invalidate the exact version checked.
+export function markUnavailable(versions: Map<string, number>, at: number) {
+  const changed: string[] = []
+  for (const [id, fetched] of versions) {
+    const p = get<Post>('post', id)
+    if (!p || p.fetched !== fetched || p.source !== 'FxEmbed' || p.unavailableAt) continue
+    put('post', id, { ...p, unavailableAt: at })
+    changed.push(id)
+  }
+  if (changed.length) recordChanges({ posts: changed, people: [] })
+  return new Set(changed)
+}
 // The caller groups the batch and its receipt in the same SQLite transaction.
 export function ingestBatch(data: SourcePayload, source: string) {
   const now = Date.now()
@@ -231,7 +255,9 @@ export function ingestBatch(data: SourcePayload, source: string) {
     const p = normalized(obj, source, now),
       old = get<Post>('post', p.id)
     requireThat(!old || same(p.handle, old.handle), '同一个帖子不能改变作者')
-    put('post', p.id, mergePost(old, p))
+    const current = annotate(mergePost(old, p), old)
+    put('post', p.id, current)
+    wordIndex.update(current, old)
     postIds.add(p.id)
     if (!old && original(p) && p.at >= now - DAY) discoveries.add(p.id)
     old ? updates++ : added++
@@ -274,8 +300,15 @@ export function ingestBatch(data: SourcePayload, source: string) {
     (n, p) => p.history.reduce((last, s) => Math.max(s.at, last), n),
     0,
   )
-  const at =
-    Math.max(get<number>('meta', 'dataAt') || 0, Math.min(now, Math.max(newestPost, newestProfile))) || now
+  const previousAt = get<number>('meta', 'dataAt') || 0
+  const observed = Math.min(now, Math.max(newestPost, newestProfile))
+  const at = Math.max(previousAt, observed) || now
+  const archivalFile = ['数据导入', 'CSV', '本地文件'].includes(source) && now - observed > 90 * 60000
+  if (observed > previousAt && !archivalFile) {
+    const day = String(Math.floor(observed / DAY) * DAY)
+    const edge = get<{ first: number; last: number }>('board-observation', day)
+    put('board-observation', day, { first: edge?.first ?? observed, last: observed })
+  }
   put('meta', 'dataAt', at)
   // A referral may update another workspace inside this transaction. Always read its current record.
   for (const { me } of users) {
@@ -331,13 +364,10 @@ export function ingestBatch(data: SourcePayload, source: string) {
     }
     save(u)
   }
-  const next = revision() + 1
-  put('meta', 'revision', next)
-  put('delta', String(next), { posts: [...postIds], people: [...handles] })
-  if (next > deltaRetention) remove('delta', String(next - deltaRetention))
+  recordChanges({ posts: [...postIds], people: [...handles] })
   return stats
 }
-function workspace(id: string, providers: Workshop['providers'], origin: string) {
+export function workspace(id: string, providers: Workshop['providers'], origin: string) {
   const u = user(id)
   requireThat(u, '工作区不存在')
   const users = all<UserData>('user')

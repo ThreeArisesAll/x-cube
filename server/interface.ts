@@ -1,5 +1,11 @@
-import { editionPosts, editionAccounts, findEdition } from '../shared/editions.ts'
-import { formulas } from '../shared/formulas.ts'
+import { withOrigins } from './topics.ts'
+import { coverageFor } from './feed/coverage.ts'
+import { findEdition } from '../shared/editions.ts'
+import { boardAccounts, boardRows, periodPosts } from './daily.ts'
+import { articleRows, rankedAccounts } from './liveAccounts.ts'
+import { rollingPosts } from './liveBoard.ts'
+import { authorPool, originals } from './pool.ts'
+import { researchPool } from './research.ts'
 import { statusFor } from './collection.ts'
 import express from 'express'
 import { z } from 'zod'
@@ -8,9 +14,8 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { tools, isPostTool } from '../shared/interface.ts'
 import {
   appearances,
-  rankAccounts,
+  classify,
   rankPosts,
-  byAuthor,
   engagement,
   multiple,
   pace,
@@ -21,9 +26,9 @@ import {
   dailyWindow,
 } from '../shared/analytics.ts'
 import { patternStats, trendingTopics, coverage } from '../shared/radar.ts'
-import { DAY, dateKey, same, slug } from '../shared/types.ts'
-import type { Workshop, Post } from '../shared/types.ts'
-import { byKey, hash, get, put, requireThat, logCall } from './store.ts'
+import { DAY, HOUR, windows, dateKey, slug } from '../shared/types.ts'
+import type { Person, Edition, Post, Workshop } from '../shared/types.ts'
+import { byKey, hash, get, put, requireThat, logCall, db, all, postsSince, postsFor } from './store.ts'
 import { generate, aiRequest } from './grok.ts'
 export async function breakdown(p: Post) {
   const id = hash(p.id + '|' + (p.article || p.text))
@@ -65,15 +70,23 @@ const params = z.object({
   style: z.string().max(80).optional(),
   strength: z.string().max(70).optional(),
 })
-export async function queryTool(name: string, input: unknown, w: Workshop) {
+type ToolContext = Pick<Workshop, 'dataAt' | 'revision' | 'me' | 'patternCopies' | 'visits'>
+const countDocs = db.prepare('SELECT count(*) n FROM docs WHERE collection=?')
+const searchable =
+  db.prepare(`SELECT id,json_extract(value,'$.text') AS text,json_extract(value,'$.title') AS title,
+ json_extract(value,'$.handle') AS handle FROM docs INDEXED BY post_published WHERE ${originals}
+ AND json_extract(value,'$.at')>=? ORDER BY json_extract(value,'$.at') DESC,id DESC`)
+export async function queryTool(name: string, input: unknown, w: ToolContext) {
   const q = params.parse(input),
     at = w.dataAt,
     limit = q.limit ?? 20
-  const posts = w.posts,
-    who = w.me
+  const who = w.me
+  let articles: Post[] | undefined
+  const longReads = () => (articles ??= articleRows(at))
   function item(p: Post, index: number) {
     const { views, likes, replies, reposts, quotes, bookmarks } = p
     const rate = pace(p, at)
+    p = { ...p, baseline: authorPool(at).baselines.get(p.handle.toLowerCase()) }
     return {
       rank: index + 1,
       id: p.id,
@@ -94,11 +107,8 @@ export async function queryTool(name: string, input: unknown, w: Workshop) {
       ...(p.form === '长文'
         ? {
             title: p.title,
-            quality: quality(p, posts, at),
-            actions: articleActions(
-              p,
-              posts.filter((x) => x.form === '长文'),
-            ),
+            quality: quality(p, longReads(), at),
+            actions: articleActions(p, longReads()),
           }
         : {}),
     }
@@ -115,7 +125,26 @@ export async function queryTool(name: string, input: unknown, w: Workshop) {
       return { handle: who.handle, name: who.name, access: 'local', read_only: true }
     case 'get_data_status': {
       const { enabled, running, paused, totals, queue } = statusFor(who.id)
+      const coverage = coverageFor()
       return {
+        public_feed: {
+          enabled: coverage.plan.enabled,
+          paused_until:
+            (coverage.plan.cooldown ?? 0) > coverage.now
+              ? new Date(coverage.plan.cooldown!).toISOString()
+              : null,
+          detail_paused_until:
+            (coverage.plan.detailsUntil ?? 0) > coverage.now
+              ? new Date(coverage.plan.detailsUntil!).toISOString()
+              : null,
+          last_service_pause: coverage.plan.lastPause ?? null,
+          authors: coverage.roster,
+          ranking_24h: coverage.ranking,
+          last_24h: coverage.lastDay,
+          post_checks: coverage.checks,
+          queue_delay: coverage.delay,
+          deep_pages: coverage.gapPages,
+        },
         collection: {
           enabled,
           paused: !!paused,
@@ -132,95 +161,131 @@ export async function queryTool(name: string, input: unknown, w: Workshop) {
             })),
         },
         revision: w.revision,
-        sealed_editions: w.editions.length,
-        posts: posts.length,
-        accounts: w.people.length,
+        sealed_editions: all<Edition>('edition').filter((e) => e.state !== 'missing').length,
+        posts: Number(countDocs.get('post')!.n),
+        accounts: Number(countDocs.get('person')!.n),
         as_of: new Date(at).toISOString(),
         calls: w.visits.filter((v) => dateKey(v.at) === dateKey()).length,
       }
     }
-    case 'search_posts':
+    case 'search_posts': {
       requireThat(q.q?.trim(), '请指定关键词 q')
-      return pack(
-        posts.filter(
-          (p) =>
-            original(p) &&
-            at - p.at <= 30 * DAY &&
-            (p.text + ' ' + (p.title || '') + ' ' + p.handle).toLowerCase().includes(q.q!.toLowerCase()),
-        ),
-      )
+      const needle = q.q!.toLowerCase()
+      const items: Post[] = []
+      let total = 0
+      for (const row of searchable.iterate(at - 30 * DAY)) {
+        const text = [row.text, row.title, row.handle].join(' ').toLowerCase()
+        if (!text.includes(needle)) continue
+        if (++total <= limit) items.push(get<Post>('post', String(row.id))!)
+      }
+      return { total, truncated: total > limit, items: items.map(item) }
+    }
     case 'get_hot_posts':
-    case 'get_post_ranking':
+    case 'get_post_ranking': {
+      const hours = windows[q.window || '24h']
+      const since = at - hours * HOUR
+      let posts = hours <= 168 ? rollingPosts(q.tab === 'surge' ? at - 7 * DAY : since) : postsSince(since)
+      if (q.structure) posts = posts.map((p) => (p.structure ? p : { ...classify(p), ...p }))
+      if (q.sort === 'mult' || q.sort === 'quality') {
+        const { baselines } = authorPool(at)
+        posts = posts.map((p) => ({ ...p, baseline: baselines.get(p.handle.toLowerCase()) }))
+      }
+      return pack(rankPosts(posts, at, q))
+    }
     case 'get_article_ranking':
-      return pack(rankPosts(posts, at, { ...q, articles: name === 'get_article_ranking' }))
+      return pack(rankPosts(longReads(), at, { ...q, articles: true }))
     case 'get_account_ranking': {
-      const rows = rankAccounts(w.people, posts, at, q.board, q.window)
+      const rows = rankedAccounts(at, q.board, q.window)
       if (q.board === 'growth' && rows.length < 10)
         return { ...paged([]), accumulating: true, observed: rows.length, minimum: 10 }
       return paged(rows.slice(0, 50))
     }
     case 'get_account': {
       const h = slug(q.handle ?? ''),
-        person = w.people.find((p) => same(p.handle, h))
+        person = get<Person>('person', h.toLowerCase())
       requireThat(person, '未找到这个账号')
+      const posts = postsFor([h]).sort((a, b) => b.at - a.at || b.id.localeCompare(a.id))
       return {
         profile: person,
-        achievements: appearances(posts, at, h, 'day', w.editions),
-        ...pack(
-          byAuthor(posts, h)
-            .filter(original)
-            .sort((a, b) => (b.views ?? 0) - (a.views ?? 0)),
-        ),
+        achievements: appearances(posts, at, h, 'day', all<Edition>('edition'), periodPosts),
+        ...pack(posts.filter(original).sort((a, b) => (b.views ?? 0) - (a.views ?? 0))),
       }
     }
     case 'get_post':
     case 'breakdown_post': {
-      const p = posts.find((p) => p.id === q.id)
+      const p = q.id && get<Post>('post', q.id)
       requireThat(p, '未找到此帖')
       return name === 'get_post'
         ? {
             ...item(p, 0),
             history: p.history,
-            appearances: appearances(posts, at, p.handle, 'day', w.editions).items.filter(
-              (x) => x.postId === p.id,
-            ),
+            appearances: appearances(
+              postsFor([p.handle]),
+              at,
+              p.handle,
+              'day',
+              all<Edition>('edition'),
+              periodPosts,
+            ).items.filter((x) => x.postId === p.id),
           }
         : { id: p.id, report: await breakdown(p) }
     }
     case 'get_daily_board': {
       const weekly = q.period === 'week'
-      const edition = findEdition(w.editions, date, weekly)
+      const editions = all<Edition>('edition')
+      const edition = findEdition(editions, date, weekly)
       const { freeze } = dailyWindow(date, weekly)
       const period = {
-        state: edition ? 'sealed' : freeze > at ? 'live' : 'reconstructed',
+        state: edition?.state ?? (freeze > at ? 'live' : 'reconstructed'),
         cutoff: new Date(freeze).toISOString(),
-        sealed_at: edition ? new Date(edition.sealed).toISOString() : null,
+        sealed_at: edition?.sealed ? new Date(edition.sealed).toISOString() : null,
       }
       if (q.board === 'accounts' || q.board === 'growth')
-        return { period, ...paged(editionAccounts(w, date, weekly, q.board === 'growth')) }
-      return { period, ...pack(editionPosts(w, date, weekly, q.board === 'articles', q.channel)) }
+        return { period, ...paged(boardAccounts(editions, at, date, weekly, q.board === 'growth')) }
+      return {
+        period,
+        ...pack(
+          boardRows(
+            editions,
+            at,
+            date,
+            weekly,
+            q.channel || 'all',
+            q.board === 'articles' ? longReads() : undefined,
+          ),
+        ),
+      }
     }
     case 'get_daily_champions': {
       const weekly = q.period === 'week',
         end = dailyWindow(date, weekly).from
       const days = Array.from({ length: limit }, (_, i) => dateKey(end - i * DAY * (weekly ? 7 : 1)))
+      const editions = all<Edition>('edition')
       const counts = new Map<string, number>()
       const champions = days.flatMap((key) => {
-        const sealed = !!findEdition(w.editions, key, weekly)
+        const sealed = !!findEdition(editions, key, weekly)
         if (!sealed && dailyWindow(key, weekly).freeze > at) return []
-        const rows = editionPosts(w, key, weekly, q.board === 'articles', q.channel)
+        const rows = boardRows(
+          editions,
+          at,
+          key,
+          weekly,
+          q.channel || 'all',
+          q.board === 'articles' ? longReads() : undefined,
+        )
         for (const p of rows.slice(0, 20)) counts.set(p.handle, (counts.get(p.handle) || 0) + 1)
         return rows.length ? [{ date: key, sealed, champion: item(rows[0], 0) }] : []
       })
       return { champions, appearances: Object.fromEntries(counts) }
     }
     case 'get_radar_patterns': {
+      const { posts, cards } = researchPool(w)
       const days = q.window === '24h' ? 1 : q.window === '72h' ? 3 : 7
       return {
         coverage: coverage(posts, at),
         topic_window_days: days,
         axis: q.axis || 'structure',
-        formulas: formulas(posts, at, w.patternCopies)
+        formulas: cards
           .filter((f) => f.live)
           .slice(0, limit)
           .map(
@@ -250,9 +315,9 @@ export async function queryTool(name: string, input: unknown, w: Workshop) {
               examples: examples.map((p) => p.url),
             }),
           ),
-        topics: trendingTopics(posts, at, days)
-          .slice(0, limit)
-          .map(({ rows, ...t }) => t),
+        topics: withOrigins(trendingTopics(posts, at, days).slice(0, limit), at - 14 * DAY).map(
+          ({ rows, ...t }) => t,
+        ),
         patterns: patternStats(posts.filter(trackedOriginal), at, q.axis || 'structure')
           .slice(0, limit)
           .map(({ rows, ...t }) => t),
@@ -273,7 +338,7 @@ export async function queryTool(name: string, input: unknown, w: Workshop) {
       throw new Error('没有这个工具')
   }
 }
-export function apiRouter(context: (id: string) => Workshop) {
+export function apiRouter(context: (id: string) => ToolContext) {
   const router = express.Router()
   router.use((req, res, next) => {
     const token = req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1]

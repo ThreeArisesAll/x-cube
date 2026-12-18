@@ -8,7 +8,16 @@ type CollectionContextValue = {
   status?: CollectionStatus
   disconnected: boolean
   control: (
-    cmd: 'settings' | 'run' | 'backfill' | 'search' | 'baselines' | 'review' | 'timeline' | 'inbox',
+    cmd:
+      | 'priority'
+      | 'settings'
+      | 'run'
+      | 'backfill'
+      | 'search'
+      | 'baselines'
+      | 'review'
+      | 'timeline'
+      | 'inbox',
     body?: object,
   ) => Promise<void>
   refresh: () => Promise<void>
@@ -73,13 +82,23 @@ export function CollectionProvider({ children }: { children: ReactNode }) {
   }, [w.alerts, w.prefs.notifications])
   const control = useCallback(
     async (
-      cmd: 'settings' | 'run' | 'backfill' | 'search' | 'baselines' | 'review' | 'timeline' | 'inbox',
+      cmd:
+        | 'priority'
+        | 'settings'
+        | 'run'
+        | 'backfill'
+        | 'search'
+        | 'baselines'
+        | 'review'
+        | 'timeline'
+        | 'inbox',
       body: object = {},
     ) => {
       const result = await request<CollectionStatus & { queued?: number }>('collection/' + cmd, body)
       store(result)
       fail(false)
       if (cmd === 'settings' || cmd === 'review') await reload()
+      if (cmd === 'priority') notify('已安排检查公开时间线')
       if (cmd === 'search')
         notify(
           result.queued

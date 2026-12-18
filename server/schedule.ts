@@ -10,10 +10,10 @@ import type {
 } from '../shared/collection.ts'
 import { DAY, HOUR, same, dayAt } from '../shared/types.ts'
 import type { Person, Post, Signal } from '../shared/types.ts'
-import { trackedOriginal } from '../shared/analytics.ts'
+import { authorPool } from './pool.ts'
 import { revisitSelection } from './sources.ts'
 import type { Acquisition } from './sources.ts'
-import { all, get } from './store.ts'
+import { all, get, publishedSince } from './store.ts'
 import type { UserData } from './store.ts'
 import { pacedIntervals } from './cadence.ts'
 import { patternSources } from './patterns.ts'
@@ -104,23 +104,6 @@ function chooseAuthors(order: string[], book: Book, kind: string, n: number) {
     )
     .slice(0, n)
 }
-export function rankedAuthors(pool: Post[], priority: string[], now: number) {
-  const authors = new Map<string, { handle: string; score: number; count: number }>()
-  for (const p of pool) {
-    if (!trackedOriginal(p)) continue
-    const key = p.handle.toLowerCase()
-    const prior = authors.get(key) || { handle: p.handle, score: 0, count: 0 }
-    prior.score +=
-      Math.log2(1 + (p.views ?? 0)) +
-      Math.log2(1 + (p.bookmarks ?? 0)) * 2 +
-      Math.max(0, 7 - (now - p.at) / DAY)
-    if (now - p.at >= DAY && p.views != null) prior.count++
-    authors.set(key, prior)
-  }
-  return [...authors.values()]
-    .sort((a, b) => b.score - a.score)
-    .filter((a) => !priority.some((h) => same(a.handle, h)))
-}
 export function plan(u: UserData, book: Book, feed: FeedState, now: number, pool: Post[]): Acquisition {
   const { kind, target } = feed
   const priority = handleList(u)
@@ -144,7 +127,7 @@ export function plan(u: UserData, book: Book, feed: FeedState, now: number, pool
   }
   const task: Acquisition = { kind, target, from: from[kind], to: now, handles: [], targets: [], query }
   if (kind === 'lookup') task.query = target
-  if (kind === 'patterns') task.patterns = patternSources(pool, now)
+  if (kind === 'patterns') task.patterns = patternSources(publishedSince(now - 30 * DAY), now)
   if (kind === 'timeline') {
     task.handles = [target]
     task.to = book.timeline!.remaining[0].to
@@ -158,7 +141,7 @@ export function plan(u: UserData, book: Book, feed: FeedState, now: number, pool
   if (kind === 'author') task.handles = [target]
   if (kind === 'refresh') task.targets = revisitSelection(pool, priority, now, book.attempts)
   if (['profile', 'discovery', 'history'].includes(kind)) {
-    const ranked = rankedAuthors(pool, priority, now)
+    const ranked = authorPool(now).ranked.filter((a) => !priority.some((h) => same(a.handle, h)))
     const active = ranked.map((p) => p.handle)
     if (kind === 'profile') {
       // Keep a stable subset for hour-over-hour comparisons, plus a rotating set of emerging authors.

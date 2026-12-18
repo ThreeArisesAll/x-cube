@@ -96,24 +96,48 @@ export function Fresh({ label = '数据更新于' }: { label?: string }) {
     ? w.people.find((p) => p.handle.toLowerCase() === w.me.handle.toLowerCase())?.history.at(-1)?.at
     : undefined
   const stamp = lastProfile ?? w.dataAt
-  const hasData = account ? !!lastProfile : !!w.posts.length || w.people.some((p) => p.history.length)
+  const hasData = account
+    ? !!lastProfile
+    : !!w.research?.radar?.weekly.current.count ||
+      !!w.research?.brief?.recent ||
+      !!w.liveAccounts?.total ||
+      !!w.daily?.rows.length ||
+      !!w.daily?.accounts.length ||
+      !!w.collectionView?.posts ||
+      !!w.posts.length ||
+      w.people.some((p) => p.history.length)
   const stale = (status?.now ?? Date.now()) - stamp > 90 * 60000
+  const poolStatus = status?.publicFeed && ['recent', 'refresh', 'profile', 'author'].includes(kind)
+  const cooling = !!(poolStatus && status.publicCooldown && status.publicCooldown > status.now)
+  const delayed = !!(
+    poolStatus &&
+    (!status.publicHeartbeat || status.now - status.publicHeartbeat > 240000)
+  )
   const state = disconnected
     ? '服务未连接'
-    : status?.paused
-      ? '保护暂停'
-      : ongoing
-        ? '正在采集…'
-        : feed?.queued
-          ? '已排队'
-          : status?.enabled && feed
-            ? (feed.due > status.now ? t('下次') + ' ' : '') + jobTime(status, feed)
-            : status && !status.enabled && w.providers.grok
-              ? '开启自动采集'
-              : '本地数据'
+    : cooling
+      ? '作者池冷却中'
+      : delayed
+        ? '等待作者池更新'
+        : poolStatus
+          ? '作者池运行中'
+          : status?.paused
+            ? '保护暂停'
+            : ongoing
+              ? '正在采集…'
+              : feed?.queued
+                ? '已排队'
+                : status?.enabled && feed
+                  ? (feed.due > status.now ? t('下次') + ' ' : '') + jobTime(status, feed)
+                  : status && !status.enabled && w.providers.grok
+                    ? '开启自动采集'
+                    : '本地数据'
   const link = status && feed ? '/settings#collection' : '/settings#data'
-  const title =
-    status && feed
+  const title = poolStatus
+    ? cooling
+      ? '公开数据服务暂时冷却，约 ' + clock(status.publicCooldown!) + ' 后再查'
+      : '点击查看作者池、采集批次和更新时间'
+    : status && feed
       ? feedName(feed) +
         ' · ' +
         (feed.success
@@ -125,7 +149,9 @@ export function Fresh({ label = '数据更新于' }: { label?: string }) {
   const requestNow = async () => {
     set(true)
     try {
-      if (feed && status && w.providers.grok && !status.paused) await control('run', { key: feed.key })
+      if (poolStatus && account) await control('priority', { handle: w.me.handle })
+      else if (poolStatus) await reload()
+      else if (feed && status && w.providers.grok && !status.paused) await control('run', { key: feed.key })
       else await reload()
     } catch (e) {
       notify((e as Error).message)
@@ -152,7 +178,11 @@ export function Fresh({ label = '数据更新于' }: { label?: string }) {
         <i
           className={
             'collection-dot ' +
-            (disconnected || status?.paused || stale ? 'warn' : !status?.enabled ? 'off' : '')
+            (disconnected || cooling || delayed || (!poolStatus && status?.paused) || stale
+              ? 'warn'
+              : !status?.enabled && !poolStatus
+                ? 'off'
+                : '')
           }
         />
         {t(state)}
@@ -160,8 +190,16 @@ export function Fresh({ label = '数据更新于' }: { label?: string }) {
       <button
         className="icon"
         disabled={busy || ongoing || feed?.queued}
-        title={t(feed ? '立即采集此来源 · 使用订阅内额度' : '刷新页面')}
-        aria-label={t(feed ? '立即采集' : '刷新页面')}
+        title={t(
+          poolStatus
+            ? account
+              ? '检查时间线'
+              : '刷新页面'
+            : feed
+              ? '立即采集此来源 · 使用订阅内额度'
+              : '刷新页面',
+        )}
+        aria-label={t(poolStatus ? (account ? '检查时间线' : '刷新页面') : feed ? '立即采集' : '刷新页面')}
         onClick={requestNow}
       >
         <RefreshCw size={13} className={busy || ongoing ? 'spin' : ''} />

@@ -75,6 +75,7 @@ const postBase = z.object({
   likes: num,
   reposts: num,
   hotOnly: z.boolean().optional(),
+  unavailableAt: z.number().finite().positive().optional(),
   sponsored: z.boolean().optional(),
   topic: z.string().max(130).optional(),
   structure: z.string().max(80).optional(),
@@ -82,6 +83,18 @@ const postBase = z.object({
   closing: z.string().max(80).optional(),
   region: z.enum(['zh', 'overseas']).optional(),
   mentions: z.array(handle).max(100).optional(),
+  quoted: z.object({ handle, id: z.string().regex(/^\d{5,23}$/) }).optional(),
+  relation: z
+    .object({
+      type: z.enum(['回复', '转发']),
+      handle,
+      at: z.number().positive(),
+      parent: z
+        .string()
+        .regex(/^\d{16,20}$/)
+        .optional(),
+    })
+    .optional(),
 })
 export function parseLink(raw: string) {
   const m =
@@ -126,7 +139,9 @@ export function normalized(
     source,
     history: [
       ...history,
-      ...(input.views != null && !history.some((s) => s.at === fetched && s.views === input.views)
+      ...(input.views != null &&
+      !(source === '数据导入' && history.at(-1)?.views === input.views) &&
+      !history.some((s) => s.at === fetched && s.views === input.views)
         ? [{ at: fetched, ...numbers, views: input.views, source }]
         : []),
     ],
@@ -235,7 +250,10 @@ export function parseInput(content: string, handle: string, now = Date.now()): S
     .parse(raw) as SourcePayload
 }
 export function mergePost(before: Post | undefined, p: Post) {
-  const latest = before && before.fetched > p.fetched ? before : p
+  const latest =
+    before && (before.fetched > p.fetched || (before.fetched === p.fetched && p.source === '数据导入'))
+      ? before
+      : p
   const older = latest === p ? before : p
   const history = [
     ...new Map([...(older?.history ?? []), ...latest.history].map((x) => [x.at, x])).values(),
@@ -243,8 +261,30 @@ export function mergePost(before: Post | undefined, p: Post) {
     .sort((a, b) => a.at - b.at)
     .slice(-720)
   const combined = { ...older, ...latest, history }
+  if (combined.unavailableAt && p.source === 'FxEmbed' && p.fetched > combined.unavailableAt)
+    delete combined.unavailableAt
   if (older) {
+    // A search excerpt cannot reclassify an original or overwrite its canonical body.
+    const native =
+      before?.source === 'FxEmbed' && p.source === 'X Search'
+        ? before
+        : p.source === 'FxEmbed' && before?.source === 'X Search'
+          ? p
+          : undefined
+    if (native) {
+      combined.source = native.source
+      combined.name = native.name
+      combined.text = native.text
+      combined.type = native.type
+      combined.form = native.form
+      combined.region = native.region
+      combined.mentions = native.mentions
+      combined.quoted = native.quoted
+      combined.title = native.title
+      combined.at = native.at
+    }
     if (!older.hotOnly || !latest.hotOnly) delete combined.hotOnly
+    if (before?.relation && before.source === 'FxEmbed') combined.relation = before.relation
     if (before && (p.source === 'X 公开页面' || (p.source === 'X Search' && before.source !== 'X Search')))
       combined.source = before.source
     if (
@@ -257,8 +297,10 @@ export function mergePost(before: Post | undefined, p: Post) {
     }
     for (const key of Object.keys(metrics) as Metric[]) if (latest[key] == null) combined[key] = older[key]
     if (older.article && !latest.article) combined.article = older.article
-    if (older.text.length > latest.text.length && latest.source === 'X Search') combined.text = older.text
+    if (!native && older.text.length > latest.text.length && latest.source === 'X Search')
+      combined.text = older.text
   }
+  if (combined.relation) combined.type = combined.relation.type
   return combined
 }
 export function articleAlert(p: Post, at: number) {

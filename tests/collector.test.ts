@@ -740,3 +740,50 @@ test('连续两轮逐次校验保护线，其他用途提高了全账号用量�
   assert.ok(statusFor(id, now + 15000).paused?.includes('保护线'))
   configure(id, { enabled: false })
 })
+
+test('按时间迭代公开记录提炼写法，证据和排序与 30 天整体计算相同，私有导入不改变基线', async () => {
+  const { patternSources } = await import('../server/patterns.ts')
+  const { enrich } = await import('../shared/analytics.ts')
+  const batch = Array.from({ length: 6 }, (_, n) =>
+    Array.from({ length: 33 }, (_, i) => {
+      const handle = 'pattern' + n
+      const published = now - i * DAY - 3 * HOUR
+      return normalized(
+        {
+          url: url(published, handle),
+          handle,
+          at: published,
+          fetched: now,
+          views: i % 5 === 0 ? 6000 + n : i > 13 && i < 23 ? 70 : 280 + i,
+          text: '这是一条对照用例。'.repeat(18) + i,
+          form: n < 4 ? '图片' : '视频',
+          structure: '步骤教程',
+          opening: '具体成果开头',
+          closing: '提问',
+          sponsored: i === 0,
+          bookmarks: n * 20 + i,
+        },
+        i === 10 ? '本地导入' : n % 2 ? 'FxEmbed' : 'X Search',
+        now,
+      )
+    }),
+  ).flat()
+  const reference = formulas(
+    enrich(
+      batch.filter((p) => p.source !== '本地导入'),
+      now,
+    ),
+    now,
+  )
+    .filter((f) => f.live && f.examples.length >= 2)
+    .map((f) => ({
+      id: f.id,
+      shape: f.name,
+      examples: f.examples.map((p) => ({ id: p.id, text: p.text.slice(0, 110) })),
+    }))
+  assert.equal(reference.length, 2)
+  function* read() {
+    yield* batch.toReversed()
+  }
+  assert.deepEqual(patternSources(read(), now), reference)
+})

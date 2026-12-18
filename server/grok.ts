@@ -182,7 +182,7 @@ const instructions: Record<AiRequest['op'], string> = {
     '写一段中文流程动画的文字脚本，返回合法 JSON 数组，3 个章节，每章 {"title":"标题最多14字","steps":["动作一","动作二","动作三","动作四"]}，步骤各 4 至 12 字，含正常流程和异常处理。不要额外输出。',
   brief: '用提供的数据写文中所要求的选题或复盘简报。列出样本口径、借鉴角度、原帖链接，不要推断全网结论。',
 }
-export async function generate(input: AiRequest, ctx?: Workshop) {
+export async function generate(input: AiRequest, ctx?: Pick<Workshop, 'me' | 'posts'>) {
   const ref = ctx?.posts.find((p) => p.id === input.ref)
   const voice =
     ctx && ['write', 'voice'].includes(input.op)

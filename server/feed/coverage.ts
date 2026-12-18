@@ -1,0 +1,130 @@
+import { checkStats } from './revisit.ts'
+import { historyStatus } from './history.ts'
+import { gapStats } from './gaps.ts'
+import { rollingPosts } from '../liveBoard.ts'
+
+import { db, get, revision } from '../store.ts'
+import { DAY, HOUR } from '../../shared/types.ts'
+import { original, isChinese, measuredSurge } from '../../shared/analytics.ts'
+import type { Coverage, BatchRow, CoverageSample } from '../../shared/coverage.ts'
+import { feedPlan } from './roster.ts'
+
+let current: { version: number; ranking: Coverage['ranking'] } | undefined
+export function rankingVolume(now = Date.now()) {
+  const version = revision()
+  if (current?.version === version) return current.ranking
+  const at = get<number>('meta', 'dataAt') || now
+  const rows = rollingPosts(at - DAY)
+  const authors = new Set<string>()
+  const result: Coverage['ranking'] = {
+    at,
+    accountPosts: 0,
+    foreign: 0,
+    posts: 0,
+    authors: 0,
+    native: 0,
+    quotes: 0,
+    measured: 0,
+    recentNative: 0,
+    observed90m: 0,
+    freshest: 0,
+    byHour: Array(24).fill(0),
+  }
+  for (const p of rows) {
+    if (p.at > at || !original(p) || (p.hotOnly && p.unavailableAt)) continue
+    const foreign = p.region === 'overseas' || !isChinese(p.text)
+    if (!p.hotOnly) {
+      result.accountPosts++
+      if (foreign) result.foreign++
+    }
+    if (foreign) continue
+    result.posts++
+    if (p.source === 'FxEmbed') {
+      result.native++
+      if (p.at >= at - 6 * HOUR) {
+        result.recentNative++
+        if ((p.history.at(-1)?.at ?? 0) >= at - 90 * 60000) result.observed90m++
+      }
+    }
+    if (p.type === '引用') result.quotes++
+    if (measuredSurge(p, at)) result.measured++
+    authors.add(p.handle.toLowerCase())
+    result.freshest = Math.max(result.freshest, p.at)
+    result.byHour[Math.max(0, 23 - Math.floor((at - p.at) / HOUR))]++
+  }
+  result.authors = authors.size
+  current = { version, ranking: result }
+  return result
+}
+const rosterQuery =
+  db.prepare(`SELECT count(*) total,count(nullif(checked,0)) checked,count(*) filter(where active=1) active,
+ count(*) filter(where due>0 AND due<=?) due, count(*) filter(where checked=0) pending,
+ count(*) filter(where failures>0) failed,count(*) filter(where succeeded>=? AND volume>0) fresh FROM feed_authors`)
+const dayQuery =
+  db.prepare(`SELECT total(requests) calls,total(received) received,total(added) added,total(updated) updated,
+ total(rejected) invalid,total(success) success,total(attempted) attempted FROM feed_batches WHERE finished>=?`)
+const hourQuery = db.prepare(
+  `SELECT total(added) added,total(success) checked,total(updated) changed FROM feed_batches WHERE finished>=?`,
+)
+const depth = db.prepare(`SELECT count(*) checked,count(*) filter(where incomplete=0) complete,
+ count(*) filter(where incomplete=1) partial,count(cursor) pending,count(*) filter(where repeated=1) stalled
+ FROM feed_windows WHERE scanned>=? AND oldest>0`)
+const latest = db.prepare('SELECT * FROM feed_batches ORDER BY seq DESC LIMIT 8')
+const delays = db.prepare(`SELECT count(*) FILTER (WHERE f.cursor IS NULL) authors,
+ coalesce(?-min(a.due) FILTER (WHERE f.cursor IS NULL),0) authorLag,
+ count(f.cursor) continuations,coalesce(?-min(a.due) FILTER (WHERE f.cursor IS NOT NULL),0) pageLag,
+ coalesce(?-(SELECT min(due) FROM post_checks WHERE due<=? AND expires>?),0) checkLag
+ FROM feed_authors a LEFT JOIN feed_windows f ON f.handle=a.handle WHERE a.due>0 AND a.due<=?`)
+db.exec(`CREATE TABLE IF NOT EXISTS feed_samples(
+ observed INTEGER PRIMARY KEY, at INTEGER UNIQUE, posts INTEGER, authors INTEGER, native INTEGER,
+ measured INTEGER, freshest INTEGER, pending INTEGER, checksDue INTEGER)`)
+const samples = db.prepare('SELECT * FROM feed_samples WHERE observed>=? ORDER BY observed DESC')
+export function recordCoverage(now = Date.now()) {
+  const last = db.prepare('SELECT observed,at FROM feed_samples ORDER BY observed DESC LIMIT 1').get()
+  if (last && Number(last.observed) > now - 15 * 60000) return
+  const r = rankingVolume(now)
+  if (!r.posts || (last && Number(last.at) >= r.at)) return
+  const pending = Number(
+    db.prepare('SELECT count(*) n FROM feed_authors WHERE due>0 AND due<=?').get(now)!.n,
+  )
+  const checksDue = Number(
+    db.prepare('SELECT count(*) n FROM post_checks WHERE due<=? AND expires>?').get(now, now)!.n,
+  )
+  db.prepare('INSERT OR IGNORE INTO feed_samples VALUES(?,?,?,?,?,?,?,?,?)').run(
+    now,
+    r.at,
+    r.posts,
+    r.authors,
+    r.native,
+    r.measured,
+    r.freshest,
+    pending,
+    checksDue,
+  )
+  db.prepare('DELETE FROM feed_samples WHERE observed<?').run(now - 7 * DAY)
+}
+export function coverageFor(now = Date.now()): Coverage {
+  return {
+    gapPages: gapStats(now),
+    issues: db
+      .prepare(
+        'SELECT reason AS issue,count(*) authors,min(due) next FROM feed_authors WHERE failures>0 AND reason IS NOT NULL GROUP BY reason ORDER BY authors DESC',
+      )
+      .all() as Coverage['issues'],
+    historical: historyStatus(),
+    samples: samples.all(now - DAY) as CoverageSample[],
+    checks: checkStats(now),
+    plan: feedPlan(),
+    version: revision(),
+    now,
+    ranking: rankingVolume(now),
+    delay: delays.get(now, now, now, now, now, now) as Coverage['delay'],
+    depth: depth.get(now - DAY) as Coverage['depth'],
+    roster: rosterQuery.get(now, now - HOUR) as Coverage['roster'],
+    lastDay: dayQuery.get(now - DAY) as Coverage['lastDay'],
+    lastHour: hourQuery.get(now - HOUR) as Coverage['lastHour'],
+    recent: latest
+      .all()
+      .map((item) => ({ ...item, sample: JSON.parse(String(item.sample)) })) as BatchRow[],
+  }
+}
