@@ -231,7 +231,7 @@ function AccountRows({ data, label }: { data: ReturnType<typeof rankAccounts>; l
     )
   return (
     <div className="cols-3 account-ranks">
-      {data.slice(0, 50).map(({ person: p, views, value, followers, pair }, i) => (
+      {data.map(({ person: p, views, value, followers, pair, posts }, i) => (
         <div key={p.handle} className={'box rank-person ' + (i < 3 ? 'podium-' + i : '')}>
           <Position index={i} />
           <Avatar name={p.name} src={p.avatar} size={36} />
@@ -244,7 +244,7 @@ function AccountRows({ data, label }: { data: ReturnType<typeof rankAccounts>; l
             </div>
           </div>
           <div className="right">
-            <b className="lg pink">{integer(value)}</b> <span className="small">{label}</span>
+            <b className="lg pink">{integer(value)}</b> <span className="small">{t(label)}</span>
             <div className="small muted">
               {pair && (label === '涨粉数' || label === '涨粉') ? (
                 <span
@@ -254,6 +254,10 @@ function AccountRows({ data, label }: { data: ReturnType<typeof rankAccounts>; l
                 >
                   {integer(pair.before)} → {integer(pair.after)}
                 </span>
+              ) : label === '总曝光' || label === '总流量数' ? (
+                <>
+                  {t('发帖数')} {integer(posts)}
+                </>
               ) : (
                 <>
                   {t('总曝光')} {fmt(views)}
@@ -575,10 +579,7 @@ function Daily() {
         </Box>
       )}
       {board === 'accounts' ? (
-        <AccountRows
-          data={accounts}
-          label={weekly || q.get('board') === 'growth' ? t('涨粉') : t('总曝光')}
-        />
+        <AccountRows data={accounts} label={weekly || q.get('board') === 'growth' ? '涨粉' : '总曝光'} />
       ) : rows.length ? (
         <div className="rank-grid">
           {rows.map((p, i) => (
@@ -1012,7 +1013,7 @@ export default function Rankings() {
                     )}
                   </div>
                   {account ? (
-                    <AccountRows data={roll} label={label} />
+                    <AccountRows data={roll.slice(0, 50)} label={label} />
                   ) : !rows.length ? (
                     <Box flat>
                       <NoData>

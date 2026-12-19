@@ -32,6 +32,8 @@ assert.equal(items.length, new Set(items.map((p) => p.id)).size, '帖子编号�
 const profiles = new Map<string, Person>()
 const read = src.prepare("SELECT value FROM docs WHERE collection='person' AND id=?")
 for (const p of items) {
+  // A locally supplied manuscript may have the same post ID as a public record.
+  if (!p.articleReadAt) delete p.article
   const url = parseLink(p.url)
   assert.ok(url && url.id === p.id && same(url.handle, p.handle), '原帖链接与作者不一致')
   assert.equal(snowflake(p.id), p.at, '发布时间与帖子编号不一致')
@@ -78,6 +80,8 @@ try {
     assert.equal(p.at, original.at)
     assert.equal(p.fetched, original.fetched)
     assert.equal(p.text, original.text)
+    assert.equal(p.article, original.article)
+    assert.equal(p.articleReadAt, original.articleReadAt)
     assert.deepEqual(p.quoted, original.quoted)
     for (const k of Object.keys(metrics) as (keyof typeof metrics)[]) assert.equal(p[k], original[k])
     assert.deepEqual(p.history, original.history, '浏览量观测记录变更')

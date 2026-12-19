@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
 import { useParams, useLocation } from 'react-router-dom'
 import { BarChart2, Crown, Flame, Lightbulb, PenLine, TrendingUp, Users } from 'lucide-react'
-import { A, request, fmt, clock, md, relative, t, sign, useApp, useQuery, NoData } from '../core'
-import { byAuthor, original, sum } from '../../shared/analytics'
+import { A, request, fmt, clock, md, relative, t, sign, useApp, useGo, useQuery, NoData } from '../core'
+import { byAuthor, original } from '../../shared/analytics'
 import type { EvidenceRow } from '../../shared/research'
 import type { Axis } from '../../shared/radar'
 import { DAY } from '../../shared/types'
@@ -135,6 +135,11 @@ function Topic() {
     [q, patch] = useQuery()
   const name = id
   const period = q.get('window') || '7d'
+  const back = new URLSearchParams({
+    window: period,
+    sort: q.get('order') || 'authors',
+    page: q.get('page') || '1',
+  })
   const row = w.topic
   const sort = q.get('sort') || 'views'
   const rows = w.posts
@@ -144,7 +149,7 @@ function Topic() {
         title={name || '话题详情'}
         sub={t('已收录的相关讨论和写法')}
         side={
-          <A to="/radar#topics" className="link">
+          <A to={'/radar?' + back + '#topics'} className="link">
             {t('← 范式雷达')}
           </A>
         }
@@ -325,40 +330,38 @@ function Evidence() {
     </div>
   )
 }
-export default function Radar() {
+export default function Radar({ loading = false }: { loading?: boolean }) {
   const { id } = useParams()
-  return id ? <Topic /> : <Overview />
+  return id ? <Topic /> : <Overview loading={loading} />
 }
-function Overview() {
+function Overview({ loading }: { loading: boolean }) {
   const { w } = useApp(),
-    [q, patch] = useQuery(),
+    [q] = useQuery(),
+    go = useGo(),
     hash = useLocation().hash
   const [expanded, set] = useState(false),
-    [topicMore, more] = useState(false),
     [current, active] = useState('radar-formulas'),
     [focus, show] = useState<{ axis: Axis; name: string }>()
   const at = w.dataAt,
     win = q.get('window') || '7d',
     sort = q.get('sort') || 'authors'
   const mine = byAuthor(w.posts, w.me.handle).filter(original)
-  const { weekly, compare, topics: currentTopics, table } = w.research!.radar!
+  const { weekly, compare, topics: rows, topicCount, topicPosts, page, pages, table } = w.research!.radar!
   const cards = w.research!.cards
   const live = cards.filter((f) => f.live),
     templates = cards.filter((f) => !f.live),
     liveCount = live.length
-  const rows = [...currentTopics].sort((a, b) =>
-    sort === 'growth'
-      ? b.growth - a.growth
-      : sort === 'posts'
-        ? b.count - a.count
-        : sort === 'latest'
-          ? b.first - a.first
-          : b.authors - a.authors,
-  )
+  function browse(next: number, window = win, order = sort) {
+    const params = new URLSearchParams({ window, sort: order, page: String(next) })
+    go('/radar?' + params + '#topics')
+    document.getElementById('topics')?.scrollIntoView({ block: 'start' })
+  }
+  const topicLink = (id: string) =>
+    '/radar/topics/' + id + '?' + new URLSearchParams({ window: win, order: sort, page: String(page) })
   const anchors = [
     ['radar-formulas', '本周公式', liveCount + ' 组趋势 · ' + (cards.length - liveCount) + ' 个模板'],
     ['patterns', '四个榜', '这周比上周'],
-    ['topics', '话题', rows.length + ' 个话题'],
+    ['topics', '话题', topicCount + ' 个话题'],
     ['your-writing', '你的写法', '按你的帖子对照'],
     ['evidence', '依据', '统计细节'],
   ]
@@ -521,35 +524,39 @@ function Overview() {
           })}
         </div>
       </div>
-      <div className="radar-block stack" id="topics">
+      <div className="radar-block stack" id="topics" aria-busy={loading}>
         {section(3, '大家在发什么', '同话题的不同作者和代表帖。样本覆盖有限，数量不代表全网。')}
         <div className="between">
           <Segments
             value={win}
             items={{ '24h': '24 小时', '72h': '72 小时', '7d': '7 天' }}
-            onChange={(window) => patch({ window })}
+            onChange={(window) => browse(1, window)}
           />
           <Segments
             value={sort}
             items={{ authors: '作者数', latest: '最新出现', posts: '帖子数', growth: '新增作者' }}
-            onChange={(sort) => patch({ sort })}
+            onChange={(sort) => browse(1, win, sort)}
           />
         </div>
         <div className="between small muted">
-          <span>
-            {rows.length} 个热门话题 · {compare.current.authors} 位作者的 {compare.current.count} 条作品，
-            {sum(rows, (x) => x.count)} 条归入热门话题
-          </span>
+          {loading ? (
+            <span role="status">{t('加载中…')}</span>
+          ) : (
+            <span>
+              {topicCount} 个热门话题 · {compare.current.authors} 位作者的 {compare.current.count} 条作品，
+              {topicPosts} 条归入热门话题
+            </span>
+          )}
           <Next to="/methodology/patterns">怎么算的</Next>
         </div>
-        {!rows.length && <NoData>当前窗口还没有至少 5 位非推广作者讨论的话题。</NoData>}
-        <div className="cols-2">
-          {rows.slice(0, topicMore ? rows.length : 6).map((r) => (
+        {!loading && !rows.length && <NoData>当前窗口还没有至少 5 位非推广作者讨论的话题。</NoData>}
+        <div className="cols-2" inert={loading}>
+          {rows.map((r) => (
             <Box
               key={r.id}
               title={
                 <span className="line wrap">
-                  <A to={'/radar/topics/' + r.id + '?window=' + win}>{r.name}</A>
+                  <A to={topicLink(r.id)}>{r.name}</A>
                   {at - r.first < DAY && <Tag>{t('新')}</Tag>}
                   {r.share >= 0.1 && <Tag tone="good">{t('很多人在发')}</Tag>}
                   {r.promotion >= 0.3 && <Tag tone="warn">{t('含较多推广')}</Tag>}
@@ -585,15 +592,41 @@ function Overview() {
                 {r.rows.map((p) => (
                   <MiniPost key={p.id} p={p} detail={false} />
                 ))}
-                <Next to={'/radar/topics/' + r.id + '?window=' + win}>{t('查看全部相关帖子')}</Next>
+                <Next to={topicLink(r.id)}>{t('查看全部相关帖子')}</Next>
               </div>
             </Box>
           ))}
         </div>
-        {rows.length > 6 && (
-          <Button onClick={() => more(!topicMore)}>
-            {topicMore ? t('收起话题') : '还有这些话题 · ' + (rows.length - 6)}
-          </Button>
+        {pages > 1 && (
+          <form
+            key={page}
+            inert={loading}
+            className="actions topic-pager"
+            onSubmit={(e) => {
+              e.preventDefault()
+              browse(Number(new FormData(e.currentTarget).get('page')))
+            }}
+          >
+            <Button size="sm" disabled={page === 1} onClick={() => browse(page - 1)}>
+              {t('上一页')}
+            </Button>
+            <input
+              name="page"
+              type="number"
+              min={1}
+              max={pages}
+              defaultValue={page}
+              aria-label={t('话题页码')}
+              required
+            />
+            <span className="muted small">/ {pages}</span>
+            <Button size="sm" type="submit">
+              {t('跳转')}
+            </Button>
+            <Button size="sm" disabled={page === pages} onClick={() => browse(page + 1)}>
+              {t('下一页')}
+            </Button>
+          </form>
         )}
       </div>
       <div id="your-writing" className="radar-block stack">

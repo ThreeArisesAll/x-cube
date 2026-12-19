@@ -1,6 +1,6 @@
 import { withOrigins } from './topics.ts'
 import { coverageFor } from './feed/coverage.ts'
-import { findEdition } from '../shared/editions.ts'
+import { findEdition, boardHonors } from '../shared/editions.ts'
 import { boardAccounts, boardRows, periodPosts } from './daily.ts'
 import { articleRows, rankedAccounts } from './liveAccounts.ts'
 import { rollingPosts } from './liveBoard.ts'
@@ -133,6 +133,10 @@ export async function queryTool(name: string, input: unknown, w: ToolContext) {
             (coverage.plan.cooldown ?? 0) > coverage.now
               ? new Date(coverage.plan.cooldown!).toISOString()
               : null,
+          timeline_paused_until:
+            (coverage.plan.timelineUntil ?? 0) > coverage.now
+              ? new Date(coverage.plan.timelineUntil!).toISOString()
+              : null,
           detail_paused_until:
             (coverage.plan.detailsUntil ?? 0) > coverage.now
               ? new Date(coverage.plan.detailsUntil!).toISOString()
@@ -205,9 +209,11 @@ export async function queryTool(name: string, input: unknown, w: ToolContext) {
         person = get<Person>('person', h.toLowerCase())
       requireThat(person, '未找到这个账号')
       const posts = postsFor([h]).sort((a, b) => b.at - a.at || b.id.localeCompare(a.id))
+      const editions = all<Edition>('edition')
       return {
         profile: person,
-        achievements: appearances(posts, at, h, 'day', all<Edition>('edition'), periodPosts),
+        achievements: appearances(posts, at, h, 'day', editions, periodPosts),
+        board_finishes: boardHonors(editions, posts, h),
         ...pack(posts.filter(original).sort((a, b) => (b.views ?? 0) - (a.views ?? 0))),
       }
     }

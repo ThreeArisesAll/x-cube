@@ -1,3 +1,4 @@
+import { setImmediate } from 'node:timers/promises'
 import { DAY, HOUR, metrics, windows } from '../shared/types.ts'
 import type { Post, Workshop, Person, Metric } from '../shared/types.ts'
 import { classify, rankPosts, measuredSurge, surgeLeaders, velocity } from '../shared/analytics.ts'
@@ -15,9 +16,8 @@ function boardRow(p: Post, cutoff: number) {
 const interval = db.prepare(`SELECT value FROM docs INDEXED BY post_published WHERE collection='post'
  AND json_extract(value,'$.at')>=? AND json_extract(value,'$.at')<?`)
 let index: { since: number; version: number; values: Map<string, Post> } | undefined
-export function rollingPosts(from: number) {
-  const v = revision(),
-    cutoff = get<number>('meta', 'dataAt') || Date.now()
+function loadWindow(from: number, cutoff: number) {
+  const v = revision()
   const since = Math.floor(from / HOUR) * HOUR
   if (index && index.version > v) index = undefined
   if (index && index.version !== v) {
@@ -48,8 +48,23 @@ export function rollingPosts(from: number) {
     index.since = Math.floor((cutoff - 14 * DAY) / HOUR) * HOUR
     for (const [id, p] of index.values) if (p.at < index.since) index.values.delete(id)
   }
+  return index.values
+}
+// Give the HTTP server a turn between hours on a cold start. A request that arrives
+// during this pass still loads its complete window and incorporates any intervening writes.
+export async function preloadDay(signal: AbortSignal) {
+  const at = get<number>('meta', 'dataAt')
+  if (!at) return
+  for (let from = at; from >= at - DAY; from -= HOUR) {
+    if (signal.aborted || (index && index.since <= at - DAY)) return
+    loadWindow(from, at)
+    await setImmediate()
+  }
+}
+export function rollingPosts(from: number) {
+  const cutoff = get<number>('meta', 'dataAt') || Date.now()
   const rows: Post[] = []
-  for (const p of index.values.values()) if (p.at >= from && p.at <= cutoff) rows.push(p)
+  for (const p of loadWindow(from, cutoff).values()) if (p.at >= from && p.at <= cutoff) rows.push(p)
   return rows
 }
 export function liveBoard(

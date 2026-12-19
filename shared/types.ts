@@ -14,6 +14,7 @@ export type Post = Metrics & {
   text: string
   title?: string
   articleCheckedAt?: number
+  articleReadAt?: number
   form: Format
   type: '原创' | '引用' | '回复' | '转发'
   article?: string
@@ -50,6 +51,7 @@ export type Person = {
   dailyFollowers?: Record<string, number>
 }
 export type Alert = {
+  inAppOnly?: boolean
   id: string
   title: string
   text: string
@@ -195,6 +197,7 @@ export type FormulaCopy = {
   postIds: string[]
 }
 export type Workshop = {
+  honors?: ReturnType<typeof import('./editions').boardHonors>
   badges?: { checked: number; individuals: number; repeated: number; pending: number; latest: number }
   award?: { day: string; rank: number }
   topic?: {

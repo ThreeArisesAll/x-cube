@@ -1,5 +1,8 @@
 import { db, get, publishedSince, ingestBatch, transaction, markUnavailable } from '../store.ts'
 import { nextObservation } from '../sources.ts'
+import { snowflake } from '../ingest.ts'
+import { original } from '../../shared/analytics.ts'
+import { outsideTimeline } from '../pool.ts'
 import { DAY, HOUR, same } from '../../shared/types.ts'
 import type { Post } from '../../shared/types.ts'
 import { FeedError, postPath, readPublic, StatusNotFound } from './http.ts'
@@ -22,6 +25,25 @@ const upsert = db.prepare(`INSERT INTO post_checks(id,due,expires,priority) VALU
 const remove = db.prepare('DELETE FROM post_checks WHERE id=?')
 const delay = db.prepare('UPDATE post_checks SET due=?,failures=failures+1 WHERE id=?')
 const minute = 60000
+const enqueueReference = db.prepare(
+  'INSERT OR IGNORE INTO post_checks(id,due,expires,priority) VALUES(?,?,?,0)',
+)
+const expiresAt = (p: Post) => p.at + (p.hotOnly ? 3 : 7) * DAY
+function pendingReference(p: Post, now: number) {
+  return (
+    p.source === 'X Search' &&
+    original(p) &&
+    (p.form !== '长文' || p.type === '原创') &&
+    !p.article &&
+    !p.unavailableAt &&
+    expiresAt(p) > now &&
+    p.at <= now &&
+    p.at === snowflake(p.id)
+  )
+}
+function readyForRead(p: Post, now: number) {
+  return p.source === sourceName ? nextObservation(p, now) <= now : pendingReference(p, now)
+}
 function priorityAt(p: Post, now: number, next: number) {
   const observed = p.history.at(-1)?.at ?? p.fetched
   const hourly = next === observed + HOUR && now - p.at < DAY
@@ -35,13 +57,14 @@ function register(p: Post, now: number) {
   }
   // Leave time for the batched author sweep. Per-post lookups fill gaps in that sweep.
   const grace = now - p.at < DAY ? 9 * minute : 0
-  const expiry = p.at + (p.hotOnly ? 3 : 7) * DAY
+  const expiry = expiresAt(p)
   upsert.run(p.id, Math.min(expiry, next + grace), expiry, priorityAt(p, now, next))
 }
 export function trackObserved(ids: Iterable<string>, now: number) {
   for (const id of ids) {
     const p = get<Post>('post', id)
     if (p?.source === sourceName) register(p, now)
+    else if (p && pendingReference(p, now)) enqueueReference.run(p.id, now, expiresAt(p))
   }
 }
 export function planChecks(now: number) {
@@ -60,6 +83,7 @@ export function planChecks(now: number) {
         .all(now, now)
       for (const job of overdue) {
         const row = get<Post>('post', String(job.id))
+        if (row && pendingReference(row, now)) continue
         if (!row || row.source !== sourceName) {
           remove.run(String(job.id))
           continue
@@ -67,6 +91,14 @@ export function planChecks(now: number) {
         const next = nextObservation(row, now)
         if (next > now || priorityAt(row, now, next) !== job.priority) register(row, now)
       }
+    }
+    // Search may have run with this feed disabled. Only add missing checks, preserving retry times.
+    const references = db.prepare(`SELECT value FROM docs INDEXED BY post_external WHERE ${outsideTimeline}
+      AND json_extract(value,'$.source')='X Search' AND json_extract(value,'$.at')>?
+      AND NOT EXISTS(SELECT 1 FROM post_checks WHERE post_checks.id=docs.id)`)
+    for (const row of references.iterate(now - 7 * DAY)) {
+      const post = JSON.parse(String(row.value)) as Post
+      if (pendingReference(post, now)) enqueueReference.run(post.id, now, expiresAt(post))
     }
   })
 }
@@ -98,9 +130,9 @@ export function claimChecks(now: number, limit: number, onTimeline?: ReadonlySet
     for (const job of candidates) {
       if (onTimeline?.has(job.id)) continue
       const post = get<Post>('post', job.id)
-      if (!post || post.source !== sourceName) remove.run(job.id)
-      else if (nextObservation(post, now) > now) register(post, now)
-      else ready.push(job)
+      if (post && readyForRead(post, now)) ready.push(job)
+      else if (post?.source === sourceName) register(post, now)
+      else remove.run(job.id)
       if (ready.length === limit) break
     }
     return ready
@@ -114,12 +146,13 @@ export async function runChecks(jobs: Job[], signal: AbortSignal, read = readPub
   const unavailable = new Map<string, number>()
   const reasons = new Map<string, number>()
   let retryAt = 0,
+    transient = 0,
     issue = ''
   await Promise.all(
     jobs.map(async (job) => {
       const p = get<Post>('post', job.id),
         at = Date.now()
-      if (!p || p.source !== sourceName || nextObservation(p, at) > at) {
+      if (!p || !readyForRead(p, at)) {
         skip.push(job.id)
         return
       }
@@ -131,11 +164,15 @@ export async function runChecks(jobs: Job[], signal: AbortSignal, read = readPub
         reasons.set(reason, (reasons.get(reason) || 0) + 1)
         if (e instanceof FeedError) {
           retryAt = Math.max(retryAt, e.retryAt || 0)
+          if (!e.retryAt && (e.code === 0 || e.code >= 500)) transient++
           if ((e.code === 401 && !e.retryAt) || e instanceof StatusNotFound)
             unavailable.set(job.id, p.fetched)
           if (e.code === 404) job.failures = Math.max(5, job.failures)
           if (!issue || e.retryAt) issue = e.message
-        } else issue ||= reason
+        } else {
+          if (p.source === 'X Search') job.failures = 6
+          issue ||= reason
+        }
         failed.push(job)
       }
     }),
@@ -145,7 +182,13 @@ export async function runChecks(jobs: Job[], signal: AbortSignal, read = readPub
   transaction(() => {
     const accepted = measured.filter((p) => {
       const old = get<Post>('post', p.id)
-      if (old && same(p.handle, old.handle) && p.fetched > old.fetched) return true
+      if (
+        old &&
+        (old.source === sourceName || pendingReference(old, now)) &&
+        same(p.handle, old.handle) &&
+        p.fetched > old.fetched
+      )
+        return true
       skip.push(p.id)
       return false
     })
@@ -176,18 +219,27 @@ export async function runChecks(jobs: Job[], signal: AbortSignal, read = readPub
       'INSERT INTO check_runs(at,requested,measured,skipped,failed,issue) VALUES(?,?,?,?,?,?)',
     ).run(now, measured.length + failed.length, accepted.length, skip.length, failed.length, issue)
   })
-  return retryAt
+  return { retryAt, transient, requests: measured.length + failed.length }
 }
 export function checkStats(now: number) {
   const current = db
     .prepare('SELECT count(*) n,count(*) filter(where due<=? AND expires>?) due FROM post_checks')
     .get(now, now)!
+  const references = db
+    .prepare(
+      `SELECT count(*) n,count(*) FILTER (WHERE c.failures>0) retry
+    FROM docs INDEXED BY post_external JOIN post_checks c ON c.id=docs.id WHERE ${outsideTimeline}
+    AND json_extract(value,'$.source')='X Search' AND json_extract(value,'$.at')>? AND c.expires>?`,
+    )
+    .get(now - 7 * DAY, now)!
   const runs = db
     .prepare(
       'SELECT total(requested) requests,total(measured) measured,total(measured) FILTER (WHERE at>=?) measuredHour,total(failed) failed FROM check_runs WHERE at>=?',
     )
     .get(now - HOUR, now - DAY)!
   return {
+    pendingReferences: Number(references.n),
+    retryReferences: Number(references.retry),
     reclassified: Number(
       db
         .prepare(

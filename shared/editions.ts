@@ -122,6 +122,40 @@ export function boardWinners(edition: Edition, posts: Post[]) {
   )
   return results
 }
+
+// The per-board record is one top-ten finish per author and edition, unlike
+// the main board's top-twenty history, which counts each post separately.
+export function boardHonors(editions: Edition[], posts: Post[], handle: string) {
+  const entries = new Map<
+    string,
+    {
+      name: string
+      best: number
+      gold: number
+      silver: number
+      bronze: number
+      history: { date: string; rank: number; path: string; ordinal: number }[]
+    }
+  >()
+  const own = posts.filter((p) => same(p.handle, handle))
+  const closed = editions.filter((e) => e.state !== 'missing').sort((a, b) => a.cutoff - b.cutoff)
+  for (const e of closed) {
+    const results = boardWinners(e, own).get(handle.toLowerCase()) || []
+    for (const { name, rank, path } of results) {
+      let record = entries.get(name)
+      if (!record) {
+        record = { name, best: rank, gold: 0, silver: 0, bronze: 0, history: [] }
+        entries.set(name, record)
+      }
+      record.best = Math.min(record.best, rank)
+      if (rank === 1) record.gold++
+      if (rank === 2) record.silver++
+      if (rank === 3) record.bronze++
+      record.history.push({ date: e.key, rank, path, ordinal: record.history.length + 1 })
+    }
+  }
+  return Array.from(entries.values(), (entry) => ({ ...entry, history: entry.history.reverse() }))
+}
 export function recentWinners(w: Source, day: string, weekly: boolean, articles: boolean, channel: string) {
   const handles = new Map(w.posts.map((p) => [p.id, p.handle]))
   return championHistory(

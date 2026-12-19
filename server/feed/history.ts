@@ -16,10 +16,19 @@ const enqueue = db.prepare(`INSERT INTO feed_history(handle,userId,cursor,oldest
  cursor=excluded.cursor,oldest=excluded.oldest
  WHERE feed_history.pages=0 AND feed_history.due>0 AND feed_history.userId=excluded.userId
  AND feed_history.oldest>excluded.oldest`)
-const hasBaseline =
-  db.prepare(`SELECT 1 FROM docs WHERE collection='post' AND lower(json_extract(value,'$.handle'))=lower(?)
+const baselineQuery = (handle: '?' | 'feed_history.handle') =>
+  `SELECT 1 FROM docs INDEXED BY post_author WHERE collection='post' AND lower(json_extract(value,'$.handle'))=lower(${handle})
  AND json_extract(value,'$.type') IN ('原创','引用') AND json_extract(value,'$.at') BETWEEN ? AND ?
- AND json_extract(value,'$.views') IS NOT NULL LIMIT 1 OFFSET 9`)
+ AND json_extract(value,'$.views') IS NOT NULL LIMIT 1 OFFSET 9`
+const hasBaseline = db.prepare(baselineQuery('?'))
+const completed = 'SET due=0,cursor=NULL,failures=0,reason=NULL'
+const settled = db.prepare(
+  `UPDATE feed_history ${completed} WHERE due>0 AND EXISTS (${baselineQuery('feed_history.handle')})`,
+)
+// Ordinary timeline reads and the moving 24-hour boundary can finish this job without a history request.
+export function settleHistory(now: number) {
+  return settled.run(now - 30 * DAY, now - DAY).changes
+}
 function enough(handle: string, now: number) {
   return !!hasBaseline.get(handle, now - 30 * DAY, now - DAY)
 }
@@ -39,18 +48,18 @@ export function queueEarlier(result: Scanned, now: number) {
   enqueue.run(account.handle, account.id, page.next, page.oldest, now)
 }
 type Task = { handle: string; userId: string; cursor: string; pages: number; failures: number }
-const done = db.prepare('UPDATE feed_history SET due=0,cursor=NULL,reason=NULL WHERE handle=?')
-export function earlierJobs(now: number) {
+const done = db.prepare(`UPDATE feed_history ${completed} WHERE handle=?`)
+export function earlierJobs(now: number, limit = 3, dueBy = now) {
   const pending = db.prepare(`SELECT h.handle,h.userId,h.cursor,h.pages,h.failures FROM feed_history h
  JOIN feed_authors a ON a.handle=h.handle AND a.userId=h.userId
  WHERE h.due>0 AND h.due<=? AND a.active=1 AND a.failures=0
  ORDER BY (a.priority>=1000) DESC,h.due,a.priority DESC LIMIT 24`)
 
   const result: Task[] = []
-  for (const task of pending.all(now) as unknown as Task[]) {
+  for (const task of pending.all(dueBy) as unknown as Task[]) {
     if (enough(task.handle, now)) done.run(task.handle)
     else result.push(task)
-    if (result.length === 3) break
+    if (result.length === limit) break
   }
   return result
 }

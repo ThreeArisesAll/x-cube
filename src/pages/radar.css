@@ -28,6 +28,15 @@
 .radar-nav small {
   color: var(--muted);
 }
+.topic-pager {
+  justify-content: center;
+}
+.topic-pager input {
+  width: 5rem;
+}
+#topics [inert] {
+  opacity: 0.45;
+}
 .radar-block {
   margin-top: 26px;
   scroll-margin-top: 90px;

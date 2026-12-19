@@ -1,6 +1,6 @@
 import { DAY, dateKey, dayAt } from '../shared/types.ts'
 import type { Workshop, Post, Edition, Person } from '../shared/types.ts'
-import { dailyWindow } from '../shared/analytics.ts'
+import { channelMatches, dailyWindow, growthLeaders, isChinese, rankAccounts } from '../shared/analytics.ts'
 import {
   championHistory,
   editionAccounts,
@@ -10,13 +10,42 @@ import {
 } from '../shared/editions.ts'
 import type { DailyBoard } from '../shared/editions.ts'
 import { db, get, all, workspace } from './store.ts'
-import { articleView } from './liveAccounts.ts'
+import { accountActivity, articleView } from './liveAccounts.ts'
+import { originals } from './pool.ts'
 
 const period = db.prepare(`SELECT value FROM docs INDEXED BY post_published WHERE collection='post'
  AND json_extract(value,'$.at') BETWEEN ? AND ? ORDER BY json_extract(value,'$.at') DESC,id DESC`)
 export function periodPosts(day: string, weekly: boolean) {
   const range = dailyWindow(day, weekly)
   return Array.from(period.iterate(range.from, range.to), (row) => JSON.parse(String(row.value)) as Post)
+}
+// Only open boards can use current view counts. Historical reconstruction needs the earlier readings.
+const byViews = db.prepare(`SELECT rowid ref,json_extract(value,'$.views') views
+ FROM docs INDEXED BY post_activity WHERE ${originals} AND json_extract(value,'$.at') BETWEEN ? AND ?
+ AND NOT coalesce(json_extract(value,'$.hotOnly'),0)
+ AND coalesce(json_extract(value,'$.region'),'zh')<>'overseas' ORDER BY views DESC`)
+const readPost = db.prepare('SELECT value FROM docs WHERE rowid=?')
+export function periodCandidates(
+  day: string,
+  weekly: boolean,
+  at: number,
+  channel: string,
+  visible?: (p: Post) => Post | undefined,
+) {
+  const { from, to, freeze } = dailyWindow(day, weekly)
+  if (at > freeze) {
+    const rows = periodPosts(day, weekly)
+    return visible ? rows.flatMap((p) => visible(p) ?? []) : rows
+  }
+  const rows: Post[] = []
+  for (const row of byViews.iterate(from, Math.min(to, at))) {
+    // Include every tie at the cutoff. The shared sorter breaks ties by the full status ID.
+    if (rows.length >= 100 && row.views !== rows.at(-1)!.views) break
+    const post = JSON.parse(String(readPost.get(row.ref!)!.value)) as Post
+    const candidate = visible ? visible(post) : post
+    if (candidate && channelMatches(candidate, channel) && isChinese(candidate.text)) rows.push(candidate)
+  }
+  return rows
 }
 export function boardRows(
   editions: Edition[],
@@ -30,7 +59,7 @@ export function boardRows(
   const board = articles ? 'articles' : weekly || !Object.hasOwn(boardNames, channel) ? 'all' : channel
   const posts = edition
     ? (edition.posts[board] || []).flatMap((pid) => get<Post>('post', pid) ?? [])
-    : (articles ?? periodPosts(day, weekly))
+    : (articles ?? periodCandidates(day, weekly, at, board))
   return editionPosts({ people: [], posts, dataAt: at, editions }, day, weekly, !!articles, board)
 }
 export function boardAccounts(
@@ -46,8 +75,25 @@ export function boardAccounts(
         (a) => get<Person>('person', a.handle.toLowerCase()) ?? [],
       )
     : all<Person>('person')
-  const posts = locked ? [] : periodPosts(day, weekly)
-  return editionAccounts({ people, posts, dataAt: at, editions }, day, weekly, growth)
+  if (locked) return editionAccounts({ people, posts: [], dataAt: at, editions }, day, weekly, growth)
+  const { from, to, freeze } = dailyWindow(day, weekly)
+  if (weekly || growth)
+    return growthLeaders(people, accountActivity(from, to), Math.min(at, freeze), from, weekly)
+  if (at <= freeze)
+    return rankAccounts(
+      people,
+      accountActivity(from, to),
+      Math.min(to, at),
+      'total_views',
+      '24h',
+      from,
+    ).slice(0, 100)
+  return editionAccounts(
+    { people, posts: periodPosts(day, weekly), dataAt: at, editions },
+    day,
+    weekly,
+    growth,
+  )
 }
 
 export function dailyView(

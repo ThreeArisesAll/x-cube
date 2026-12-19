@@ -59,7 +59,8 @@ test('空帖库从已核验的本人公开账号发现新作者，暂停撤回�
   let active: ReturnType<typeof startPublicFeed> | undefined
   const paths: string[] = []
   const original = event(1, root, '12345', true),
-    peer = event(2, other, '12346')
+    peer = event(2, other, '12346'),
+    older = event(3 * 3600, root, '12345')
   const fake = t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     const request = new URL(url)
     assert.equal(request.host, 'api.fxtwitter.com')
@@ -69,6 +70,8 @@ test('空帖库从已核验的本人公开账号发现新作者，暂停撤回�
     const headers = new Headers(init.headers)
     assert.ok(!headers.has('cookie') && !headers.has('authorization'))
     paths.push(request.pathname)
+    if (request.pathname === '/2/status/' + older.id)
+      return Response.json({ code: 200, status: { ...older, views: 99999 } })
     if (paths.length === 2) {
       assert.equal(request.pathname, '/2/profile/id:12346/statuses')
       activate(false)
@@ -118,12 +121,42 @@ test('空帖库从已核验的本人公开账号发现新作者，暂停撤回�
     assert.equal(coverageFor().ranking.posts, 2)
     assert.ok(coverageFor().lastDay.updated >= 1)
     assert.equal(fake.mock.callCount(), 4)
+    active.close()
+    const { ingest } = await import('../server/store.ts')
+    const { trackObserved } = await import('../server/feed/revisit.ts')
+    const fetched = Date.now() - 2 * HOUR
+    ingest({ posts: [{ url: older.url, text: older.text, fetched, views: 150 }] }, 'FxEmbed')
+    trackObserved([older.id], fetched)
+    const timelineUntil = Date.now() + HOUR
+    setFeed({ timelineUntil, detailsUntil: undefined })
+    db.prepare('UPDATE feed_authors SET due=0').run()
+    active = startPublicFeed()
+    await until(() => get<{ views: number }>('post', older.id)?.views === 99999)
+    assert.deepEqual(paths.slice(4), ['/2/status/' + older.id])
+    assert.equal(feedPlan().timelineUntil, timelineUntil)
+    assert.equal(feedPlan().cooldown, undefined)
   } finally {
     active?.close()
     fake.mock.restore()
     db.close()
     rmSync(folder, { recursive: true, force: true })
   }
+})
+
+test('局部服务故障独立暂停，不能提前清除另一路或覆盖上游冷却指示', async () => {
+  const { detailBackoff, backoff } = await import('../server/feed/worker.ts')
+  const at = Date.now()
+  const failures = { requests: 20, transient: 15, retryAt: 0 }
+  assert.deepEqual(detailBackoff(failures, at, false), { detailsUntil: at + 300000 })
+  assert.deepEqual(detailBackoff({ requests: 3, transient: 3, retryAt: 0 }, at, true), {
+    detailsUntil: at + 300000,
+  })
+  assert.deepEqual(detailBackoff({ requests: 3, transient: 0, retryAt: 0 }, at, true), {
+    detailsUntil: undefined,
+  })
+  assert.deepEqual(detailBackoff(undefined, at, false), {})
+  assert.deepEqual(detailBackoff({ ...failures, retryAt: at + HOUR }, at, false), {})
+  assert.ok(!Object.hasOwn(backoff([], at), 'timelineUntil'))
 })
 
 test('单条私密或不可用状态退出核验，不影响下一次公开读取', async (t) => {
@@ -165,8 +198,8 @@ test('网络故障只显示分类，收到 503 的 Retry-After 后，等待中�
     },
   }
   const at = Date.now()
-  assert.equal(backoff([edge, edge, edge], at, true).cooldown, at + 300000)
-  assert.equal(backoff([edge, edge, { ...edge, refused: true }], at, true).cooldown, undefined)
+  assert.equal(backoff([edge, edge, edge], at, true).timelineUntil, at + 300000)
+  assert.equal(backoff([edge, edge, { ...edge, refused: true }], at, true).timelineUntil, undefined)
   let n = 0
   const requests = t.mock.method(globalThis, 'fetch', async () => {
     if (!n++) throw new TypeError('不要泄漏原始请求地址', { cause: { code: 'ENOTFOUND' } })

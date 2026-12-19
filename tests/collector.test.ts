@@ -787,3 +787,97 @@ test('按时间迭代公开记录提炼写法，证据和排序与 30 天整体�
   }
   assert.deepEqual(patternSources(read(), now), reference)
 })
+
+test('模板请求只使用受限写法标签和跨样本计数，不发送账号、正文、地址或原帖编号', async () => {
+  const { patternPrompt } = await import('../server/patterns.ts')
+  const source = {
+    id: 'hidden-key',
+    shape: '直接提问 · 清单 · 图片',
+    examples: [
+      {
+        id: '1230000000998998811',
+        text: '@testing 这是待保留在本机的原文？\n1. 示例 2\nhttps://example.org/demo?id=123',
+      },
+      { id: '1200000000000984000', text: '之前怎么做，现在怎么做？' },
+    ],
+  }
+  const prompt = patternPrompt([source])
+  assert.doesNotMatch(
+    prompt,
+    /hidden-key|@testing|待保留在本机|https?:|example\.org|1230000000998998811|1200000000000984000/,
+  )
+  assert.ok(prompt.endsWith(JSON.stringify([[0, ['直接提问', '清单', '图片'], [2, 2, 1, 1, 1, 1]]])))
+  assert.throws(() => patternPrompt([{ ...source, shape: '直接提问 · @x · 图片' }]), /未识别/)
+})
+
+test('每天 07:30 自动提炼，单次失败保留证据，次日只执行一次且不检索新帖', async () => {
+  const { parsePatterns, patternPrompt } = await import('../server/patterns.ts')
+  const id = all<import('../server/store.ts').UserData>('user').find((u) => u.me.owner)?.me.id ?? make()
+  const start = dayAt(dateKey(now)) + 7.5 * HOUR
+  for (const handle of ['morning_a', 'morning_b']) {
+    for (let i = 0; i <= 10; i++) {
+      const post = normalized(
+        {
+          url: url(start - (i ? i * DAY + HOUR : minute), handle),
+          text: '独立样本原文',
+          opening: '直接提问',
+          structure: '清单',
+          form: '图片',
+          views: i ? 300 : 5000,
+        },
+        'FxEmbed',
+        start,
+      )
+      put('post', post.id, post)
+    }
+  }
+  configure(id, { enabled: true })
+  const feeds = Object.fromEntries(
+    statusFor(id, start).queue.map((f) => [
+      f.key,
+      { kind: f.kind, target: f.target, key: f.key, due: f.kind === 'patterns' ? start : start + 4 * DAY },
+    ]),
+  )
+  put('collectors', id, { feeds, recent: [], attempts: {}, rotation: {} })
+  let calls = 0
+  const tick = (time: number) =>
+    collectNext(
+      id,
+      {
+        check: good,
+        collect: async () => assert.fail('写法提炼不应发起新检索'),
+        draft: async (groups) => {
+          calls++
+          assert.doesNotMatch(patternPrompt(groups), /独立样本原文|morning_/)
+          if (calls === 2) throw Error('本次提炼未完成')
+          const rows = groups.map((_, i) => [
+            i,
+            '按条件列出要点',
+            '说明条件',
+            ['先提问', '列要点', '做比较'],
+            '如何解决〔具体问题〕？试试以下〔方法〕。',
+          ])
+          return {
+            drafts: parsePatterns(JSON.stringify(rows), groups, time),
+            used: 2,
+            reset: now + 7 * DAY,
+          }
+        },
+      },
+      () => time,
+    )
+  assert.equal(await tick(start - 1), undefined)
+  assert.equal((await tick(start))?.reason, 'auto')
+  const first = state(id).patternCopies
+  assert.ok(first.some((p) => p.at === start && p.postIds.length >= 2))
+  assert.equal((await tick(start + DAY))?.status, 'failed')
+  assert.deepEqual(state(id).patternCopies, first)
+  assert.equal(await tick(start + 2 * DAY - 1), undefined)
+  const next = await tick(start + 2 * DAY)
+  assert.equal(next?.status, 'complete')
+  assert.equal(next?.reason, 'auto')
+  assert.equal(state(id).patternCopies[0].at, start + 2 * DAY)
+  assert.equal(await tick(start + 2 * DAY + minute), undefined)
+  assert.equal(calls, 3)
+  configure(id, { enabled: false })
+})

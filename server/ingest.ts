@@ -49,6 +49,7 @@ const postBase = z.object({
   text: z.string().max(60000),
   title: z.string().max(300).optional(),
   articleCheckedAt: z.number().positive().optional(),
+  articleReadAt: z.number().positive().optional(),
   type: z.enum(['原创', '引用', '回复', '转发']),
   form: z.enum(formOptions),
   source: z.string().max(64),
@@ -297,6 +298,11 @@ export function mergePost(before: Post | undefined, p: Post) {
     }
     for (const key of Object.keys(metrics) as Metric[]) if (latest[key] == null) combined[key] = older[key]
     if (older.article && !latest.article) combined.article = older.article
+    // Preserve the user's own text when an automatic read finds a public body.
+    if (before?.article && !before.articleReadAt && p.articleReadAt) {
+      combined.article = before.article
+      delete combined.articleReadAt
+    } else if (latest.article && !latest.articleReadAt) delete combined.articleReadAt
     if (!native && older.text.length > latest.text.length && latest.source === 'X Search')
       combined.text = older.text
   }

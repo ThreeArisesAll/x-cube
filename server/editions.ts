@@ -1,8 +1,8 @@
 import type { Person, Edition, Post } from '../shared/types.ts'
 import { DAY, dateKey, weekKey } from '../shared/types.ts'
 import { dailyWindow } from '../shared/analytics.ts'
-import { boardWinners, makeEdition } from '../shared/editions.ts'
-import { all, alert, db, get, put, revision, transaction, save } from './store.ts'
+import { boardWinners, makeEdition, boardHonors } from '../shared/editions.ts'
+import { all, alert, db, get, put, revision, transaction, save, postsFor } from './store.ts'
 import type { UserData } from './store.ts'
 
 // Midnight UTC is 08:00 in Beijing. Select a recorded observation independently of when this tick runs.
@@ -56,8 +56,10 @@ function lock(cutoff: number, asOf: number | null, now: number) {
     for (const u of all<UserData>('user')) {
       const hits = winners.get(u.me.handle.toLowerCase())
       if (!hits) continue
+      const records = boardHonors(all<Edition>('edition'), postsFor([u.me.handle]), u.me.handle)
       for (const win of hits)
         alert(u, {
+          inAppOnly: true,
           id: id + '-' + win.name,
           title: win.name + ' · 第 ' + win.rank + ' 名',
           at: now,
@@ -66,7 +68,9 @@ function lock(cutoff: number, asOf: number | null, now: number) {
             ' 的' +
             win.name +
             (edition.state === 'delayed' ? '已延后定格' : '已定格') +
-            '，你进入了前十名。',
+            '，这是你第 ' +
+            records.find((r) => r.name === win.name)!.history.length +
+            ' 次进入这张榜的前十名。',
           href: win.path,
         })
       save(u)

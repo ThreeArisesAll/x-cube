@@ -116,7 +116,7 @@ export function diagnostics(w: Workshop, goal = '垂直粉丝') {
     1,
     '长文 AI 味',
     !texts.length ? not : problems.length ? improve : good,
-    '有完整正文 ' + texts.length + ' 篇，发现较多模板表达 ' + problems.length + ' 篇。',
+    '已收录至少 300 字正文的长文有 ' + texts.length + ' 篇，发现较多模板表达 ' + problems.length + ' 篇。',
     '基于本地文风特征，无法据此判断作者身份。',
     '到我的长文粘贴原稿，复查被标出的句子。',
     problems,

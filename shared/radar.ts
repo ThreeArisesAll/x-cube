@@ -114,10 +114,11 @@ export function examplesByAuthor(rows: Post[], limit = 3) {
     })
     .slice(0, limit)
 }
-export function aboveBaseline(p: Post) {
+export type PatternPoint = Pick<Post, 'handle' | 'at' | 'fetched' | 'views' | 'baseline' | Axis>
+export function aboveBaseline(p: PatternPoint) {
   return (multiple(p, p.fetched, false) ?? 0) > 1
 }
-function periodScore(rows: Post[]) {
+function periodScore<T extends PatternPoint>(rows: T[]) {
   const comparable = rows.filter((p) => p.baseline && p.views != null)
   const wins = comparable.filter(aboveBaseline)
   return {
@@ -191,7 +192,10 @@ export type Axis = 'form' | 'structure' | 'opening' | 'closing' | 'type' | 'topi
 const axisName = (p: Post, axis: Axis) => (axis === 'topic' ? topicOf(p) : p[axis] || '未识别')
 export function patternStats(posts: Post[], at: number, axis: Axis) {
   const rows = posts.filter((p) => original(p) && inRange(p, at, 14) && !promotional(p))
-  return Object.entries(Object.groupBy(rows, (p) => axisName(p, axis)))
+  return groupedPatterns(rows, at, (p) => axisName(p, axis))
+}
+export function groupedPatterns<T extends PatternPoint>(rows: T[], at: number, group: (p: T) => string) {
+  return Object.entries(Object.groupBy(rows, group))
     .map(([name, list]) => {
       const current = list!.filter((p) => p.at > at - 7 * DAY)
       const previous = list!.filter((p) => p.at <= at - 7 * DAY)
@@ -245,20 +249,38 @@ export function personalDistribution(posts: Post[], at: number, axis: Axis) {
   return { average, total: pool.length, rows }
 }
 
-// Weighted within-author difference. Authors, not posts, are resampled.
-export function matchedEffect(posts: Post[], at: number, axis: Axis, value: string, iterations = 2000) {
+// All labels in a data revision share the same per-author 75th percentile.
+export function matchedSample(posts: PatternPoint[], at: number) {
   const rows = posts.filter((p) => original(p) && inRange(p, at, 30) && at - p.at >= DAY && p.views != null)
   const buckets = Object.values(Object.groupBy(rows, (p) => p.handle.toLowerCase()))
-  const effects = buckets.flatMap((list) => {
+  return buckets.flatMap((list) => {
     if (!list || list.length < 10) return []
-    const sorted = list.map((p) => p.views!).sort((a, b) => a - b)
-    const q = sorted[Math.ceil(0.75 * sorted.length) - 1]
-    const used = list.filter((p) => p[axis] === value),
-      rest = list.filter((p) => p[axis] !== value)
-    if (Math.min(used.length, rest.length) < 3) return []
-    const rate = (arr: Post[]) => arr.filter((p) => p.views! > q).length / arr.length
-    return [{ weight: (used.length * rest.length) / list.length, effect: rate(used) - rate(rest) }]
+    const values = list.map((p) => p.views!).sort((a, b) => a - b)
+    const threshold = values[Math.ceil(0.75 * values.length) - 1]
+    const wins = values.filter((x) => x > threshold).length
+    return [{ list, threshold, wins }]
   })
+}
+// Weighted within-author difference. Authors, not posts, are resampled.
+export function matchedEffect(
+  sample: ReturnType<typeof matchedSample>,
+  axis: Axis,
+  value: string,
+  iterations = 2000,
+) {
+  const effects: { weight: number; effect: number }[] = []
+  for (const { list, threshold, wins } of sample) {
+    let used = 0,
+      hits = 0
+    for (const p of list)
+      if (p[axis] === value) {
+        used++
+        if (p.views! > threshold) hits++
+      }
+    const rest = list.length - used
+    if (Math.min(used, rest) < 3) continue
+    effects.push({ weight: (used * rest) / list.length, effect: hits / used - (wins - hits) / rest })
+  }
   const n = effects.length
   if (!n) return { n, diff: null, low: null, high: null }
   const diff = sum(effects, (e) => e.weight * e.effect) / sum(effects, (e) => e.weight)

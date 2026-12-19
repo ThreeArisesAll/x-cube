@@ -188,3 +188,122 @@ test('只读一个作者的作品时，排名仍保留其他作者占据的席�
   assert.equal(mine.selectedRank?.rank, 2)
   assert.equal(authorView(me.me.id, w.providers, w.origin, undefined, '20000').selectedRank, undefined)
 })
+
+test('各榜战绩按每张榜的定格期单独计次，同一期多条取最好，前十以外与缺失期不计', async () => {
+  const { boardHonors } = await import('../shared/editions.ts')
+  const { authorView } = await import('../server/insight.ts')
+  const { researchView } = await import('../server/research.ts')
+  const { digest } = await import('../server/updates.ts')
+  const w = state()
+  const day1 = findEdition(w.editions, day)!
+  const mine = w.posts.find((p) => p.id === '10000')!
+  const second = { ...mine, id: '10001' }
+  const earlier = { ...mine, id: '10002', at: mine.at - DAY }
+  const another = { ...mine, id: '10003', at: mine.at - DAY }
+  const one = {
+    ...day1,
+    key: '2026-12-12',
+    cutoff: day1.cutoff - DAY,
+    posts: { all: ['one', 'two', earlier.id, another.id], image: [earlier.id] },
+    growth: [],
+    impact: [],
+  }
+  const two = {
+    ...day1,
+    posts: {
+      all: ['one', mine.id, second.id],
+      image: [second.id, mine.id],
+      tutorial: [...Array.from({ length: 10 }, (_, i) => String(i)), mine.id],
+    },
+  }
+  const missing = { ...two, key: '2026-12-14', cutoff: day1.cutoff + DAY, state: 'missing' as const }
+  const week = { ...day1, weekly: true, key: '2026-12-07', posts: { all: [mine.id] }, impact: [] }
+  const results = boardHonors([missing, two, week, one], [mine, second, earlier, another], 'MIRAGE')
+  const overall = results.find((r) => r.name === '帖子日榜')!
+  assert.deepEqual(
+    overall.history.map((h) => [h.date, h.rank, h.ordinal]),
+    [
+      [day, 2, 2],
+      ['2026-12-12', 3, 1],
+    ],
+  )
+  assert.equal(overall.best, 2)
+  assert.deepEqual([overall.gold, overall.silver, overall.bronze], [0, 1, 1])
+  const photos = results.find((r) => r.name === '图片分类日榜')!
+  assert.equal(photos.gold, 2)
+  assert.ok(photos.history[0].path.includes('channel=image'))
+  assert.equal(results.find((r) => r.name === '帖子周榜')?.gold, 1)
+  assert.ok(!results.find((r) => r.name === '教程分类日榜'))
+  const own = researchView(w.me.id, w.providers, 'local', 'account')
+  const profile = authorView(w.me.id, w.providers, 'local', w.me.handle)
+  const api = JSON.parse(JSON.stringify(await queryTool('get_account', { handle: w.me.handle }, w)))
+  assert.deepEqual(own.honors, profile.honors)
+  assert.deepEqual(api.board_finishes, own.honors)
+  assert.ok(own.honors!.some((row) => row.name === '涨粉日榜'))
+  assert.ok(own.honors!.some((row) => row.name === '影响力日榜'))
+  const notices = w.alerts.filter((a) => a.id.startsWith('day-') || a.id.startsWith('week-'))
+  assert.ok(notices.length)
+  assert.ok(notices.every((a) => a.inAppOnly && a.text.includes('第 1 次')))
+  const local = { ...w, alerts: notices.map((a) => ({ ...a, at: Date.now(), read: false })) }
+  assert.equal(digest(local, 'news').hasNews, false)
+})
+
+test('未定格榜先排除非候选，再取足前百名和边界同分，保持访客和历史读数范围', async () => {
+  const { boardRows, periodPosts, periodCandidates, boardAccounts } = await import('../server/daily.ts')
+  const { dailyAccounts, dailyPosts } = await import('../shared/analytics.ts')
+  const { publicSource } = await import('../server/guest.ts')
+  const { all } = await import('../server/store.ts')
+  const at = monday + 2 * DAY + HOUR
+  const key = '2026-12-16'
+  const samples = Array.from({ length: 360 }, (_, i) =>
+    row(237000 + i, 'pulse' + (i % 17), i < 230 ? 42000 : 6000, {
+      at: at - i * 3000,
+      fetched: at,
+      hotOnly: i % 19 === 0,
+      type: i % 13 === 0 ? '回复' : i % 3 === 0 ? '引用' : '原创',
+      text:
+        i % 11 === 0
+          ? 'This entire post is written in English.'
+          : i % 7 === 0
+            ? '中文教程'
+            : '免费实测案例',
+      region: i % 17 === 0 ? 'overseas' : 'zh',
+      form: i % 2 === 0 ? '图片' : '视频',
+      views: i === 359 ? null : i < 230 ? 42000 : 6000,
+    }),
+  )
+  ingest({ posts: samples }, 'FxEmbed')
+  ingest({ posts: [row(9005100, 'localOnly', 900000, { at: at - 10, fetched: at })] }, '数据导入')
+  const byId = (p: Post) => p.id
+  const full = periodPosts(key, false)
+  for (const board of ['all', 'image', 'tutorial', 'deal']) {
+    const expected = dailyPosts(full, at, key, false, false, board)
+    assert.deepEqual(boardRows([], at, key, false, board).map(byId), expected.map(byId))
+    const publicRows = periodCandidates(key, false, at, board, (p) => (publicSource(p) ? p : undefined))
+    const actual = dailyPosts(publicRows, at, key, false, false, board)
+    assert.deepEqual(
+      actual.map(byId),
+      dailyPosts(full.filter(publicSource), at, key, false, false, board).map(byId),
+    )
+    assert.ok(actual.every((p) => p.id !== '9005100'))
+    if (board === 'all') assert.equal(actual.length, 100)
+  }
+  const compare = (a: ReturnType<typeof dailyAccounts>) =>
+    a.map((p) => [p.person.handle, p.value, p.posts, p.views, p.pair])
+  const people = all<import('../shared/types.ts').Person>('person')
+  for (const weekly of [false, true]) {
+    const whole = periodPosts(key, weekly)
+    for (const growth of [false, true]) {
+      assert.deepEqual(
+        compare(boardAccounts([], at, key, weekly, growth)),
+        compare(dailyAccounts(people, whole, at, key, weekly, growth)),
+      )
+    }
+  }
+  const late = at + 2 * DAY
+  ingest(
+    { posts: [row(237331, 'pulse' + (331 % 17), 1000000, { at: at - 331 * 3000, fetched: late })] },
+    'FxEmbed',
+  )
+  assert.deepEqual(boardRows([], late, key, false, 'all').map(byId), dailyPosts(full, at, key).map(byId))
+})

@@ -21,7 +21,7 @@ import {
 } from '../shared/analytics.ts'
 import { dateKey, DAY, weekKey, streak, HOUR } from '../shared/types.ts'
 import type { Post, Person } from '../shared/types.ts'
-import { matchedEffect, related, topics } from '../shared/radar.ts'
+import { matchedSample, matchedEffect, related, topics } from '../shared/radar.ts'
 import { normalized, mergePost, parseCSV, parseInput, snowflake, parseLink } from '../server/ingest.ts'
 import { rowsFromSearch } from '../server/grok.ts'
 import { styleCheck } from '../shared/health.ts'
@@ -148,11 +148,11 @@ test('同作者分析在缺少对照时返回空值，充足样本时提供区�
   const group = Array.from({ length: 10 }, (_, i) =>
     posts.map((p) => ({ ...p, handle: 'person' + i })),
   ).flat()
-  const effect = matchedEffect(group, at, 'structure', '清单')
+  const effect = matchedEffect(matchedSample(group, at), 'structure', '清单')
   assert.equal(effect.n, 10)
   assert.equal(effect.diff, 0.5)
   assert.equal(effect.low, 0.5)
-  assert.equal(matchedEffect(posts, at, 'form', '视频').diff, null)
+  assert.equal(matchedEffect(matchedSample(posts, at), 'form', '视频').diff, null)
   assert.equal(topics(posts, at).length, 0)
   assert.equal(topics(group, at)[0].count, 120)
   assert.ok(related(posts, '写作工具').length)
@@ -257,11 +257,19 @@ test('历史名次在今日更新后保持原快照，实时榜不产生已夺�
     post(4, { at: at - DAY * 5 }),
   ]
   const r = appearances(rows, at, 'Alice')
-  assert.equal(r.count, 4)
-  assert.equal(r.longest, 3)
-  assert.equal(r.wins, 4)
+  assert.equal(r.items.length, 4)
+  assert.ok(r.items.every((x) => x.reconstructed))
+  assert.equal(r.count, 0)
+  assert.equal(r.longest, 0)
+  assert.equal(r.wins, 0)
   assert.equal(r.items[0].views, 120)
   assert.ok(r.items.every((x) => x.date !== dateKey(at)))
+  const { makeEdition } = await import('../shared/editions.ts')
+  const archive = [1, 2, 3, 4, 5].map((i) => makeEdition([], rows, at, dateKey(at - i * DAY), false, at))
+  const actual = appearances(rows, at, 'Alice', 'day', archive)
+  assert.equal(actual.count, 4)
+  assert.equal(actual.longest, 3)
+  assert.equal(actual.wins, 4)
 })
 test('长文日榜在定格时按收藏排名并按当时数据判定上榜资格', () => {
   const freeze = dailyWindow('2026-12-16').freeze
@@ -504,4 +512,40 @@ test('长文互不相似时不做质量分全表扫描，边界满七天的同�
     throw Error('没有相似项应跳过评分')
   })
   assert.deepEqual(selected, rows)
+})
+
+test('长文重复字对按出现次数匹配，与原 Dice 结果一致，严格执行 200 字和 0.90 边界', async () => {
+  const { diceCoefficient } = await import('dice-coefficient')
+  const { distinctArticles } = await import('../shared/articles.ts')
+  const matched = (a: string, b: string) => {
+    const x = post(200, { form: '长文', article: a })
+    const y = post(201, { form: '长文', article: b, handle: 'another' })
+    return distinctArticles([x], [x, y], () => 0).length === 0
+  }
+  assert.equal(matched('甲'.repeat(199), '甲'.repeat(199)), false)
+  assert.equal(matched('甲'.repeat(201), '甲'.repeat(181) + '乙'.repeat(20)), true)
+  assert.equal(matched('甲'.repeat(201), '甲'.repeat(180) + '乙'.repeat(21)), false)
+  assert.equal(matched('中文Ａ！'.repeat(98), '中文a'.repeat(98)), true)
+  const sequence = 'go中文長文作品正文数据比较書測'.repeat(23)
+  for (let n = 0; n <= sequence.length; n += 9) {
+    const other = sequence.slice(n) + '例'.repeat((n * 3) % 90)
+    const expected =
+      other.length >= 200 && diceCoefficient(sequence.toLowerCase(), other.toLowerCase()) >= 0.9
+    assert.equal(matched(sequence, other), expected)
+    assert.equal(matched(other, sequence), expected)
+  }
+  const original = post(300, { form: '长文', article: sequence })
+  const similar = post(301, { form: '长文', article: sequence.slice(3) + '新改动', handle: 'different' })
+  const different = post(302, { form: '长文', article: '独立文字'.repeat(100), handle: 'third' })
+  for (const order of [
+    [original, similar, different],
+    [different, similar, original],
+  ]) {
+    assert.deepEqual(
+      distinctArticles(order, order, () => 0)
+        .map((p) => p.id)
+        .sort(),
+      [similar.id, different.id].sort(),
+    )
+  }
 })

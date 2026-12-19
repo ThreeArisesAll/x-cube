@@ -254,6 +254,8 @@ export function statusFor(id: string, now = Date.now()): CollectionStatus {
     now,
     publicFeed: stream.enabled,
     publicCooldown: stream.cooldown,
+    timelineUntil: stream.timelineUntil,
+    detailsUntil: stream.detailsUntil,
     publicHeartbeat: stream.heartbeat,
     trackedTimes: trackedTimes([u.me.handle, ...u.watched]),
     inbox: inboxFor(id),

@@ -141,8 +141,10 @@ test('长文页只传文章，普通帖提供作者基线，排序不因抽取�
 })
 
 test('雷达、简报和个人页只返回所需帖子，话题作者数、公式、样本名次与整库一致', async () => {
-  const { researchView, evidenceFor } = await import('../server/research.ts')
-  const { coverage, trendingTopics, patternStats, matchedEffect } = await import('../shared/radar.ts')
+  const { researchView } = await import('../server/research.ts')
+  const { evidenceFor } = await import('../server/evidence.ts')
+  const { coverage, trendingTopics, patternStats, matchedSample, matchedEffect } =
+    await import('../shared/radar.ts')
   const { trackedOriginal, rankPosts } = await import('../shared/analytics.ts')
   const { formulas } = await import('../shared/formulas.ts')
   const full = snapshotFor(id.me.id, providers, 'local'),
@@ -184,7 +186,7 @@ test('雷达、简报和个人页只返回所需帖子，话题作者数、公�
     ['ViewMine', 'WatchMe'],
   )
   const evidence = evidenceFor('form')
-  assert.equal(evidence[0].n, matchedEffect(pool, at, 'form', evidence[0].name).n)
+  assert.equal(evidence[0].n, matchedEffect(matchedSample(pool, at), 'form', evidence[0].name).n)
 })
 test('更新互动指标沿用分词结果，更换原始内容时同时重算话题与推广标记', async () => {
   const { annotate } = await import('../server/annotations.ts')
@@ -525,4 +527,114 @@ test('API 只读所需记录，关键词中的通配符为字面含义，前缀�
   const detail = JSON.parse(JSON.stringify(await queryTool('get_post', { id: result.items[0].id }, w)))
   assert.equal(detail.mult, result.items[0].mult)
   assert.ok(!JSON.stringify(detail).includes(id.prefs.email!))
+})
+
+test('同作者证据的五个维度共享有序数据，覆盖样本条件、重采样区间和版本变化', async () => {
+  const { evidenceFor } = await import('../server/evidence.ts')
+  const { patternStats, matchedEffect, matchedSample } = await import('../shared/radar.ts')
+  const { trackedOriginal, enrich } = await import('../shared/analytics.ts')
+  const inputs = Array.from({ length: 16 }, (_, i) =>
+    Array.from({ length: 20 }, (_, j) => ({
+      ...recent('Bench' + i, 2500000 + i * 100 + j),
+      at: at - (1 + (j % 12)) * DAY - i * HOUR,
+      views: j % 4 === 0 ? 3500 + i : 240 + j,
+      form: j % 2 === 0 ? ('图片' as const) : ('视频' as const),
+      type: j % 3 === 0 ? ('引用' as const) : ('原创' as const),
+      structure: j % 3 === 0 ? '清单' : '观点加论据',
+      sponsored: j === 3,
+    })),
+  ).flat()
+  ingest({ posts: inputs }, '测试')
+  const w = snapshotFor(id.me.id, providers, 'local')
+  const scope = enrich(w.posts.filter(trackedOriginal), w.dataAt)
+  const matched = matchedSample(scope, w.dataAt)
+  for (const axis of ['structure', 'opening', 'closing', 'form', 'type'] as const) {
+    const expected = patternStats(scope, w.dataAt, axis).map(({ rows, ...s }) => ({
+      ...s,
+      ...matchedEffect(matched, axis, s.name),
+    }))
+    const compact = evidenceFor(axis)
+    assert.deepEqual(compact, expected)
+    assert.equal(compact, evidenceFor(axis))
+  }
+  const values = evidenceFor('form')
+  assert.ok(values.some((row) => row.n >= 10 && row.low != null && row.high != null))
+  ingest(
+    {
+      posts: [
+        { ...recent('BenchN', 2589998), at: at - 8 * DAY, form: '图片', text: '只进入上周样本' },
+        { ...recent('BenchN', 2589999), at: at - HOUR, form: '图片', text: '只进入本周样本' },
+      ],
+    },
+    '测试',
+  )
+  const after = evidenceFor('form')
+  const count = (items: typeof after) => items.find((a) => a.name === '图片')!.count
+  assert.equal(count(after), count(values) + 1)
+  assert.equal(
+    after.find((r) => r.name === '图片')!.previous,
+    values.find((r) => r.name === '图片')!.previous + 1,
+  )
+  assert.notEqual(values, after)
+})
+
+test('雷达话题先整库计数和排序再分页，末页不重叠，最早作者跨过两周也保留', async () => {
+  const { researchView } = await import('../server/research.ts')
+  const { trendingTopics, examplesByAuthor, promotional } = await import('../shared/radar.ts')
+  const { trackedOriginal } = await import('../shared/analytics.ts')
+  const batch = Array.from({ length: 15 }, (_, i) => {
+    const text = '#分组排序' + i + ' 观察样本'
+    const row = (n: number, time: number) => ({
+      ...recent('member' + n, 1100000 + i * 100 + n),
+      at: time,
+      text,
+    })
+    return [
+      ...Array.from({ length: 5 + (i % 7) }, (_, n) => row(n, at - (i + 1) * HOUR - n)),
+      ...Array.from({ length: i % 4 }, (_, n) => row(20 + n, at - 8 * DAY - n)),
+      ...Array.from({ length: i % 5 }, (_, n) => ({ ...row(30 + n, at - HOUR - n), handle: 'member0' })),
+      row(60, at - (30 - i) * DAY),
+    ]
+  }).flat()
+  ingest({ posts: batch }, '测试')
+  const full = snapshotFor(id.me.id, providers, 'local')
+  const all = trendingTopics(full.posts.filter(trackedOriginal), full.dataAt, 7)
+  assert.ok(all.length >= 15)
+  for (const sort of ['authors', 'latest', 'posts', 'growth']) {
+    const ref = [...all].sort((a, b) =>
+      sort === 'latest'
+        ? b.first - a.first
+        : sort === 'growth'
+          ? b.growth - a.growth
+          : sort === 'posts'
+            ? b.count - a.count
+            : b.authors - a.authors,
+    )
+    const read = (page: number) =>
+      researchView(id.me.id, providers, 'local', 'radar', 7, sort, page).research!.radar!
+    const pages = Math.ceil(ref.length / 6)
+    const actual = Array.from({ length: pages }, (_, i) => {
+      const r = read(i + 1)
+      assert.equal(r.page, i + 1)
+      assert.equal(r.pages, pages)
+      assert.equal(r.topicCount, ref.length)
+      assert.equal(
+        r.topicPosts,
+        ref.reduce((n, t) => n + t.count, 0),
+      )
+      assert.ok(r.topics.length > 0 && r.topics.length <= 6)
+      return r.topics
+    }).flat()
+    assert.deepEqual(
+      actual.map((t) => [t.name, t.first, t.starter, t.count, t.rows.map((p) => p.id)]),
+      ref.map((t) => [
+        t.name,
+        t.first,
+        t.starter,
+        t.count,
+        examplesByAuthor(t.rows.filter((p) => !promotional(p))).map((p) => p.id),
+      ]),
+    )
+    assert.equal(read(999999).page, pages)
+  }
 })

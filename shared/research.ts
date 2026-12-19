@@ -20,6 +20,10 @@ export type Research = {
     weekly: ReturnType<typeof coverage>
     compare: ReturnType<typeof coverage>
     days: number
+    topicCount: number
+    topicPosts: number
+    page: number
+    pages: number
     topics: Topic[]
     table: Record<string, Pattern[]>
   }

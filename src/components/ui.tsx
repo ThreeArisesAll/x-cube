@@ -109,29 +109,35 @@ export function Fresh({ label = '数据更新于' }: { label?: string }) {
   const stale = (status?.now ?? Date.now()) - stamp > 90 * 60000
   const poolStatus = status?.publicFeed && ['recent', 'refresh', 'profile', 'author'].includes(kind)
   const cooling = !!(poolStatus && status.publicCooldown && status.publicCooldown > status.now)
+  const timelinesPaused = poolStatus && (status.timelineUntil ?? 0) > status.now
+  const detailsPaused = poolStatus && (status.detailsUntil ?? 0) > status.now
   const delayed = !!(
     poolStatus &&
     (!status.publicHeartbeat || status.now - status.publicHeartbeat > 240000)
   )
   const state = disconnected
     ? '服务未连接'
-    : cooling
+    : cooling || (timelinesPaused && detailsPaused)
       ? '作者池冷却中'
-      : delayed
-        ? '等待作者池更新'
-        : poolStatus
-          ? '作者池运行中'
-          : status?.paused
-            ? '保护暂停'
-            : ongoing
-              ? '正在采集…'
-              : feed?.queued
-                ? '已排队'
-                : status?.enabled && feed
-                  ? (feed.due > status.now ? t('下次') + ' ' : '') + jobTime(status, feed)
-                  : status && !status.enabled && w.providers.grok
-                    ? '开启自动采集'
-                    : '本地数据'
+      : timelinesPaused
+        ? '作者时间线暂停'
+        : detailsPaused
+          ? '单帖回访暂停'
+          : delayed
+            ? '等待作者池更新'
+            : poolStatus
+              ? '作者池运行中'
+              : status?.paused
+                ? '保护暂停'
+                : ongoing
+                  ? '正在采集…'
+                  : feed?.queued
+                    ? '已排队'
+                    : status?.enabled && feed
+                      ? (feed.due > status.now ? t('下次') + ' ' : '') + jobTime(status, feed)
+                      : status && !status.enabled && w.providers.grok
+                        ? '开启自动采集'
+                        : '本地数据'
   const link = status && feed ? '/settings#collection' : '/settings#data'
   const title = poolStatus
     ? cooling

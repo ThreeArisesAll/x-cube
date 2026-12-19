@@ -1,19 +1,12 @@
 import { withOrigins } from './topics.ts'
 import { DAY, same } from '../shared/types.ts'
-import type { Post, Person, Workshop } from '../shared/types.ts'
+import type { Post, Person, Workshop, Edition } from '../shared/types.ts'
+import { boardHonors } from '../shared/editions.ts'
 import { classify, enrich, trackedOriginal, rankPosts, multiple, inRange } from '../shared/analytics.ts'
-import {
-  coverage,
-  patternStats,
-  examplesByAuthor,
-  matchedEffect,
-  promotional,
-  trendingTopics,
-} from '../shared/radar.ts'
-import type { Axis } from '../shared/radar.ts'
-import type { Research, EvidenceRow } from '../shared/research.ts'
+import { coverage, patternStats, examplesByAuthor, promotional, trendingTopics } from '../shared/radar.ts'
+import type { Research } from '../shared/research.ts'
 import { formulas } from '../shared/formulas.ts'
-import { get, workspace, postsFor, postsSince } from './store.ts'
+import { get, workspace, postsFor, all } from './store.ts'
 import { rollingPosts } from './liveBoard.ts'
 import { authorPool } from './pool.ts'
 
@@ -48,7 +41,13 @@ export function researchPool(w: Pick<Workshop, 'dataAt' | 'revision' | 'patternC
   cache = { revision: w.revision, posts, cards }
   return cache
 }
-function overview(rows: Post[], at: number, days: number): Research['radar'] {
+function overview(
+  rows: Post[],
+  at: number,
+  days: number,
+  sort: string,
+  requested: number,
+): Research['radar'] {
   const weekly = coverage(rows, at)
   const table: Record<string, ReturnType<typeof patternStats>> = {}
   for (const axis of ['structure', 'opening', 'form', 'topic'] as const) {
@@ -56,11 +55,31 @@ function overview(rows: Post[], at: number, days: number): Research['radar'] {
       .slice(0, 8)
       .map((row) => ({ ...row, rows: row.rows.slice(0, 15).map(preview) }))
   }
-  const topics = withOrigins(trendingTopics(rows, at, days), at - 14 * DAY).map((topic) => ({
+  const groups = trendingTopics(rows, at, days)
+  // First appearance is archive-wide. Resolve it before sorting only when it is the sort key.
+  if (sort === 'latest') withOrigins(groups, at - 14 * DAY).sort((a, b) => b.first - a.first)
+  if (sort === 'growth') groups.sort((a, b) => b.growth - a.growth)
+  if (sort === 'posts') groups.sort((a, b) => b.count - a.count)
+  const size = 6
+  const pages = Math.max(1, Math.ceil(groups.length / size))
+  const page = Number.isSafeInteger(requested) ? Math.max(1, Math.min(requested, pages)) : 1
+  const visible = groups.slice((page - 1) * size, page * size)
+  if (sort !== 'latest') withOrigins(visible, at - 14 * DAY)
+  const topics = visible.map((topic) => ({
     ...topic,
     rows: examplesByAuthor(topic.rows.filter((p) => !promotional(p))).map(preview),
   }))
-  return { weekly, compare: days === 7 ? weekly : coverage(rows, at, days), days, table, topics }
+  return {
+    weekly,
+    compare: days === 7 ? weekly : coverage(rows, at, days),
+    days,
+    table,
+    topics,
+    topicCount: groups.length,
+    topicPosts: groups.reduce((n, topic) => n + topic.count, 0),
+    page,
+    pages,
+  }
 }
 function brief(pool: Post[], handle: string, at: number): Research['brief'] {
   const others = pool.filter((p) => !same(p.handle, handle))
@@ -98,6 +117,8 @@ export function researchView(
   origin: string,
   screen: 'radar' | 'brief' | 'account',
   days = 7,
+  sort = 'authors',
+  page = 1,
 ): Workshop {
   const attrs = workspace(id, providers, origin)
   const pool = researchPool(attrs)
@@ -106,14 +127,8 @@ export function researchView(
   const posts = enrich(postsFor(handles), attrs.dataAt)
   const research: Research = { cards: pool.cards }
   if (screen === 'brief') research.brief = brief(pool.posts, attrs.me.handle, attrs.dataAt)
-  if (screen === 'radar') research.radar = overview(pool.posts, attrs.dataAt, days)
-  return { ...attrs, people, posts, editions: [], research }
-}
-export function evidenceFor(axis: Axis): EvidenceRow[] {
-  const at = get<number>('meta', 'dataAt') || Date.now()
-  const rows = enrich(postsSince(at - 30 * DAY).filter(trackedOriginal), at)
-  return patternStats(rows, at, axis).map(({ rows: examples, ...data }) => ({
-    ...data,
-    ...matchedEffect(rows, at, axis, data.name),
-  }))
+  if (screen === 'radar') research.radar = overview(pool.posts, attrs.dataAt, days, sort, page)
+  const honors =
+    screen === 'account' ? boardHonors(all<Edition>('edition'), posts, attrs.me.handle) : undefined
+  return { ...attrs, people, posts, editions: [], research, honors }
 }

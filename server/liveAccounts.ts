@@ -15,9 +15,11 @@ const profiles = db.prepare("SELECT value FROM docs WHERE collection='person' OR
 function* people() {
   for (const row of profiles.iterate()) yield JSON.parse(String(row.value)) as Person
 }
+export function accountActivity(from: number, to: number) {
+  return recent.iterate(from, to) as unknown as Iterable<AccountPost>
+}
 export function rankedAccounts(at: number, board = 'posts', window = '24h') {
-  const posts = recent.iterate(at - (windows[window] ?? 24) * HOUR, at) as unknown as Iterable<AccountPost>
-  return rankAccounts(people(), posts, at, board, window)
+  return rankAccounts(people(), accountActivity(at - (windows[window] ?? 24) * HOUR, at), at, board, window)
 }
 
 export function liveAccounts(

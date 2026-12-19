@@ -47,7 +47,7 @@ export function digest(w: Workshop, kind: DigestKind) {
     new Date(w.dataAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) +
     '（北京时间）。仅供本地复盘。'
   const notices = w.alerts
-    .filter((a) => !a.read && a.at >= start)
+    .filter((a) => !a.read && !a.inAppOnly && a.at >= start)
     .slice(0, 6)
     .map((a) => a.title + '　' + a.text)
   const top = rankPosts(w.posts, w.dataAt, {

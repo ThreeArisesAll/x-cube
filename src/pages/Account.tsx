@@ -1,3 +1,4 @@
+import { BoardHonors } from '../components/BoardHonors'
 import { useState, useEffect, lazy } from 'react'
 import {
   LayoutDashboard,
@@ -338,6 +339,7 @@ function Overview() {
             </A>
           ))}
       </div>
+      <BoardHonors />
       <Alerts />
     </div>
   )

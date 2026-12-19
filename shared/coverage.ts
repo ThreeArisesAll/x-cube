@@ -23,6 +23,7 @@ export type FeedPlan = {
   historyUpdated?: number
   lastDrop?: Exclusions
   enabled: boolean
+  timelineUntil?: number
   detailsUntil?: number
   lastPause?: { code: number; at: number; until: number; route: 'status' | 'timeline'; retryAfter?: number }
   cooldown?: number
@@ -68,6 +69,8 @@ export type Coverage = {
   historical: { total: number; waiting: number; pages: number; added: number; failed: number }
   samples: CoverageSample[]
   checks: {
+    pendingReferences: number
+    retryReferences: number
     reclassified: number
     issues: { reason: string; n: number }[]
     planned: number

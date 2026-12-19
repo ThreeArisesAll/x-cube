@@ -231,6 +231,11 @@ export function CollectionPanel() {
               </tbody>
             </table>
           </div>
+          {status.publicFeed && (
+            <p className="small muted">
+              {t('公开作者池负责回访已知的搜索链接。互动复采只查其他到期作品，没有目标时不调用订阅搜索。')}
+            </p>
+          )}
           <div className="between">
             <span className="small muted">
               本人和观察名单逐个跟踪。作者池按活跃度分批轮巡，缺少数字的项目不会生成假快照。
@@ -284,7 +289,7 @@ export function CollectionPanel() {
                 />
               </label>
               <p className="small muted">
-                使用订阅内的只读 X 搜索。雷达写法仅提交已检索到的公开摘要，每日 07:30
+                使用订阅内的只读 X 搜索。雷达写法仅提交写法标签和句式统计，每日 07:30
                 提炼一次。每次校验登录和计费条件。保护线按整个账号的周期用量计算，平台存在统计延迟。
                 {status.reset ? '预计重置 ' + dateKey(status.reset) + ' ' + clock(status.reset) + '。' : ''}
                 本地网络离线、电脑休眠或服务停止时无法检索，恢复后会接续到期任务。

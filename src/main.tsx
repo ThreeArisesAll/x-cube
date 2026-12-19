@@ -139,7 +139,16 @@ function pageRequest(pathname: string, search: string) {
   }
   if (part === 'radar') {
     const span = q.get('window')
-    return 'research/radar?days=' + (span === '24h' ? 1 : span === '72h' ? 3 : 7)
+    const sort = q.get('sort') || 'authors'
+    const page = Number(q.get('page'))
+    return (
+      'research/radar?' +
+      new URLSearchParams({
+        days: span === '24h' ? '1' : span === '72h' ? '3' : '7',
+        sort: ['posts', 'growth', 'latest'].includes(sort) ? sort : 'authors',
+        page: String(Number.isSafeInteger(page) && page > 0 ? page : 1),
+      })
+    )
   }
   if (part === 'account' && q.get('tab') === 'articles') return 'article-view'
   if ((part === 'account' && q.get('tab') === 'cards') || part === 'tools/account-duel') return 'cards'
@@ -304,7 +313,7 @@ function App() {
               <Route path="rankings/accounts/:handle" element={<Details />} />
               <Route path="rankings/articles/:id" element={<Details />} />
               <Route path="account" element={<Account />} />
-              <Route path="radar" element={<Radar />} />
+              <Route path="radar" element={<Radar loading={loaded.current !== route} />} />
               <Route path="radar/topics/:id" element={<Radar />} />
               <Route path="prompts" element={<Prompts />} />
               <Route path="tools" element={<Tools />} />

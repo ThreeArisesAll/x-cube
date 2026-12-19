@@ -18,6 +18,10 @@ export class StatusNotFound extends FeedError {
 // Use the published v2 API. No browser session, forwarding, proxies or alternate hosts.
 // All timeline, detail and search tasks share a window below half the public 1,000/minute limit.
 const queue = new PQueue({ concurrency: 12, interval: 1000, intervalCap: 8, strict: true })
+// Allow more in-flight reads when responses are slow. The common sliding rate limit never changes.
+export function setCatchUp(active: boolean) {
+  queue.concurrency = active ? 24 : 12
+}
 type Pause = { code: number; at: number; until: number; route: 'status' | 'timeline'; retryAfter?: number }
 let blocked: Pause | undefined
 export function activePause(now = Date.now()) {
@@ -46,7 +50,7 @@ export async function readPublic(path: string, signal?: AbortSignal): Promise<un
         if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') throw new FeedError(0, '公开数据服务域名解析失败')
         throw new FeedError(0, '公开数据服务连接中断')
       })
-      if (res.status === 204) return { code: 204, results: [] }
+      if (res.status === 204 && !res.headers.has('retry-after')) return { code: 204, results: [] }
       const data = await res.json().catch(() => null)
       const status = res.ok ? Number(data?.code ?? 502) : res.status
       if (
@@ -72,7 +76,7 @@ export async function readPublic(path: string, signal?: AbortSignal): Promise<un
         status === 403 ||
         status === 401 ||
         status === 451 ||
-        (status === 503 && res.headers.has('retry-after'))
+        res.headers.has('retry-after')
       ) {
         const after = res.headers.get('retry-after')
         const pause = after
@@ -85,7 +89,7 @@ export async function readPublic(path: string, signal?: AbortSignal): Promise<un
           at +
           Math.max(
             Number.isFinite(pause) ? pause : 0,
-            status === 503 ? 30000 : status === 429 ? 5 * 60000 : 6 * 3600000,
+            status === 429 ? 5 * 60000 : [401, 403, 451].includes(status) ? 6 * 3600000 : 30000,
           )
         if (!blocked || until > blocked.until)
           blocked = {

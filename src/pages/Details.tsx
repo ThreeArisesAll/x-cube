@@ -1,3 +1,4 @@
+import { BoardHonors } from '../components/BoardHonors'
 import { useState } from 'react'
 import { useLocation, useParams } from 'react-router-dom'
 import { Lightbulb, PenLine, Quote, ScanSearch, Sparkles, TrendingUp } from 'lucide-react'
@@ -283,7 +284,13 @@ export function ArticleView({ p }: { p: Post }) {
       </div>
       {p.article && (
         <details className="inset">
-          <summary>{t('查看已导入正文')}</summary>
+          <summary>{t(p.articleReadAt ? '查看原帖文字段落' : '查看已导入正文')}</summary>
+          {p.articleReadAt && (
+            <small className="muted">
+              {md(p.articleReadAt)} {clock(p.articleReadAt)} ·{' '}
+              {t('只展示公开返回的文字段落，不含媒体，内容可能不完整。')}
+            </small>
+          )}
           <p className="pre mt">{p.article}</p>
         </details>
       )}
@@ -543,7 +550,7 @@ export function PersonPage({ handle }: { handle: string }) {
             onChange={(k) => setPeriod(k as 'day' | 'week')}
           />
         }
-        sub={t('只统计已到定格时间且进入本地前 20 名的作品。缺少早期快照的记录按最早已知数据重建。')}
+        sub={t('统计已定格的全站前 20 名，每条作品单独计次。重建名次仅供查看，不计入战绩。')}
       >
         <div className="stack-sm">
           <Measures
@@ -578,6 +585,7 @@ export function PersonPage({ handle }: { handle: string }) {
           )}
         </div>
       </Box>
+      <BoardHonors />
       {patterns.length > 0 && (
         <Box title={t('作者写法')} icon={Lightbulb}>
           <div className="actions">

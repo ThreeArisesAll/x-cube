@@ -12,7 +12,7 @@ import type { AccountPost } from '../shared/analytics.ts'
 import { championHistory, boardNames } from '../shared/editions.ts'
 import { boardPage } from './liveBoard.ts'
 import { articleRows } from './liveAccounts.ts'
-import { periodPosts } from './daily.ts'
+import { periodCandidates, periodPosts } from './daily.ts'
 import { entryReferences } from './insight.ts'
 import { get, revision, postsFor, publishedSince } from './store.ts'
 import { sourceName } from './feed/parse.ts'
@@ -145,7 +145,16 @@ export function guestView(origin: string, screen?: string, key?: string, search 
       const articles = kind === 'articles'
       if (articles) view.posts = articleRows(dataAt).filter(publicSource).map(excerpt)
       const board = (d: string) =>
-        dailyPosts(articles ? view.posts : publicPeriod(d, weekly), dataAt, d, weekly, articles, tag)
+        dailyPosts(
+          articles
+            ? view.posts
+            : periodCandidates(d, weekly, dataAt, tag, (p) => (publicSource(p) ? excerpt(p) : undefined)),
+          dataAt,
+          d,
+          weekly,
+          articles,
+          tag,
+        )
       summary.rows = board(day)
       summary.champions = championHistory(
         [],

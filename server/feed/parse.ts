@@ -59,7 +59,13 @@ const status = z.object({
   media: z
     .object({ photos: z.array(z.unknown()).nullish(), videos: z.array(z.unknown()).nullish() })
     .nullish(),
-  article: z.object({ title: z.string().nullish(), preview_text: z.string().nullish() }).nullish(),
+  article: z
+    .object({
+      title: z.string().nullish(),
+      preview_text: z.string().nullish(),
+      content: z.unknown().optional(),
+    })
+    .nullish(),
 })
 const response = z.object({
   code: z.union([z.literal(200), z.literal(204)]),
@@ -88,6 +94,28 @@ const count = (n: unknown) =>
   typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 && n < 1e13 ? n : null
 const clean = (s: string) =>
   s.replace(/[\u202a-\u202e\u2066-\u2069\u200b\uFEFF\u{e0000}-\u{e007f}]/gu, '').trim()
+const articleContent = z.object({
+  blocks: z
+    .array(z.object({ type: z.string(), text: z.string() }))
+    .min(1)
+    .max(5000),
+})
+function articleText(article: z.infer<typeof status>['article'], now: number) {
+  if (!article?.content) return
+  const content = articleContent.safeParse(article.content)
+  if (!content.success) return
+  const body = clean(
+    content.data.blocks
+      .filter((b) => b.type !== 'atomic')
+      .map((b) => b.text)
+      .join('\n\n'),
+  )
+  const plain = (s: string) => s.normalize('NFKC').replace(/\s+/g, '')
+  const preview = plain(clean(article.preview_text || '')).replace(/\.+$/, '')
+  if (!body || body.length > 120000 || plain(body).length <= preview.length) return
+  if (preview && !plain(body).startsWith(preview.slice(0, 40))) return
+  return { article: body, articleReadAt: now }
+}
 function checkIdentity(p: z.infer<typeof status>, now: number) {
   const link = parseLink(p.url)
   const t = snowflake(p.id)
@@ -162,10 +190,27 @@ function confirmedRelation(p: z.infer<typeof status>, now: number): Post['relati
     throw new ValidationIssue('回复或转帖缺少可核对的父帖')
   }
 }
+export function matchesArticle(p: Post, overseas: boolean) {
+  return p.form === '长文' && !!p.title && p.type === '原创' && (p.region === 'overseas') === overseas
+}
 export function measurePost(raw: unknown, stored: Post, now = Date.now()) {
   const p = confirmedStatus(raw, stored.id, stored.handle, now)
   if (stored.at !== snowflake(p.id)) throw new ValidationIssue('链接或发帖时间不符')
   const relation = confirmedRelation(p, now)
+  // A search result has no verified native body or language. Parse it as a first observation.
+  if (stored.source === 'X Search') {
+    const identity = { id: p.author.id, handle: p.author.screen_name }
+    const page = parseTimeline({ code: 200, results: [p] }, identity, now, stored.at, {
+      active: true,
+      tracked: true,
+    })
+    const row = page.posts[0] ?? page.accountPosts[0]
+    if (!row) throw new ValidationIssue('无法核实原帖类型')
+    if (stored.form === '长文' && !matchesArticle(row, stored.region === 'overseas'))
+      throw new ValidationIssue('原帖长文类型或分区不符')
+    if (row.views == null) throw new ValidationIssue('没有有效浏览量')
+    return { ...row, relation, hotOnly: stored.hotOnly }
+  }
   const m = counters(p)
   if (m.views == null) throw new ValidationIssue('没有有效浏览量')
   const quote = quotedStatus(p, stored.at)
@@ -175,6 +220,15 @@ export function measurePost(raw: unknown, stored: Post, now = Date.now()) {
     {
       ...stored,
       ...m,
+      ...(p.article
+        ? {
+            form: '长文' as const,
+            title: stored.articleCheckedAt
+              ? stored.title
+              : clean(p.article.title || '').slice(0, 290) || stored.title,
+            ...articleText(p.article, now),
+          }
+        : {}),
       type: relation?.type ?? stored.type,
       relation,
       fetched: now,
@@ -301,7 +355,8 @@ export function parseTimeline(
       )
     const title = clean(p.article?.title || '').slice(0, 290)
     const preview = clean(p.article?.preview_text || '')
-    const text = clean(p.text || preview || title)
+    const caption = clean(p.text)
+    const text = preview && (!caption || /^https?:\/\/\S+$/i.test(caption)) ? preview : caption || title
     const content = [title, preview, text].filter(Boolean).join(' ')
     const chinese = chineseText(content)
     if (chinese) hasChinese = true
@@ -346,6 +401,7 @@ export function parseTimeline(
           fetched: now,
           text: (text || title).slice(0, 6000),
           title: title || undefined,
+          ...articleText(p.article, now),
           ...counters(p),
           form: article ? '长文' : media || '纯文字',
           type: p.replying_to ? '回复' : p.quote ? '引用' : '原创',

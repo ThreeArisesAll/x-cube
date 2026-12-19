@@ -45,17 +45,21 @@ export function CoveragePanel() {
     )
   const { plan, roster, ranking, lastHour, lastDay, recent, now } = info
   const cooling = !!plan.cooldown && plan.cooldown > now
-  const live = plan.enabled && !cooling && !offline
+  const timelinesPaused = (plan.timelineUntil ?? 0) > now
+  const detailsPaused = (plan.detailsUntil ?? 0) > now
+  const live = plan.enabled && !cooling && !timelinesPaused && !detailsPaused && !offline
   const lag = plan.enabled && (!plan.heartbeat || now - plan.heartbeat > 4 * 60000)
   const state = offline
     ? '连接中断'
     : !plan.enabled
       ? '已暂停'
-      : cooling
+      : cooling || (timelinesPaused && detailsPaused)
         ? '冷却中'
-        : lag
-          ? '等待启动'
-          : '运行中'
+        : timelinesPaused || detailsPaused
+          ? '部分运行'
+          : lag
+            ? '等待启动'
+            : '运行中'
   const peak = Math.max(1, ...ranking.byHour)
   const strength = (ranking.posts * 100) / dailyTarget
   const time = (at: number) => md(at) + ' ' + clock(at)
@@ -177,12 +181,14 @@ export function CoveragePanel() {
             </div>
           ))}
         </div>
-        {!!plan.detailsUntil && plan.detailsUntil > now && (
+        {!cooling && timelinesPaused && (
           <p className="inset warn">
-            {message(
-              '单帖回访暂停至 {0}。作者时间线继续更新，可用读数仍会并入同一帖子。',
-              time(plan.detailsUntil),
-            )}
+            {message('作者时间线暂停至 {0}。新帖、翻页和历史补录在恢复后继续。', time(plan.timelineUntil!))}
+          </p>
+        )}
+        {!cooling && detailsPaused && (
+          <p className="inset warn">
+            {message('单帖回访暂停至 {0}。已核实的读数保留。', time(plan.detailsUntil!))}
           </p>
         )}
         {offline || (plan.warning && cooling) || error ? (
@@ -308,7 +314,7 @@ export function CoveragePanel() {
             ))}
             <p className="small muted">
               {message(
-                '翻页时补录 {0} 条历史作品，空闲时补录 {1} 条。复用时间线更新了 {3} 条历史读数，均不计为榜单新增。{2} 位作者等待补齐基线。',
+                '翻页时补录 {0} 条历史作品，历史队列补录 {1} 条。复用时间线更新了 {3} 条历史读数，均不计为榜单新增。{2} 位作者等待补齐基线。',
                 integer(plan.historyAdded || 0),
                 integer(info.historical.added),
                 integer(info.historical.waiting),
@@ -324,6 +330,15 @@ export function CoveragePanel() {
                 integer(info.checks.failed),
               )}
             </p>
+            {info.checks.pendingReferences > 0 && (
+              <p className="small muted">
+                {message(
+                  '单帖队列中有 {0} 条检索链接待核对，其中 {1} 条此前未通过。核实时保留已有读数。',
+                  integer(info.checks.pendingReferences),
+                  integer(info.checks.retryReferences),
+                )}
+              </p>
+            )}
             <p className="small muted">
               {message(
                 '分页记录覆盖 {0} 位作者，{1} 位暂未翻到 24 小时边界，其中 {2} 位排队续读。到达时间边界或末页仍可能有遗漏。',

@@ -1,5 +1,6 @@
 import type { Edition, Person, Post, Workshop } from '../shared/types.ts'
 import { dateKey } from '../shared/types.ts'
+import { boardHonors } from '../shared/editions.ts'
 import { dailyPosts, enrich, quotesPost, classify, appearances } from '../shared/analytics.ts'
 import { all, db, get, postsFor, wordIndex, workspace } from './store.ts'
 import { periodPosts } from './daily.ts'
@@ -30,6 +31,7 @@ export function authorView(
   const result: Workshop = { ...w, posts, people, editions: [] }
   if (handle) {
     const editions = all<Edition>('edition')
+    result.honors = boardHonors(editions, posts, name)
     result.authorBoards = {
       day: appearances(posts, w.dataAt, name, 'day', editions, periodPosts),
       week: appearances(posts, w.dataAt, name, 'week', editions, periodPosts),

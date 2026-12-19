@@ -71,6 +71,7 @@ export function CollectionProvider({ children }: { children: ReactNode }) {
     const a = w.alerts[0]
     if (
       a &&
+      !a.inAppOnly &&
       !a.read &&
       a.id !== lastNotification.current &&
       w.prefs.notifications &&

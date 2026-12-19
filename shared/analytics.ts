@@ -11,7 +11,7 @@ export function median(xs: number[]) {
 export const sum = <T>(items: T[], fn: (t: T) => number | null | undefined) =>
   items.reduce((a, p) => a + (fn(p) ?? 0), 0)
 export const byAuthor = (posts: Post[], handle: string) => posts.filter((p) => same(p.handle, handle))
-export const original = (p: Post) => p.type === '原创' || p.type === '引用'
+export const original = (p: Pick<Post, 'type'>) => p.type === '原创' || p.type === '引用'
 export function quotesPost(p: Post, reference: Pick<Post, 'id' | 'handle'>) {
   if (p.type !== '引用' || p.id === reference.id) return false
   if (p.quoted) return p.quoted.id === reference.id && same(p.quoted.handle, reference.handle)
@@ -24,8 +24,9 @@ export function quotesPost(p: Post, reference: Pick<Post, 'id' | 'handle'>) {
   return false
 }
 export const trackedOriginal = (p: Post) => original(p) && !p.hotOnly && p.region !== 'overseas'
-export const inRange = (p: Post, at: number, days: number) => p.at <= at && p.at > at - days * DAY
-export function baselines(posts: Iterable<Post>, at: number) {
+export const inRange = (p: Pick<Post, 'at'>, at: number, days: number) =>
+  p.at <= at && p.at > at - days * DAY
+export function baselines(posts: Iterable<Pick<Post, 'at' | 'handle' | 'views' | 'type'>>, at: number) {
   const groups = new Map<string, number[]>()
   for (const p of posts)
     if (original(p) && p.views != null && p.at <= at - DAY && p.at >= at - 30 * DAY) {
@@ -565,6 +566,16 @@ function atClose(p: Post, cutoff: number) {
   const { at, ...values } = sample
   return { ...p, ...values, fetched: at }
 }
+export function growthLeaders(
+  people: Iterable<Person>,
+  posts: Iterable<AccountPost>,
+  end: number,
+  from: number,
+  weekly: boolean,
+) {
+  const rows = rankAccounts(people, posts, end, 'growth', weekly ? '7d' : '24h', from + 8 * HOUR)
+  return (weekly ? rows.filter((row) => row.growth != null && row.growth > 0) : rows).slice(0, 100)
+}
 export function dailyAccounts(
   people: Person[],
   posts: Post[],
@@ -575,11 +586,7 @@ export function dailyAccounts(
   measuredAt?: number,
 ) {
   const { from, to, freeze } = dailyWindow(date, weekly)
-  if (weekly || growth) {
-    const end = Math.min(freeze, at)
-    const rows = rankAccounts(people, posts, end, 'growth', weekly ? '7d' : '24h', from + 8 * HOUR)
-    return (weekly ? rows.filter((row) => row.growth != null && row.growth > 0) : rows).slice(0, 100)
-  }
+  if (weekly || growth) return growthLeaders(people, posts, Math.min(freeze, at), from, weekly)
   const snapshot = posts
     .filter((p) => p.at >= from && p.at <= to)
     .map((p) => atClose(p, measuredAt ?? freeze))
@@ -647,7 +654,8 @@ export function appearances(
     })
   }
   const ordered = matches.sort((a, b) => b.date.localeCompare(a.date) || a.rank - b.rank)
-  const days = [...new Set(ordered.map((x) => x.date))]
+  const confirmed = ordered.filter((item) => !item.reconstructed)
+  const days = [...new Set(confirmed.map((x) => x.date))]
   let longest = 0,
     streak = 0
   for (let i = 0; i < days.length; i++) {
@@ -666,9 +674,9 @@ export function appearances(
   }
   return {
     items: ordered,
-    count: ordered.length,
+    count: confirmed.length,
     days: days.length,
-    wins: ordered.filter((r) => r.rank === 1).length,
+    wins: confirmed.filter((r) => r.rank === 1).length,
     longest,
   }
 }

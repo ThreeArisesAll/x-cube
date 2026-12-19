@@ -4,7 +4,7 @@ import type { Post, Person, SourcePayload, Signal } from '../shared/types.ts'
 import { original, velocity, isChinese } from '../shared/analytics.ts'
 import { parseLink, snowflake, normalized, signal } from './ingest.ts'
 import { grok, rowsFromSearch } from './grok.ts'
-import { referenceQuery, verifyReferences } from './feed/references.ts'
+import { canVerifyLinks, referenceQuery, verifyReferences } from './feed/references.ts'
 import type { PatternSource } from './patterns.ts'
 export type Acquisition = Feed & {
   from: number
@@ -457,7 +457,7 @@ export function parseBatch(
   }
 }
 export async function acquire(job: Acquisition): Promise<Batch> {
-  if (job.verifyLinks && (job.kind === 'hot' || job.kind === 'profile' || job.kind === 'discovery')) {
+  if (job.verifyLinks && canVerifyLinks(job.kind)) {
     const selection = { ...job, kind: job.kind }
     const receipt = await grok('search', referenceQuery(selection))
     const { items, bad } = lines(receipt.result)

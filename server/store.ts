@@ -236,7 +236,8 @@ export function markUnavailable(versions: Map<string, number>, at: number) {
   const changed: string[] = []
   for (const [id, fetched] of versions) {
     const p = get<Post>('post', id)
-    if (!p || p.fetched !== fetched || p.source !== 'FxEmbed' || p.unavailableAt) continue
+    if (!p || p.fetched !== fetched || !['FxEmbed', 'X Search'].includes(p.source) || p.unavailableAt)
+      continue
     put('post', id, { ...p, unavailableAt: at })
     changed.push(id)
   }

@@ -159,7 +159,8 @@ test('重复游标停止，分页重合只收一次，429 保留第一页并执�
   assert.equal(stop.page?.posts.length, 1)
   assert.equal(backoff([stop], now).cooldown, now + HOUR)
   const failures = Array.from({ length: 6 }, () => ({ target, calls: 1, error: 'fail' }))
-  assert.ok(backoff(failures, now).cooldown! > now)
+  assert.equal(backoff(failures, now).timelineUntil, now + 5 * 60000)
+  assert.equal(backoff(failures, now).cooldown, undefined)
 })
 test('跨进程单一租约，任务释放和提交后自动形成候选池，榜单和数据库一致', () => {
   createProfile(who.handle, 'Test')
@@ -500,7 +501,7 @@ test('自动队列只读取作者指标索引，结果与全量回算一致，�
   assert.ok(external.length < full.length)
   assert.deepEqual(
     new Set(external.map((p) => p.id)),
-    new Set(full.filter((p) => p.source !== 'FxEmbed').map((p) => p.id)),
+    new Set(full.filter((p) => !['FxEmbed', 'X Search'].includes(p.source)).map((p) => p.id)),
   )
 })
 
@@ -963,7 +964,7 @@ test('原帖特有的不可用回执撤销该条回访，不伪造新观测也�
   const pause = await runChecks(jobs, new AbortController().signal, async () => {
     throw new FeedError(401, '原帖私密或不可用（HTTP 401）')
   })
-  assert.equal(pause, 0)
+  assert.deepEqual(pause, { retryAt: 0, transient: 0, requests: 1 })
   assert.equal(db.prepare('select 1 from post_checks where id=?').get(p.id), undefined)
   assert.equal(get<import('../shared/types.ts').Post>('post', p.id)?.history.length, 1)
 })
@@ -1634,4 +1635,325 @@ test('作者轮巡逐条核验时间和本人，只留原创或引用，同一�
     result.posts.every((p) => p.source === 'FxEmbed' && !p.hotOnly && p.type === '原创' && p.likes === 0),
   )
   assert.deepEqual(result.posts.map((x) => x.id).sort(), [samples[0].id, samples[2].id].sort())
+})
+
+test('响应变慢时增加等待中的连接，仍受同一滑动窗口约束，恢复后不再扩大并发', async (t) => {
+  const { readPublic, setCatchUp } = await import('../server/feed/http.ts')
+  const starts: number[] = []
+  let inFlight = 0,
+    peak = 0
+  let pending: Promise<void>
+  t.mock.method(globalThis, 'fetch', async () => {
+    starts.push(performance.now())
+    peak = Math.max(peak, ++inFlight)
+    await pending
+    inFlight--
+    return Response.json({ code: 200 })
+  })
+  for (const catchUp of [true, false]) {
+    setCatchUp(catchUp)
+    let finish!: () => void
+    pending = new Promise<void>((done) => {
+      finish = done
+    })
+    try {
+      starts.length = 0
+      peak = 0
+      const reads = Array.from({ length: 17 }, (_, i) => readPublic('/2/status/' + String(9980000 + i)))
+      const stop = performance.now() + 5500
+      while (peak < (catchUp ? 17 : 12) && performance.now() < stop)
+        await new Promise((r) => setTimeout(r, 25))
+      finish()
+      await Promise.all(reads)
+      assert.equal(starts.length, 17)
+      for (let i = 8; i < starts.length; i++) assert.ok(starts[i] - starts[i - 8] >= 975)
+      assert.equal(peak, catchUp ? 17 : 12)
+    } finally {
+      finish()
+      setCatchUp(false)
+    }
+  }
+})
+
+test('只有追赶积压且上一批时间线正常才把空余作者名额转给已到期的单帖', async () => {
+  const { revisitBudget } = await import('../server/feed/worker.ts')
+  assert.equal(revisitBudget(0, false), 60)
+  assert.equal(revisitBudget(18, false), 60)
+  assert.equal(revisitBudget(36, true), 60)
+  assert.equal(revisitBudget(18, true), 96)
+  assert.equal(revisitBudget(0, true), 132)
+})
+
+test('长文直接以原帖身份、时间、站内文章和分区为准，摘要、转帖、站外链接无法冒充原文', async () => {
+  const { verifyReferences, referenceQuery } = await import('../server/feed/references.ts')
+  const task = { kind: 'articles' as const, from: now - DAY, to: now, handles: [] }
+  assert.match(referenceQuery(task), /X Articles/)
+  const base = post(1785101)
+  const words = ['第一段中文文章内容。', '第二段说明工具使用条件。', '结尾保留了限定。']
+  const article = {
+    id: '100',
+    title: '中文长文标题',
+    preview_text: '第一段中文文章内容。',
+    content: {
+      blocks: [
+        { type: 'unstyled', text: words[0] },
+        { type: 'atomic', text: '图片占位符' },
+        { type: 'unstyled', text: words[1] },
+        { type: 'unstyled', text: words[2] },
+      ],
+    },
+  }
+  const primary = { ...base, text: 'https://x.com/i/article/100', article }
+  const others = [
+    {
+      ...post(1785102),
+      text: 'This is an article published in English',
+      lang: 'en',
+      article: { title: 'An English title', preview_text: 'Readers may want to read on.' },
+    },
+    { ...post(1785103), text: '这是一段很长很长的中文文字'.repeat(120) },
+    { ...post(1785104), article, replying_to: { screen_name: 'someone' } },
+    { ...post(1785105), article, created_timestamp: 5 },
+    { ...post(1785106), article, reposted_by: { screen_name: 'someone' } },
+    { ...post(1785107), article, created_at: '2026-01-01T00:00:00Z' },
+    { ...post(1785108), article, author: { ...author, protected: true } },
+  ]
+  const posts = [primary, ...others]
+  const calls: string[] = []
+  const provider = async (path: string) => {
+    calls.push(path)
+    return { code: 200, status: posts.find((p) => path.endsWith(p.id)) }
+  }
+  const rows = [
+    ...posts.map((p) => [p.url]),
+    ['https://x.com/i/article/100'],
+    [base.url.replace('FakeTest', 'wrong'), '时间不详'],
+    [post(990122, 96).url],
+  ]
+  const checked = await verifyReferences(rows, task, provider)
+  assert.equal(calls.length, posts.length)
+  assert.equal(checked.posts.length, 1)
+  assert.equal(checked.rejected, rows.length - 1)
+  const a = checked.posts[0]
+  assert.equal(a.id, base.id)
+  assert.equal(a.title, article.title)
+  assert.equal(a.text, article.preview_text)
+  assert.equal(a.article, words.join('\n\n'))
+  assert.ok(a.articleReadAt)
+  assert.equal(a.at, Number(BigInt(base.id) >> 22n) + 1288834974657)
+  const international = await verifyReferences(rows, { ...task, kind: 'overseas' }, provider)
+  assert.deepEqual(
+    international.posts.map((p) => p.id),
+    [others[0].id],
+  )
+  assert.equal(international.posts[0].article, undefined)
+  assert.equal(international.posts[0].articleReadAt, undefined)
+})
+test('长文回访只采用原生文字段落，重复摘要、超长和冲突内容保留为空，不覆盖本机稿件', async () => {
+  const { measurePost } = await import('../server/feed/parse.ts')
+  const { mergePost } = await import('../server/ingest.ts')
+  const item = post(1785200)
+  const preview = '这是公开显示的预览。'
+  const quick = { title: '测试标题', preview_text: preview }
+  const short = { ...item, article: quick }
+  const initial = parseTimeline({ code: 200, results: [short] }, who, now).posts[0]
+  const read = (text: string) =>
+    measurePost(
+      {
+        code: 200,
+        status: { ...item, article: { ...quick, content: { blocks: [{ type: 'unstyled', text }] } } },
+      },
+      initial,
+      now + 1000,
+    )
+  for (const text of [preview, '摘要不匹配的测试内容，不能使用。', '', preview + 'x'.repeat(120001)]) {
+    assert.equal(read(text).article, undefined)
+  }
+  const next = read(preview + '这里是附加的原帖正文。')
+  assert.equal(next.article, preview + '这里是附加的原帖正文。')
+  assert.equal(next.articleReadAt, now + 1000)
+  const restored = mergePost(next, { ...initial, fetched: now + 2000 })
+  assert.equal(restored.article, next.article)
+  assert.equal(restored.articleReadAt, next.articleReadAt)
+  const local = mergePost({ ...initial, article: '由本机写入的正文' }, next)
+  assert.equal(local.article, '由本机写入的正文')
+  assert.equal(local.articleReadAt, undefined)
+})
+
+test('单帖回访区分临时服务故障和单条不可用，强制冷却时两路请求都等待', async (t) => {
+  const { runChecks } = await import('../server/feed/revisit.ts')
+  const { ingest } = await import('../server/store.ts')
+  const { readPublic, activePause } = await import('../server/feed/http.ts')
+  const rows = Array.from({ length: 6 }, (_, i) => post(321000 + i))
+  ingest({ posts: parseTimeline({ code: 200, results: rows }, who, now).posts }, 'FxEmbed')
+  const result = await runChecks(
+    rows.map((p) => ({ id: p.id, failures: 0 })),
+    new AbortController().signal,
+    async (path) => {
+      const at = rows.findIndex((p) => path.endsWith(p.id))
+      if (at === 0) throw new FeedError(401, '单条不可见')
+      if (at === 1) throw new FeedError(404, '单条未找到')
+      if (at === 2) throw new FeedError(0, '连接超时')
+      throw new FeedError(500, '服务未响应')
+    },
+  )
+  assert.deepEqual(result, { requests: 6, transient: 4, retryAt: 0 })
+  const attempts = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ code: 500 }, { status: 500, headers: { 'retry-after': '120' } }),
+  )
+  const start = Date.now()
+  await assert.rejects(() => readPublic('/2/status/' + rows[0].id), /暂停中/)
+  assert.ok(activePause()!.until >= start + 120000)
+  await assert.rejects(() => readPublic('/2/profile/id:123/statuses?with_replies=1'), /暂停中/)
+  assert.equal(attempts.mock.callCount(), 1)
+})
+
+test('搜索获得的中外长文摘要进入公开回访，核实后升级原文，拒收错误分区且不重置等待', async () => {
+  const { planChecks, claimChecks, runChecks } = await import('../server/feed/revisit.ts')
+  const { db, ingest } = await import('../server/store.ts')
+  const fixtures = Array.from({ length: 8 }, (_, i) => post(421050 + i))
+  const pending = fixtures.map((p, i) => ({
+    url: p.url,
+    text: '公开检索的摘要',
+    fetched: now,
+    views: 200,
+    type: i === 4 ? ('引用' as const) : ('原创' as const),
+    form: '长文' as const,
+    unavailableAt: i === 5 ? now : undefined,
+    region: i === 1 ? ('overseas' as const) : ('zh' as const),
+    article: i === 6 ? '本地撰写的稿件' : undefined,
+  }))
+  ingest({ posts: pending.slice(0, 7) }, 'X Search')
+  ingest({ posts: [pending[7]] }, '数据导入')
+  const start = Date.now()
+  const current = (id: string) => get<import('../shared/types.ts').Post>('post', id)!
+  planChecks(start)
+  const beforeChecks = coverageFor(start).checks
+  const group = new Set(fixtures.map((p) => p.id))
+  const jobs = claimChecks(start, 9999).filter((j) => group.has(j.id))
+  assert.deepEqual(
+    jobs.map((j) => j.id).sort(),
+    fixtures
+      .slice(0, 4)
+      .map((p) => p.id)
+      .sort(),
+  )
+  const hits: string[] = []
+  const response = await runChecks(jobs, new AbortController().signal, async (path) => {
+    const i = fixtures.findIndex((p) => path.endsWith(p.id))
+    hits.push(path)
+    if (i === 3) throw new FeedError(401, '私密或不可用')
+    const english = i === 1 || i === 2
+    const preview = english ? 'This is a complete article in English.' : '这是一篇有文字段落的公开文章。'
+    return {
+      code: 200,
+      status: {
+        ...fixtures[i],
+        text: 'https://x.com/i/article/8787',
+        lang: english ? 'en' : 'zh',
+        article: {
+          title: english ? 'A tour of the city' : '中文标题',
+          preview_text: preview,
+          content: { blocks: [{ type: 'unstyled', text: preview.repeat(5) }] },
+        },
+      },
+    }
+  })
+  assert.equal(response?.requests, 4)
+  assert.equal(hits.length, 4)
+  for (const p of fixtures.slice(0, 2)) {
+    const saved = current(p.id)
+    assert.equal(saved.source, 'FxEmbed')
+    assert.ok(saved.articleReadAt && saved.article)
+    assert.equal(saved.history.length, 2)
+  }
+  assert.equal(current(fixtures[1].id).region, 'overseas')
+  for (const p of fixtures.slice(2, 4)) {
+    assert.equal(current(p.id).history.length, 1)
+    assert.equal(current(p.id).source, 'X Search')
+    assert.equal(current(p.id).article, undefined)
+  }
+  assert.equal(current(fixtures[6].id).article, '本地撰写的稿件')
+  const retry = (id: string) => db.prepare('SELECT due,failures FROM post_checks WHERE id=?').get(id)
+  const before = retry(fixtures[2].id)
+  assert.ok(before && Number(before.due) > start + HOUR && before.failures === 1)
+  assert.ok(current(fixtures[3].id).unavailableAt)
+  assert.equal(retry(fixtures[3].id), undefined)
+  const afterChecks = coverageFor(Date.now()).checks
+  assert.equal(afterChecks.pendingReferences, beforeChecks.pendingReferences - 3)
+  assert.equal(afterChecks.retryReferences, beforeChecks.retryReferences + 1)
+  planChecks(start + 15 * 60000)
+  assert.deepEqual(retry(fixtures[2].id), before)
+  assert.equal(retry(fixtures[3].id), undefined)
+})
+
+test('公开池接手已知检索链接，复查正文和引用关系，避免跨队列重复搜索和把热帖计入账号榜', async () => {
+  const { trackObserved, runChecks, claimChecks, planChecks } = await import('../server/feed/revisit.ts')
+  const { db, ingest } = await import('../server/store.ts')
+  const { searchRevisits } = await import('../server/pool.ts')
+  const parent = post(891011, 6)
+  const fixtures = [
+    { ...post(881011), quote: parent },
+    { ...post(881012), replying_to: { screen_name: who.handle, status: parent.id, url: parent.url } },
+    { ...post(881013), text: 'Example of a post in a different language.', lang: 'en' },
+    { ...post(881014), media: { photos: [{}] } },
+    post(881015),
+    post(881016, 76),
+    post(881017, 171),
+  ]
+  ingest(
+    {
+      posts: fixtures.map((p, i) => ({
+        url: p.url,
+        text: '已收录摘要',
+        fetched: now,
+        views: 12,
+        type: i === 2 ? ('引用' as const) : i === 4 ? ('回复' as const) : ('原创' as const),
+        hotOnly: i === 3 || i === 5,
+      })),
+    },
+    'X Search',
+  )
+  const ids = new Set(fixtures.map((p) => p.id)),
+    at = Date.now()
+  const pool = (publicFeed: boolean) =>
+    searchRevisits(at - 7 * DAY, publicFeed).filter((p) => ids.has(p.id))
+  assert.equal(pool(true).length, 0)
+  assert.equal(pool(false).length, 6)
+  trackObserved(ids, at)
+  const read = (i: number) => get<import('../shared/types.ts').Post>('post', fixtures[i].id)!
+  const planned = (i: number) =>
+    db.prepare('select due,expires from post_checks where id=?').get(fixtures[i].id)
+  for (const i of [0, 1, 2, 3]) assert.equal(planned(i)?.due, at)
+  for (const i of [4, 5, 6]) assert.equal(planned(i), undefined)
+  planChecks(at + 1)
+  const jobs = claimChecks(at + 1, 9999).filter((j) => ids.has(j.id))
+  assert.equal(jobs.length, 4)
+  const result = await runChecks(jobs, new AbortController().signal, async (path) => ({
+    code: 200,
+    status: fixtures.find((p) => path.endsWith(p.id)),
+  }))
+  assert.equal(result?.requests, 4)
+  for (const i of [0, 1, 2, 3]) {
+    assert.equal(read(i).source, 'FxEmbed')
+    assert.equal(read(i).text, fixtures[i].text)
+    assert.deepEqual(
+      read(i).history.map((h) => h.source),
+      ['X Search', 'FxEmbed'],
+    )
+  }
+  assert.equal(read(0).type, '引用')
+  assert.equal(read(0).quoted?.id, parent.id)
+  assert.equal(read(1).type, '回复')
+  assert.equal(read(1).relation?.parent, parent.id)
+  assert.equal(planned(1), undefined)
+  assert.equal(read(2).region, 'overseas')
+  assert.equal(read(2).type, '原创')
+  assert.equal(read(3).hotOnly, true)
+  assert.equal(read(3).form, '图片')
+  assert.equal(planned(3)?.expires, read(3).at + 3 * DAY)
+  assert.deepEqual(
+    rankPosts([read(0), read(1), read(2), read(3)], Date.now()).map((p) => p.id),
+    [read(3).id, read(0).id],
+  )
 })

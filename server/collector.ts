@@ -1,3 +1,4 @@
+import { canVerifyLinks } from './feed/references.ts'
 import { trackObserved } from './feed/revisit.ts'
 import { channels, defaultCeiling } from '../shared/collection.ts'
 import type { CollectionRun, FeedState } from '../shared/collection.ts'
@@ -140,12 +141,13 @@ export function commitRun(id: string, job: Acquisition, batch: Batch, run: Colle
     const stats = empty
       ? { added: 0, updates: 0 }
       : ingestBatch(batch, batch.identities ? sourceName : 'X Search')
-    if (batch.identities && posts.length)
+    if (posts.length && (batch.identities || feedPlan().enabled))
       trackObserved(
-        batch.identities.map((p) => p.proof),
+        posts.map((p) => p.id!),
         now,
       )
     for (const identity of batch.identities || []) {
+      if (job.kind === 'overseas') continue
       const hot = job.kind === 'hot'
       seedAuthor(
         identity.handle,
@@ -264,7 +266,7 @@ export function claim(id: string, now = Date.now()) {
     for (const feed of candidates) {
       const pool = feed.kind === 'refresh' ? searchRevisits(now - 7 * DAY, feedPlan().enabled) : []
       const job = plan(u, book, feed, now, pool)
-      if (job.kind === 'hot' || job.kind === 'profile' || job.kind === 'discovery') {
+      if (canVerifyLinks(job.kind)) {
         const stream = feedPlan()
         job.verifyLinks =
           stream.enabled && (stream.cooldown || 0) <= now && (stream.detailsUntil || 0) <= now

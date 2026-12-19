@@ -87,6 +87,8 @@ export type Inbox = { enabled: boolean; error?: string; location: string; recent
 export type CollectionStatus = {
   publicFeed: boolean
   publicCooldown?: number
+  timelineUntil?: number
+  detailsUntil?: number
   publicHeartbeat?: number
   trackedTimes: { handle: string; succeeded: number; due: number; reason?: string }[]
   inbox: Inbox

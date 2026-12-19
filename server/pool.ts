@@ -63,7 +63,7 @@ export function searchRevisits(at: number, publicEnabled: boolean) {
     ? db
         .prepare(
           `SELECT value FROM docs INDEXED BY post_external WHERE ${outsideTimeline}
- AND json_extract(value,'$.at')>=?`,
+ AND json_extract(value,'$.at')>=? AND json_extract(value,'$.source')<>'X Search'`,
         )
         .all(at)
         .map((row) => JSON.parse(String(row.value)) as Post)

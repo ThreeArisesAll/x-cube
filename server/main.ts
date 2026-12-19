@@ -2,7 +2,8 @@ import { liveBoard, rollingPosts } from './liveBoard.ts'
 import { dailyView } from './daily.ts'
 import { authorView, insightView } from './insight.ts'
 import { liveAccounts, articleView } from './liveAccounts.ts'
-import { researchView, evidenceFor } from './research.ts'
+import { researchView } from './research.ts'
+import { evidenceFor } from './evidence.ts'
 import { writingMaterials, writingView, topicView } from './writing.ts'
 import { personalView, cardView, peerPosts } from './personal.ts'
 import { samplesFor } from './samples.ts'
@@ -398,7 +399,13 @@ api.get('/entry/:post', (req, res) => {
 api.get('/research/:screen', (req, res) => {
   const screen = z.enum(['brief', 'radar', 'account']).parse(req.params.screen)
   const days = z.enum(['1', '3', '7']).parse(req.query.days ?? '7')
-  res.json(researchView(res.locals.id, providers, origin, screen, Number(days)))
+  const sort = z.enum(['authors', 'posts', 'growth', 'latest']).parse(req.query.sort ?? 'authors')
+  const page = z.coerce
+    .number()
+    .int()
+    .positive()
+    .parse(req.query.page ?? 1)
+  res.json(researchView(res.locals.id, providers, origin, screen, Number(days), sort, page))
 })
 api.get('/evidence', (req, res) =>
   res.json(evidenceFor(z.enum(['structure', 'opening', 'form', 'closing', 'type']).parse(req.query.axis))),
