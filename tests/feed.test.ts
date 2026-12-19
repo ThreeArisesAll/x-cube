@@ -1989,3 +1989,78 @@ test('账号指标只为检索缺失的作者核实已有公开链接，资料�
   assert.equal((await verifyReferences([], { ...task, from: now - 1 }, read)).people.length, 0)
   assert.equal(paths.length, 2)
 })
+test('账号补查不用正在退避、已下架或非公开来源的链接，取时窗内最近一条有效原帖', async () => {
+  const { ingest, db } = await import('../server/store.ts')
+  const { profileLinks } = await import('../server/feed/roster.ts')
+  const handle = 'LocalProofTest'
+  const row = (i: number) => ({
+    id: String(814000 + i),
+    handle,
+    at: now - i * 1000,
+    fetched: now,
+    views: 380,
+    text: '账号核实测试',
+  })
+  ingest({ posts: [row(1)] }, '数据导入')
+  ingest({ posts: [{ ...row(2), unavailableAt: now }, row(3), row(4), row(5)] }, 'FxEmbed')
+  db.prepare('INSERT OR REPLACE INTO post_checks(id,due,expires,priority,failures) VALUES(?,?,?,?,?)').run(
+    row(3).id,
+    now + HOUR,
+    now + DAY,
+    0,
+    2,
+  )
+  assert.deepEqual(profileLinks([handle], now - DAY, now), ['https://x.com/' + handle + '/status/814004'])
+  assert.deepEqual(profileLinks([handle], now - 3500, now), [])
+})
+
+test('数字账号不变而用户名变更，需要时间线和原帖双重核名，旧作和观察名单不改写', async () => {
+  const { db } = await import('../server/store.ts')
+  const before = 'OldRenamed'
+  const after = 'NameNow'
+  const id = '9778101'
+  const change = (handle: string, key = id) => {
+    const p = post(812732)
+    return {
+      ...p,
+      author: { ...p.author, id: key, screen_name: handle },
+      url: p.url.replace(who.handle, handle),
+    }
+  }
+  const next = change(after)
+  const t = { ...target, userId: id, handle: before, active: 1, priority: 1000 }
+  seedAuthor(before, id, null, '测试', 1000, now)
+  const scan = await scanAuthor(t, async (path) =>
+    path.startsWith('/2/status/') ? { code: 200, status: next } : { code: 200, results: [next] },
+  )
+  assert.equal(scan.calls, 2)
+  assert.equal(scan.changedName?.handle, after)
+  assert.equal(scan.page, undefined)
+  commitPages([scan], now, now + 1)
+  const job = db.prepare(
+    'SELECT userId,priority,active,failures,due,reason FROM feed_authors WHERE handle=?',
+  )
+  assert.equal(job.get(after)?.userId, id)
+  assert.equal(job.get(after)?.priority, 80)
+  assert.equal(job.get(before)?.active, 0)
+  assert.equal(job.get(before)?.priority, 1000)
+  assert.match(String(job.get(before)?.reason), /NameNow/)
+  assert.equal(get('post', next.id), undefined)
+  const mixed = await scanAuthor(t, async () => ({ code: 200, results: [next, change('AnotherName')] }))
+  assert.equal(mixed.changedName, undefined)
+  const conflict = await scanAuthor(t, async (path) =>
+    path.startsWith('/2/status/')
+      ? { code: 200, status: change(after, '123123') }
+      : { code: 200, results: [next] },
+  )
+  assert.equal(conflict.changedName, undefined)
+  assert.match(conflict.error!, /数字账号不符/)
+  const incoming = change('TakenAccount')
+  seedAuthor('TakenAccount', '330011', null, '测试', 40, now)
+  const mismatch = await scanAuthor(t, async (path) =>
+    path.startsWith('/2/status/') ? { code: 200, status: incoming } : { code: 200, results: [incoming] },
+  )
+  commitPages([mismatch], now, now + 5)
+  assert.equal(job.get('TakenAccount')?.userId, '330011')
+  assert.match(String(job.get(before)?.reason), /不合并/)
+})

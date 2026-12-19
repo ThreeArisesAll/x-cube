@@ -64,6 +64,21 @@ export async function scanAuthor(
         : undefined
     const raw = await read(timelinePath(account.id, continuation, since), signal)
     const first = parseTimeline(raw, account, Date.now(), from, options)
+    if (!continuation && !gapFill && target.userId && first.changedName) {
+      // A timeline suggests a new name. Confirm it on the canonical status
+      // before recording a new public target; never import it into the old one.
+      const { handle, proof } = first.changedName
+      calls++
+      const found = resolveIdentity(await read(postPath(proof), signal), proof, handle)
+      if (found.id !== target.userId) throw new ValidationIssue('原帖与时间线的数字账号不符')
+      return {
+        target,
+        account,
+        calls,
+        changedName: first.changedName,
+        error: '已核实公开用户名变更为 @' + found.handle,
+      }
+    }
     if (first.rows > 0 && first.invalid === first.rows) throw Error('未取得匹配的公开记录')
     page = first
     const cursors = new Set<string>()

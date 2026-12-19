@@ -230,7 +230,7 @@ export function hold(id: string, why: string, now: number, resumeAfter?: number)
     alert(u, {
       id: 'collector-' + now,
       at: now,
-      title: '自动采集已暂停',
+      title: '补充检索已暂停',
       text: why,
       href: '/settings#collection',
     })

@@ -2151,5 +2151,11 @@
   "只用原跟踪池与搜索": "Tracked authors and search only",
   "加目录并使用最新读数": "Include directory, use latest readings",
   "对照榜共 {0} 条 · 前 20 重合 {1} 条 · 同位 {2} 条": "{0} comparison posts · {1} shared top 20 · {2} in the same position",
-  "仅比较本机的不同筛选规则。对照名次为空表示未进对照榜前百。": "This compares local selection rules only. A dash means the post was outside the comparison top 100."
+  "仅比较本机的不同筛选规则。对照名次为空表示未进对照榜前百。": "This compares local selection rules only. A dash means the post was outside the comparison top 100.",
+  "补充检索已暂停": "Supplemental search paused",
+  "本轮热门检索失败": "Latest popular search failed",
+  "上次热搜核验": "Last verified popular search",
+  "作者池和热门检索分别更新。": "Author feeds and popular search update separately.",
+  "规律和证据帖": "Evidence and examples",
+  "全部作品与赛道内非推广作品的区间均不含零、方向一致，且后者至少有 30 位作者时，才给出多用或少用的判断。万粉以下单列验证，未知粉丝数不参与。筛选证据帖时要求有可比基线、至少一千浏览，优先看 3 到 20 倍的作品。同维度的证据卡不复用同一帖子。": "A finding requires both intervals to exclude zero in the same direction and 30 eligible authors in the non-promotional topic sample. The under-10K comparison requires known follower counts. Examples need a baseline and 1,000 views. Posts reaching 3–20 times their baseline take priority. Examples are used only once per axis."
 }

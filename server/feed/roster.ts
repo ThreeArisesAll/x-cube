@@ -55,6 +55,7 @@ export type Target = {
   active: number
 }
 export type Scanned = {
+  changedName?: Page['changedName']
   depth?: {
     oldest: number
     newest: number
@@ -262,6 +263,35 @@ export function commitPages(batch: Scanned[], start: number, now = Date.now()) {
       observeBadge(result)
       calls += result.calls
       if (t.gapFill) recordGap(result, now)
+      if (result.changedName && t.userId && account?.id === t.userId && !t.gapFill) {
+        const { handle, proof } = result.changedName
+        const owner = db.prepare('SELECT userId FROM feed_authors WHERE handle=?')
+        const prior = owner.get(t.handle),
+          current = owner.get(handle)
+        if (prior?.userId !== t.userId) continue
+        if (!same(t.handle, handle) && (!current?.userId || current.userId === t.userId)) {
+          seedAuthor(handle, t.userId, proof, '公开原帖核名', 80, now)
+          db.prepare(
+            'UPDATE feed_authors SET due=? WHERE handle=? AND userId=? AND due=0 AND failures=0',
+          ).run(now, handle, t.userId)
+        } else {
+          result.error = '新用户名已有不同数字账号，暂不合并'
+        }
+        // Leave previous posts, editions, owner identity and personal watchlists intact.
+        update.run(
+          t.userId,
+          now,
+          t.succeeded,
+          now + 7 * DAY,
+          t.latest,
+          0,
+          1,
+          result.error ?? '作者用户名变更',
+          0,
+          t.handle,
+        )
+        continue
+      }
       if (!page) {
         if (t.gapFill) continue
         const failures = t.failures + 1
@@ -484,7 +514,9 @@ export function profileLinks(handles: string[], from: number, to: number) {
   const recent = db.prepare(`SELECT value FROM docs INDEXED BY post_author WHERE collection='post'
  AND lower(json_extract(value,'$.handle'))=? AND json_extract(value,'$.source')='FxEmbed'
  AND json_extract(value,'$.unavailableAt') IS NULL AND json_extract(value,'$.at') BETWEEN ? AND ?
- AND json_extract(value,'$.type') IN ('原创','引用') ORDER BY json_extract(value,'$.at') DESC LIMIT 1`)
+ AND json_extract(value,'$.type') IN ('原创','引用')
+ AND NOT EXISTS(SELECT 1 FROM post_checks WHERE post_checks.id=docs.id AND failures>0)
+ ORDER BY json_extract(value,'$.at') DESC LIMIT 1`)
   return handles.flatMap((h) => {
     const row = recent.get(h.toLowerCase(), from, to)
     if (!row) return []

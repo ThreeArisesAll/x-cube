@@ -75,6 +75,7 @@ const response = z.object({
 export type Identity = { id: string; handle: string }
 export type Peer = Identity & { strength: number }
 export type Page = {
+  changedName?: { handle: string; proof: string }
   badge?: 'individual' | 'none' | 'other' | 'conflict'
   observedIds: string[]
   posts: Post[]
@@ -288,6 +289,7 @@ export function parseTimeline(
     earlier: Post[] = [],
     accountPosts: Post[] = []
   const observed = new Set<string>()
+  const names = new Map<string, { handle: string; proof: string }>()
   for (const row of rows) {
     const parsed = status.safeParse(row)
     if (!parsed.success) {
@@ -315,7 +317,16 @@ export function parseTimeline(
       drop.context++
       continue
     }
-    if (!same(a.screen_name, expected.handle) || !checkIdentity(p, now)) {
+    if (!checkIdentity(p, now)) {
+      invalid++
+      continue
+    }
+    if (!same(a.screen_name, expected.handle)) {
+      if (!p.replying_to && snowflake(p.id) >= from) {
+        const key = a.screen_name.toLowerCase()
+        if (!names.has(key) || snowflake(names.get(key)!.proof) < snowflake(p.id))
+          names.set(key, { handle: a.screen_name, proof: p.id })
+      }
       invalid++
       continue
     }
@@ -443,6 +454,7 @@ export function parseTimeline(
     if (options.tracked) for (const p of uncertain) accountPosts.push({ ...p, region: 'overseas' })
   }
   return {
+    changedName: !account && names.size === 1 ? names.values().next().value : undefined,
     observedIds: [...observed],
     badge,
     rows: rows.length,

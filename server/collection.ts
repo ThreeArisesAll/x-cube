@@ -15,7 +15,7 @@ export function queueCollection(id: string, key?: string) {
       book = bookFor(id)
     const feeds = feedsFor(u, book).filter((f) => !key || f.key === key)
     requireThat(feeds.length, '未找到指定的采集来源。')
-    requireThat(!book.blocked, '自动采集已受保护暂停，请先重新核对订阅。')
+    requireThat(!book.blocked, '补充检索已受保护暂停，请先重新核对订阅。')
     for (const feed of feeds) {
       if ((book.running && keyOf(book.running) === feed.key) || feed.queued) continue
       if (feed.last && Date.now() - (feed.last.finished || 0) < minute) continue

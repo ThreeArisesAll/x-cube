@@ -817,6 +817,13 @@ export default function Rankings() {
         ? '极速飙升'
         : '全网热帖'
   const { status: collectionStatus } = useCollection()
+  const hotFeed = collectionStatus?.queue.find((feed) => feed.kind === 'hot')
+  const showSearch = w.liveBoard && !surge && ['all', 'likes'].includes(w.liveBoard.scope) && hotFeed
+  const warning = collectionStatus?.paused
+    ? '补充检索已暂停'
+    : collectionStatus?.enabled && hotFeed?.last?.status === 'failed'
+      ? '本轮热门检索失败'
+      : ''
   const controls = signal
     ? Object.fromEntries(
         Object.entries(signalLabels).map(([k, v]) => [
@@ -863,6 +870,12 @@ export default function Rankings() {
           ['all', 'likes'].includes(scope.scope) &&
           !surge &&
           message(' · 池外热门 {0} 条', integer(w.liveBoard.searchOnly))}
+        {showSearch && hotFeed.success && (
+          <>
+            {' '}
+            · {t('上次热搜核验')} {md(hotFeed.success)} {clock(hotFeed.success)}
+          </>
+        )}
       </small>
     </div>
   )
@@ -884,6 +897,19 @@ export default function Rankings() {
         </div>
         <h1>{t(label)}</h1>
         <p className="muted">{t(intro)}</p>
+        {showSearch && warning && (
+          <div className="line wrap small" role="status">
+            <A className="link" to="/settings#supplemental">
+              {t(warning)}
+            </A>
+            {hotFeed.success && (
+              <span>
+                {t('上次热搜核验')} {md(hotFeed.success)} {clock(hotFeed.success)}
+              </span>
+            )}
+            <span className="muted">{t('作者池和热门检索分别更新。')}</span>
+          </div>
+        )}
         <div className="between">
           <nav className="rank-tabs">
             {boards.map(([n, href, I], i) => (
