@@ -184,6 +184,13 @@ test('链接可访问，退出后数据不外泄，登录后工作区隔离', as
   const owner = (await call('state')).v.me
   const g = await call('invitation/' + group.id)
   assert.equal(g.v.group.name, '数据小组')
+  const separate = await fetch(base + '/api/connect', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{}',
+  })
+  assert.equal((await separate.json()).loggedIn, false)
+  assert.equal(separate.headers.get('set-cookie'), null)
   await call('session', { action: 'logout' })
   assert.equal((await call('state')).s, 401)
   assert.equal((await call('collection')).s, 401)

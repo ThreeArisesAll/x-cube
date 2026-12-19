@@ -14,6 +14,7 @@ export type Acquisition = Feed & {
   query: string
   reviewDate?: boolean
   verifyLinks?: boolean
+  profileLinks?: string[]
   patterns?: PatternSource[]
 }
 export type Batch = SourcePayload & {
@@ -29,13 +30,24 @@ export type Batch = SourcePayload & {
 const int = (n: unknown) =>
   typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 && n <= 1e13 ? n : null
 const minute = 60_000
+// A long observation gap can trigger a revisit, never an hourly leaderboard score.
+export function growing(p: Post) {
+  const last = p.history.at(-1)
+  if (!last) return false
+  const measured = velocity(p, last.at)
+  if (measured != null) return measured >= 300
+  const previous = p.history.findLast((s) => s.at <= last.at - 40 * minute)
+  // A late first sighting needs a second reading before a rate can be measured.
+  if (!previous) return last.at - p.at >= 6 * HOUR && last.views * HOUR >= 300 * (last.at - p.at)
+  return (last.views - previous.views) * HOUR >= 300 * (last.at - previous.at)
+}
 export function nextObservation(p: Post, now: number) {
   const age = now - p.at,
     observed = p.history.at(-1)?.at ?? p.fetched
   if (!original(p) || p.unavailableAt || age < 0 || age >= 7 * DAY) return Infinity
   if (p.hotOnly) return age < 3 * DAY ? observed + 6 * HOUR : Infinity
   if (p.form === '长文' && p.region === 'overseas') return observed + 12 * HOUR
-  const hourly = age < 6 * HOUR || (age < DAY && (velocity(p, observed) ?? 0) >= 300)
+  const hourly = age < 6 * HOUR || (age < DAY && growing(p))
   const gap = hourly
     ? HOUR
     : age < DAY
@@ -68,10 +80,8 @@ export function revisitSelection(
       const observed = p.history.at(-1)?.at ?? p.fetched
       const age = at - p.at,
         delay = at - observed
-      const speed = velocity(p, observed)
       const direct = tracking.has(p.handle.toLowerCase())
-      const engaged =
-        !p.hotOnly && p.region !== 'overseas' && age < DAY && (direct || (speed != null && speed >= 300))
+      const engaged = !p.hotOnly && p.region !== 'overseas' && age < DAY && (direct || growing(p))
       const dueAt = engaged ? observed + HOUR : nextObservation(p, at)
       if (dueAt - at > 8 * minute) return []
       const priority =
@@ -203,6 +213,7 @@ function taskFor(job: Acquisition) {
     schema
   )
 }
+class InvalidRows extends Error {}
 // The model's text is untrusted. Only parse complete records, even if the final line is truncated.
 function lines(raw: string) {
   const content = raw
@@ -232,7 +243,7 @@ function lines(raw: string) {
       bad++
     }
   }
-  if (!items.length) throw Error('未取得可解析的公开记录，本次没有改动数据。')
+  if (!items.length) throw new InvalidRows('未取得可解析的公开记录，本次没有改动数据。')
   return { items, bad }
 }
 function timeProblem(value: unknown, created: number) {
@@ -456,26 +467,31 @@ export function parseBatch(
     evidence: job.kind === 'profile' ? [...evidence.values()] : [],
   }
 }
-export async function acquire(job: Acquisition): Promise<Batch> {
-  if (job.verifyLinks && canVerifyLinks(job.kind)) {
-    const selection = { ...job, kind: job.kind }
-    const receipt = await grok('search', referenceQuery(selection))
-    const { items, bad } = lines(receipt.result)
-    const batch = await verifyReferences(items, selection)
-    return {
-      ...batch,
-      rejected: batch.rejected + bad,
-      calls: receipt.x_search_calls,
-      used: receipt.used_percent,
-      reset: Date.parse(receipt.reset),
-    }
-  }
-  const receipt = await grok('search', taskFor(job))
-  const parsed = parseBatch(receipt.result, job, Date.now())
-  return {
-    ...parsed,
+// A failed parse is not an empty search. Keep the original call count and quota
+// receipt, without retaining model text or replaying a paid-quota operation.
+export async function readSearchReceipt(
+  job: Acquisition,
+  receipt: Awaited<ReturnType<typeof grok>>,
+): Promise<Batch> {
+  const usage = {
     calls: receipt.x_search_calls,
     used: receipt.used_percent,
     reset: Date.parse(receipt.reset),
   }
+  try {
+    if (job.verifyLinks && canVerifyLinks(job.kind)) {
+      const { items, bad } = lines(receipt.result)
+      const batch = await verifyReferences(items, { ...job, kind: job.kind })
+      return { ...batch, rejected: batch.rejected + bad, ...usage }
+    }
+    return { ...parseBatch(receipt.result, job, Date.now()), ...usage }
+  } catch (e) {
+    if (!(e instanceof InvalidRows)) throw e
+    return { posts: [], rejected: 1, detail: e.message, ...usage }
+  }
+}
+export async function acquire(job: Acquisition): Promise<Batch> {
+  const query =
+    job.verifyLinks && canVerifyLinks(job.kind) ? referenceQuery({ ...job, kind: job.kind }) : taskFor(job)
+  return readSearchReceipt(job, await grok('search', query))
 }

@@ -146,6 +146,7 @@ export function createProfile(
     u.inviter = referrer.me.id
   }
   save(u)
+  if (revision() > 0) recordChanges({ posts: [], people: [] })
   if (!get('person', handle.toLowerCase()))
     put('person', handle.toLowerCase(), { handle, name: me.name, avatar: me.avatar, history: [] })
   return u
@@ -225,7 +226,7 @@ export function revision() {
 }
 type DeltaIds = { posts: string[]; people: string[] }
 const deltaRetention = 128
-function recordChanges(changes: DeltaIds) {
+export function recordChanges(changes: DeltaIds) {
   const next = revision() + 1
   put('meta', 'revision', next)
   put('delta', String(next), changes)

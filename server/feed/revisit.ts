@@ -1,8 +1,8 @@
 import { db, get, publishedSince, ingestBatch, transaction, markUnavailable } from '../store.ts'
-import { nextObservation } from '../sources.ts'
+import { growing, nextObservation } from '../sources.ts'
 import { snowflake } from '../ingest.ts'
 import { original } from '../../shared/analytics.ts'
-import { outsideTimeline } from '../pool.ts'
+import { originals, outsideTimeline } from '../pool.ts'
 import { DAY, HOUR, same } from '../../shared/types.ts'
 import type { Post } from '../../shared/types.ts'
 import { FeedError, postPath, readPublic, StatusNotFound } from './http.ts'
@@ -56,7 +56,7 @@ function register(p: Post, now: number) {
     return
   }
   // Leave time for the batched author sweep. Per-post lookups fill gaps in that sweep.
-  const grace = now - p.at < DAY ? 9 * minute : 0
+  const grace = now - p.at < DAY && !p.hotOnly && (now - p.at < 6 * HOUR || !growing(p)) ? 9 * minute : 0
   const expiry = expiresAt(p)
   upsert.run(p.id, Math.min(expiry, next + grace), expiry, priorityAt(p, now, next))
 }
@@ -72,6 +72,18 @@ export function planChecks(now: number) {
     db.prepare('DELETE FROM post_checks WHERE expires<=?').run(now)
     db.prepare('DELETE FROM check_runs WHERE at<?').run(now - 7 * DAY)
     db.prepare('DELETE FROM check_errors WHERE at<?').run(now - 7 * DAY)
+    // A busy post can already be scheduled for a four-hour visit. Never lift a retry hold.
+    const delayed = db
+      .prepare(
+        `SELECT c.id FROM docs INDEXED BY post_activity JOIN post_checks c ON c.id=docs.id
+      WHERE ${originals} AND json_extract(value,'$.at') BETWEEN ? AND ? AND json_extract(value,'$.views')>=1800
+      AND c.priority<100 AND c.failures=0 AND c.due>?`,
+      )
+      .all(now - DAY, now - 6 * HOUR, now)
+    for (const { id } of delayed) {
+      const p = get<Post>('post', String(id))
+      if (p?.source === sourceName && !p.hotOnly && p.region !== 'overseas' && growing(p)) register(p, now)
+    }
     if (!db.prepare('SELECT 1 FROM post_checks LIMIT 1').get()) {
       for (const p of publishedSince(now - 7 * DAY)) if (p.source === sourceName) register(p, now)
     } else if (

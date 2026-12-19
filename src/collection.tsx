@@ -25,7 +25,7 @@ type CollectionContextValue = {
 const CollectionContext = createContext<CollectionContextValue>(null!)
 export const useCollection = () => useContext(CollectionContext)
 
-export function CollectionProvider({ children }: { children: ReactNode }) {
+export function CollectionProvider({ children, publicData }: { children: ReactNode; publicData: boolean }) {
   const { w, reload } = useApp()
   const [status, store] = useState<CollectionStatus>()
   const [disconnected, fail] = useState(false)
@@ -34,30 +34,37 @@ export function CollectionProvider({ children }: { children: ReactNode }) {
     lastNotification = useRef(w.alerts[0]?.id)
   version.current = w.revision
   const refresh = useCallback(async () => {
-    if (reading.current || !w.me.id) return
+    if (reading.current || (!w.me.id && !publicData)) return
     reading.current = true
     try {
-      const next = await request<CollectionStatus>('collection')
-      store((prev) => (!prev || next.now >= prev.now ? next : prev))
+      if (w.me.id) {
+        const next = await request<CollectionStatus>('collection')
+        store((prev) => (!prev || next.now >= prev.now ? next : prev))
+        if (next.revision !== version.current) await reload()
+      } else {
+        const next = await request<{ revision: number }>('public')
+        if (next.revision !== version.current) await reload()
+      }
       fail(false)
-      if (next.revision !== version.current) await reload()
     } catch {
       fail(true)
     } finally {
       reading.current = false
     }
-  }, [w.me.id, reload])
+  }, [w.me.id, reload, publicData])
   useEffect(() => {
-    if (!w.me.id) return
+    if (!w.me.id && !publicData) return
     const poll = () => {
       if (document.visibilityState === 'visible') void refresh()
     }
     poll()
     const timer = setInterval(poll, 15000)
-    const reminders = setInterval(() => {
-      if (document.visibilityState === 'visible' || w.prefs.notifications)
-        void reload().catch(() => fail(true))
-    }, 300000)
+    const reminders = w.me.id
+      ? setInterval(() => {
+          if (document.visibilityState === 'visible' || w.prefs.notifications)
+            void reload().catch(() => fail(true))
+        }, 300000)
+      : undefined
     document.addEventListener('visibilitychange', poll)
     window.addEventListener('focus', poll)
     return () => {
@@ -66,7 +73,7 @@ export function CollectionProvider({ children }: { children: ReactNode }) {
       document.removeEventListener('visibilitychange', poll)
       window.removeEventListener('focus', poll)
     }
-  }, [w.me.id, w.prefs.notifications, w.watched.length, reload, refresh])
+  }, [w.me.id, w.prefs.notifications, w.watched.length, reload, refresh, publicData])
   useEffect(() => {
     const a = w.alerts[0]
     if (

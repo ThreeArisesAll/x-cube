@@ -231,7 +231,7 @@ test('各榜战绩按每张榜的定格期单独计次，同一期多条取最�
   assert.deepEqual([overall.gold, overall.silver, overall.bronze], [0, 1, 1])
   const photos = results.find((r) => r.name === '图片分类日榜')!
   assert.equal(photos.gold, 2)
-  assert.ok(photos.history[0].path.includes('channel=image'))
+  assert.equal(photos.history[0].path, '/rankings/daily/' + photos.history[0].date + '?board=image')
   assert.equal(results.find((r) => r.name === '帖子周榜')?.gold, 1)
   assert.ok(!results.find((r) => r.name === '教程分类日榜'))
   const own = researchView(w.me.id, w.providers, 'local', 'account')
@@ -306,4 +306,29 @@ test('未定格榜先排除非候选，再取足前百名和边界同分，保�
     'FxEmbed',
   )
   assert.deepEqual(boardRows([], late, key, false, 'all').map(byId), dailyPosts(full, at, key).map(byId))
+})
+
+test('往期分享和战绩链接包含榜种、定格日和分类，周榜日期落在周一', async () => {
+  const { dailyRoute, dailyLink } = await import('../shared/dailyLink.ts')
+  for (const kind of ['posts', 'accounts', 'articles'] as const) {
+    for (const week of [true, false]) {
+      const day = '2026-12-18'
+      const link = dailyLink(kind, day, week, kind === 'accounts' ? 'growth' : 'dark')
+      const url = new URL('/zh-CN' + link, 'http://localhost')
+      const result = dailyRoute(url.pathname, url.search)!
+      assert.equal(result.kind, kind)
+      assert.equal(result.params.get('date'), week ? '2026-12-14' : day)
+      assert.equal(result.params.get('period'), week ? 'week' : null)
+      assert.equal(result.params.get('channel'), !week && kind === 'posts' ? 'dark' : null)
+      assert.equal(result.params.get('board'), !week && kind === 'accounts' ? 'growth' : null)
+    }
+  }
+  assert.equal(
+    dailyLink('posts', '2026-12-18', false, 'article'),
+    '/rankings/daily/2026-12-18?board=longform',
+  )
+  assert.equal(dailyRoute('rankings/daily', '?board=longform')!.filter, '?channel=article')
+  assert.equal(dailyRoute('rankings/daily', '?board=toString')!.filter, '')
+  assert.equal(dailyRoute('rankings/daily/2026-02-31', '')!.filter, '')
+  assert.equal(dailyRoute('rankings/accounts', ''), undefined)
 })

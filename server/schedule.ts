@@ -1,3 +1,4 @@
+import { audience } from './audience.ts'
 import { channels, defaultCeiling, defaultQuery } from '../shared/collection.ts'
 import type {
   Backfill,
@@ -127,7 +128,8 @@ export function plan(u: UserData, book: Book, feed: FeedState, now: number, pool
   }
   const task: Acquisition = { kind, target, from: from[kind], to: now, handles: [], targets: [], query }
   if (kind === 'lookup') task.query = target
-  if (kind === 'patterns') task.patterns = patternSources(publishedSince(now - 30 * DAY), now)
+  if (kind === 'patterns')
+    task.patterns = patternSources(publishedSince(now - 30 * DAY), now, audience(now).member)
   if (kind === 'timeline') {
     task.handles = [target]
     task.to = book.timeline!.remaining[0].to

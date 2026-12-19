@@ -47,3 +47,51 @@ test('暂停期间在本地调整旧排期，保留失败截止时间，追赶�
   assert.ok(jobs.slice(2).every((j) => j.id.startsWith('19')))
   assert.equal(db.prepare('SELECT count(*) n FROM check_runs').get()!.n, 0)
 })
+
+test('长间隔增长恢复小时回访，不计作实测飙升，冷却及纯热搜不提前', async () => {
+  const { nextObservation } = await import('../server/sources.ts')
+  const { pace } = await import('../shared/analytics.ts')
+  const { normalized } = await import('../server/ingest.ts')
+  const now = Date.now() - 2000
+  const post = normalized(
+    {
+      id: '780011',
+      handle: 'test',
+      at: now - 14 * HOUR,
+      fetched: now,
+      views: 5000,
+      text: '核对增长',
+      history: [{ at: now - 4 * HOUR, views: 3800 }],
+    },
+    'FxEmbed',
+    now,
+  )
+  assert.equal(dueFor(post), now + HOUR)
+  function dueFor(p: typeof post) {
+    return nextObservation(p, now)
+  }
+  assert.equal(
+    dueFor({ ...post, history: [{ at: now - 4 * HOUR, views: 3801 }, post.history.at(-1)!] }),
+    now + 4 * HOUR,
+  )
+  assert.equal(dueFor({ ...post, hotOnly: true }), now + 6 * HOUR)
+  assert.equal(dueFor({ ...post, history: [post.history.at(-1)!] }), now + HOUR)
+  assert.equal(dueFor({ ...post, at: now - 25 * HOUR }), now + 24 * HOUR)
+  assert.equal(
+    dueFor({
+      ...post,
+      history: [...post.history.slice(0, 1), { at: now - HOUR, views: 4999 }, post.history.at(-1)!],
+    }),
+    now + 4 * HOUR,
+  )
+  assert.equal(dueFor({ ...post, unavailableAt: now }), Infinity)
+  assert.equal(pace(post, now), null)
+  ingest({ posts: [post] }, 'FxEmbed')
+  trackObserved([post.id], now)
+  const select = () => db.prepare('select due,priority from post_checks where id=?').get(post.id)!
+  assert.equal(select().due, now + HOUR)
+  db.prepare('update post_checks set priority=1,due=? where id=?').run(now + 4 * HOUR, post.id)
+  planChecks(now)
+  assert.equal(select().due, now + HOUR)
+  assert.ok(Number(select().priority) >= 100)
+})

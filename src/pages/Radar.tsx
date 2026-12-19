@@ -245,18 +245,25 @@ function Topic() {
     </>
   )
 }
+function intervalText(row: EvidenceRow['focused']) {
+  const pp = (v: number) => sign(Number((v * 100).toFixed(1)))
+  return row.low == null || row.high == null || row.diff == null
+    ? t('样本不足')
+    : pp(row.diff) + ' (' + pp(row.low) + ' ～ ' + pp(row.high) + ')'
+}
+
 function Evidence() {
   const { w } = useApp()
   const [axis, choose] = useState<Axis>('structure')
-  const [patterns, setPatterns] = useState<EvidenceRow[]>()
+  const [result, setPatterns] = useState<{ axis: Axis; rows: EvidenceRow[] }>()
+  const patterns = result?.axis === axis ? result.rows : undefined
   const [error, fail] = useState('')
   useEffect(() => {
     let active = true
-    setPatterns(undefined)
     fail('')
     request<EvidenceRow[]>('evidence?axis=' + axis)
       .then((rows) => {
-        if (active) setPatterns(rows)
+        if (active) setPatterns({ axis, rows })
       })
       .catch((e) => {
         if (active) fail(e.message)
@@ -287,34 +294,63 @@ function Evidence() {
       ) : !patterns ? (
         <p className="muted">{t('正在计算同作者对比…')}</p>
       ) : null}
+      <p className="muted small">
+        {t(
+          '差异与 95% 区间均为百分点。赛道内用 AI 相关词筛选并剔除推广。粉丝不足一万组只统计有公开粉丝数的作者。',
+        )}
+      </p>
+      <div className="radar-evidence">
+        {patterns
+          ?.filter((p) => p.examples.length > 0 || ['多用', '少用', '先看看'].includes(p.tier))
+          .map((p) => (
+            <Box key={p.name} title={p.name} extra={<Tag>{t(p.tier)}</Tag>}>
+              <div className="stack-sm">
+                <div>
+                  {t('赛道内非推广')} · {p.focused.n} {t('位作者')} · {intervalText(p.focused)}
+                </div>
+                {p.smallConfirmed && <span className="good">{t('小号也成立')}</span>}
+                {p.examples.map((example) => (
+                  <A key={example.id} className="link line" to={'/insight/' + example.id}>
+                    @{example.handle} · {fmt(example.views)} · {example.ratio.toFixed(1)}×
+                  </A>
+                ))}
+                {!p.examples.length && <small className="muted">{t('暂无符合条件的证据帖')}</small>}
+              </div>
+            </Box>
+          ))}
+      </div>
       <div className="table-scroll">
         <table>
           <thead>
             <tr>
-              {['标签', '近 7 天帖子', '作者', '可比作者', '同作者差异', '95% 区间', '本周中位浏览'].map(
-                (v) => (
-                  <th key={v}>{t(v)}</th>
-                ),
-              )}
+              {[
+                '标签',
+                '近 7 天帖子',
+                '作者',
+                '全部作品',
+                '赛道内非推广',
+                '粉丝不足一万',
+                '判断',
+                '本周中位浏览',
+              ].map((v) => (
+                <th key={v}>{t(v)}</th>
+              ))}
             </tr>
           </thead>
           <tbody>
             {patterns?.map((p) => (
-              <tr key={p.name}>
+              <tr key={p.name} className={p.tier === '仅统计' ? 'muted' : ''}>
                 <td>{p.name}</td>
                 <td>{p.count}</td>
                 <td>{p.authors}</td>
-                <td>{p.n}</td>
-                <td>
-                  {p.diff != null && p.n >= 10
-                    ? sign(Math.round(p.diff * 100)) + ' 个百分点'
-                    : t('样本不足')}
-                </td>
-                <td>
-                  {p.low != null && p.high != null
-                    ? Math.round(p.low * 100) + '% ～ ' + Math.round(p.high * 100) + '%'
-                    : '—'}
-                </td>
+                {[p, p.focused, p.small].map((s, i) => (
+                  <td key={i}>
+                    {s.n} {t('位作者')}
+                    <br />
+                    {intervalText(s)}
+                  </td>
+                ))}
+                <td>{t(p.tier)}</td>
                 <td>{fmt(p.median)}</td>
               </tr>
             ))}
@@ -583,12 +619,11 @@ function Overview({ loading }: { loading: boolean }) {
               }
             >
               <div className="stack-sm">
-                {r.style && (
-                  <p>
-                    「{r.style.name}」有 {r.style.measured} 条可比，其中 {r.style.winners} 条跑赢作者平时。
-                  </p>
-                )}
-                <small className="muted">按浏览量选取同话题作品，每位作者一条。</small>
+                <small className="muted">
+                  {t(
+                    r.rows.length ? '按相对作者平时的浏览倍数排序，每位作者一条。' : '暂无符合条件的证据帖',
+                  )}
+                </small>
                 {r.rows.map((p) => (
                   <MiniPost key={p.id} p={p} detail={false} />
                 ))}

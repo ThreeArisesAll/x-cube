@@ -13,7 +13,14 @@ for (const target of ['chrome', 'firefox']) {
     for (const file of ['content.js', 'settings.js', 'worker.js']) {
       files[file] = strToU8(readFileSync('extension/' + file, 'utf8').replaceAll('chrome.', 'browser.'))
     }
-    manifest.browser_specific_settings = { gecko: { id: 'local-polyglot@xworkshop.local' } }
+    manifest.browser_specific_settings = {
+      gecko: {
+        id: 'local-polyglot@xworkshop.local',
+        strict_min_version: '140.0',
+        data_collection_permissions: { required: ['personalCommunications', 'websiteContent'] },
+      },
+      gecko_android: { strict_min_version: '142.0' },
+    }
     files['manifest.json'] = strToU8(JSON.stringify(manifest, null, 2))
   }
   writeFileSync('public/downloads/polyglot-' + target + '.zip', zipSync(files))

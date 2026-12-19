@@ -1,4 +1,5 @@
-import { same } from '../shared/types.ts'
+import { audience } from './audience.ts'
+import { same, DAY } from '../shared/types.ts'
 import type { Post, Workshop } from '../shared/types.ts'
 import { classify } from '../shared/analytics.ts'
 import { topics, topicOf } from '../shared/radar.ts'
@@ -17,23 +18,27 @@ const byTopic = db.prepare(
 )
 const earliest = db.prepare(`SELECT ${published} AS at,json_extract(value,'$.handle') AS handle
   FROM docs INDEXED BY post_subject WHERE ${pool} AND ${subject}=? AND ${published}<=?
-  ORDER BY ${published},id DESC LIMIT 1`)
+  ORDER BY ${published},id DESC`)
 const unlabelled = db.prepare(`SELECT value FROM docs INDEXED BY post_subject WHERE ${pool}
   AND ${subject}='' AND ${published}<=? ORDER BY ${published},id DESC`)
 
 // The comparison has a finite window, but the first observation spans the full local archive.
 export function withOrigins(groups: Topic[], before: number) {
   if (!groups.length) return groups
+  const group = audience(before + 14 * DAY)
   const names = new Map(groups.map((t) => [t.name, t]))
   for (const t of groups) {
-    const row = earliest.get(t.name, before)
-    if (row && Number(row.at) < t.first) {
+    for (const row of earliest.iterate(t.name, before)) {
+      if (Number(row.at) >= t.first) break
+      if (!group.member(String(row.handle))) continue
       t.first = Number(row.at)
       t.starter = String(row.handle)
+      break
     }
   }
   for (const raw of unlabelled.iterate(before)) {
     const post = JSON.parse(String(raw.value)) as Post
+    if (!group.member(post.handle)) continue
     const t = names.get(topicOf({ ...classify(post), ...post }))
     if (t && post.at < t.first) {
       t.first = post.at
@@ -48,9 +53,11 @@ export function discussion(
   days: number,
   excludeSelf = false,
 ) {
+  const group = audience(w.dataAt)
   const rows: Post[] = []
   for (const raw of byTopic.iterate(name)) {
     const p = JSON.parse(String(raw.value)) as Post
+    if (!group.member(p.handle)) continue
     if (excludeSelf && same(p.handle, w.me.handle)) continue
     const classified = { ...classify(p), ...p }
     if (topicOf(classified) === name) rows.push(classified)

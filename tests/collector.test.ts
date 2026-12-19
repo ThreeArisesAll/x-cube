@@ -881,3 +881,29 @@ test('每天 07:30 自动提炼，单次失败保留证据，次日只执行一�
   assert.equal(calls, 3)
   configure(id, { enabled: false })
 })
+test('有检索回执但没有有效行时保留实际调用数和失败状态，不写内容、不重放', async () => {
+  const { readSearchReceipt } = await import('../server/sources.ts')
+  const id = make()
+  const feed = statusFor(id, now).queue.find((f) => f.kind === 'hot')!
+  queueCollection(id, feed.key)
+  const before = revision()
+  const receipt = { ...(await good()), result: '没有可解析的行', x_search_calls: 11 }
+  const r = await collectNext(
+    id,
+    { check: good, collect: (j) => readSearchReceipt({ ...j, verifyLinks: true }, receipt) },
+    () => now,
+  )
+  assert.equal(r?.status, 'failed')
+  assert.equal(r?.calls, 11)
+  assert.equal(r?.quota, 2)
+  assert.equal(r?.rejected, 1)
+  assert.match(r!.detail, /未取得可解析/)
+  assert.equal(revision(), before)
+  assert.equal(claim(id, now + minute), undefined)
+  const empty = await readSearchReceipt(
+    { ...job, kind: 'discovery', verifyLinks: true },
+    { ...receipt, result: '[]' },
+  )
+  assert.equal(empty.rejected, 0)
+  assert.equal(empty.calls, 11)
+})

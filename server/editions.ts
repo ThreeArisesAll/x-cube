@@ -1,3 +1,4 @@
+import { audience } from './audience.ts'
 import type { Person, Edition, Post } from '../shared/types.ts'
 import { DAY, dateKey, weekKey } from '../shared/types.ts'
 import { dailyWindow } from '../shared/analytics.ts'
@@ -29,7 +30,9 @@ function lock(cutoff: number, asOf: number | null, now: number) {
   const pool = asOf
     ? Array.from(published.iterate(range.from, range.to), (r) => JSON.parse(String(r.value)) as Post)
     : []
-  const people = asOf ? all<Person>('person') : []
+  const group = asOf ? audience(asOf) : undefined
+  const included = group ? group.select(pool, 'all', false) : []
+  const people = group ? all<Person>('person').filter((p) => group.member(p.handle)) : []
   for (const weekly of includeWeek ? [false, true] : [false]) {
     const { key } = dailyWindow(day, weekly)
     const id = (weekly ? 'week-' : 'day-') + key
@@ -50,9 +53,9 @@ function lock(cutoff: number, asOf: number | null, now: number) {
       put('edition', id, missed)
       continue
     }
-    const edition = makeEdition(people, pool, asOf, day, weekly, Math.max(cutoff, asOf))
+    const edition = makeEdition(people, included, asOf, day, weekly, Math.max(cutoff, asOf))
     put('edition', id, edition)
-    const winners = boardWinners(edition, pool)
+    const winners = boardWinners(edition, included)
     for (const u of all<UserData>('user')) {
       const hits = winners.get(u.me.handle.toLowerCase())
       if (!hits) continue

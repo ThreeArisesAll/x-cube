@@ -1,3 +1,4 @@
+import { dailyRoute } from '../shared/dailyLink'
 import { t } from './core'
 import { useState, useEffect, lazy, Suspense, useCallback, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -123,8 +124,8 @@ function pageRequest(pathname: string, search: string) {
   if (creator) return 'creator/' + creator[1]
   const entry = part.match(/^insight\/(\d{5,23})$/)
   if (entry) return 'entry/' + entry[1]
-  const daily = part.match(/^rankings\/daily(?:\/(accounts|articles))?$/)
-  if (daily) return 'daily-board/' + (daily[1] || 'posts') + '?filter=' + encodeURIComponent(search)
+  const daily = dailyRoute(part, search)
+  if (daily) return 'daily-board/' + daily.kind + '?filter=' + encodeURIComponent(daily.filter)
   if (part === '') return 'research/brief'
   if (part === 'drafts') return 'writing-view'
   if (part === 'studio') return 'writing-view?filter=' + encodeURIComponent(search)
@@ -289,7 +290,7 @@ function App() {
         logout,
       }}
     >
-      <CollectionProvider>
+      <CollectionProvider publicData={route.startsWith('public/')}>
         <OnRoute />
         <Suspense fallback={<Busy />}>
           <Routes>
@@ -305,9 +306,9 @@ function App() {
               <Route path="rankings/articles" element={<Rankings />} />
               <Route path="rankings/accounts" element={<Rankings />} />
               <Route path="rankings/signals" element={<Rankings />} />
-              <Route path="rankings/daily" element={<Rankings />} />
-              <Route path="rankings/daily/accounts" element={<Rankings />} />
-              <Route path="rankings/daily/articles" element={<Rankings />} />
+              <Route path="rankings/daily/:date?" element={<Rankings />} />
+              <Route path="rankings/daily/accounts/:date?" element={<Rankings />} />
+              <Route path="rankings/daily/articles/:date?" element={<Rankings />} />
               <Route path="insight/:id" element={<Details />} />
               <Route path="u/:handle" element={<Details />} />
               <Route path="rankings/accounts/:handle" element={<Details />} />

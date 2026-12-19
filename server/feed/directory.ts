@@ -1,11 +1,13 @@
+import { originals } from '../pool.ts'
+import { directoryAt, rememberDirectory, type DirectoryEntry } from '../directoryEvidence.ts'
 import { z } from 'zod'
 import { parseLink, snowflake } from '../ingest.ts'
 import { HOUR, DAY, same } from '../../shared/types.ts'
 import { seedAuthor, setFeed } from './roster.ts'
-import { transaction, db, put, get } from '../store.ts'
+import { transaction, db, put, get, recordChanges } from '../store.ts'
 import PQueue from 'p-queue'
 
-const account = z.object({ handle: z.string().regex(/^\w{1,15}$/) })
+const account = z.object({ handle: z.string().regex(/^\w{1,15}$/), track: z.string().max(50).nullish() })
 const identity = z.object({ url: z.string(), created_at: z.string(), id: z.string(), account })
 export function directoryRows(body: unknown, now: number, age = DAY) {
   const { rows } = z.object({ rows: z.array(z.unknown()).max(30) }).parse(body)
@@ -83,11 +85,46 @@ export async function publicProof(handle: string, signal?: AbortSignal, start = 
   const data = await readDirectory('account/' + handle, signal, start)
   return directoryRows({ rows: data.top }, Date.now(), 30 * DAY).find((p) => same(p.handle, handle))?.id
 }
+export async function directoryProfile(handle: string, signal?: AbortSignal, start = Date.now()) {
+  if (!/^\w{1,15}$/.test(handle)) throw Error('无效作者')
+  const data = await readDirectory('account/' + handle, signal, start)
+  if (!data?.account) return null
+  const info = account
+    .extend({
+      track: z.string().nullable(),
+      is_blue: z.boolean().optional(),
+      suspected_limited: z.boolean().optional(),
+      status: z.string().optional(),
+    })
+    .parse(data.account)
+  if (!same(handle, info.handle)) throw Error('目录作者不符')
+  return info
+}
+// Only send handles already observed on public original posts to the public directory.
+export function directoryCandidates(now: number, already: Set<string>) {
+  const candidates = db.prepare(`WITH top AS MATERIALIZED (
+ SELECT rowid AS rid, json_extract(value,'$.views') AS views FROM docs INDEXED BY post_activity
+ WHERE ${originals} AND json_extract(value,'$.at') BETWEEN ? AND ?
+ AND json_extract(value,'$.region') IS NOT 'overseas'
+ AND json_extract(value,'$.views')>=10000
+ ORDER BY views DESC,rowid LIMIT 400)
+ SELECT lower(json_extract(value,'$.handle')) AS handle FROM top JOIN docs ON docs.rowid=top.rid
+ WHERE json_extract(value,'$.source')='FxEmbed'
+ GROUP BY handle ORDER BY max(views) DESC,handle LIMIT 200`)
+  const known = directoryAt(db, now)
+  const recent = get<Record<string, number>>('meta', 'directory-checked') ?? {}
+  return candidates
+    .all(now - DAY, now)
+    .map((r) => String(r.handle))
+    .filter((h) => !already.has(h) && !known.has(h) && !(recent[h] > now - 7 * DAY))
+}
 export async function refreshDirectory(signal: AbortSignal) {
   const now = Date.now()
   let issue: string | undefined
   const leads = new Map<string, { handle: string; id: string }>()
   const ranked = new Set<string>()
+  const members: DirectoryEntry[] = []
+  const checked = new Map<string, number>()
   const read = (path: string) => readDirectory(path, signal, now)
   try {
     for (const track of ['', 'ai', 'finance', 'media', 'crypto']) {
@@ -97,17 +134,34 @@ export async function refreshDirectory(signal: AbortSignal) {
       ]) {
         const query = new URLSearchParams({ hours, sort, limit: '30' })
         if (track) query.set('track', track)
-        for (const row of directoryRows(await read('hot?' + query), now))
-          leads.set(row.handle.toLowerCase(), row)
+        const body = await read('hot?' + query)
+        const entries = directoryRows(body, now)
+        const handles = new Set(entries.map((row) => row.handle.toLowerCase()))
+        for (const row of entries) leads.set(row.handle.toLowerCase(), row)
+        for (const raw of body.rows) {
+          const parsed = identity.safeParse(raw)
+          if (parsed.success && handles.has(parsed.data.account.handle.toLowerCase()))
+            members.push({ handle: parsed.data.account.handle, track: parsed.data.account.track ?? null })
+        }
       }
     }
     for (const by of ['views', 'posts', 'gain']) {
       const raw = await read('rank?when=today&by=' + by + '&limit=50')
       const data = z.object({ rows: z.array(z.object({ account })).max(50) }).parse(raw)
-      for (const item of data.rows) ranked.add(item.account.handle.toLowerCase())
+      for (const item of data.rows) {
+        ranked.add(item.account.handle.toLowerCase())
+        members.push({ handle: item.account.handle, track: item.account.track ?? null })
+      }
     }
     const known = db.prepare('SELECT userId,proof FROM feed_authors WHERE handle=?')
     let lookups = 0
+    const confirmed = new Set(members.map((m) => m.handle.toLowerCase()))
+    for (const handle of directoryCandidates(now, confirmed).slice(0, 4)) {
+      lookups++
+      const info = await directoryProfile(handle, signal, now)
+      checked.set(handle, Date.now())
+      if (info) members.push({ handle, track: info.track })
+    }
     for (const handle of ranked) {
       if (leads.has(handle) || known.get(handle) || lookups >= 8) continue
       lookups++
@@ -119,6 +173,18 @@ export async function refreshDirectory(signal: AbortSignal) {
   }
   if (signal.aborted) return
   transaction(() => {
+    if (checked.size) {
+      const past = get<Record<string, number>>('meta', 'directory-checked') ?? {}
+      put(
+        'meta',
+        'directory-checked',
+        Object.fromEntries([...Object.entries(past).filter(([, t]) => t > now - 7 * DAY), ...checked]),
+      )
+    }
+    if (members.length) {
+      rememberDirectory(db, members, Date.now())
+      recordChanges({ posts: [], people: [] })
+    }
     for (const { handle, id } of leads.values())
       seedAuthor(handle, null, id, '蓝不住 lanbuzhu.org', 70, now)
     const promote = db.prepare('UPDATE feed_authors SET priority=max(priority,68) where handle=?')

@@ -1,3 +1,4 @@
+import { dailyLink } from '../../shared/dailyLink'
 import { BoardHonors } from '../components/BoardHonors'
 import { useState } from 'react'
 import { useLocation, useParams } from 'react-router-dom'
@@ -5,6 +6,8 @@ import { Lightbulb, PenLine, Quote, ScanSearch, Sparkles, TrendingUp } from 'luc
 import {
   A,
   useApp,
+  request,
+  useJob,
   useQuery,
   fmt,
   times,
@@ -136,7 +139,7 @@ export function PostDetail({ p, historyOpen = false }: { p: Post; historyOpen?: 
           </span>
         )}
         {daily > 0 && (
-          <A className="link" to={'/rankings/daily?date=' + dateKey(p.at)}>
+          <A className="link" to={dailyLink('posts', dateKey(p.at))}>
             {t('该日样本第')} {daily} {t('名 →')}
           </A>
         )}
@@ -240,13 +243,11 @@ export function StyleAudit({ text }: { text: string }) {
   )
 }
 export function ArticleView({ p }: { p: Post }) {
-  const { w } = useApp(),
+  const { w, reload } = useApp(),
     [show, set] = useState(false)
+  const { busy, error, run } = useJob()
   const q = quality(p, w.posts, w.dataAt),
-    actions = articleActions(
-      p,
-      w.posts.filter((x) => x.form === '长文'),
-    ),
+    actions = articleActions(p, w.posts, w.dataAt),
     duration = p.article ? Math.ceil(p.article.length / 420) : null
   return (
     <div className="stack">
@@ -317,6 +318,52 @@ export function ArticleView({ p }: { p: Post }) {
           {q ? '本地对照样本 ' + q.count + ' 篇。' : ''}
           {t('指标只反映相对互动表现。内容评分需另做正文体检。')}
         </p>
+        {p.rating ? (
+          <section className="inset stack-sm">
+            <b>
+              {t('内容评分')} · {p.rating.grade} · {p.rating.total}/70
+            </b>
+            <small className="muted">
+              SuperGrok · {p.rating.excerpt ? t('节选') : t('公开文字段落')} · {md(p.rating.at)}{' '}
+              {clock(p.rating.at)}
+            </small>
+            {['信息密度', '原创深度', '实操价值', '论证严谨'].map((title, i) => (
+              <div key={title}>
+                <b>
+                  {t(title)} {p.rating!.scores[i]} / {i < 2 ? 20 : 15}
+                </b>
+                <p>{p.rating!.notes[i]}</p>
+              </div>
+            ))}
+          </section>
+        ) : (
+          p.articleReadAt &&
+          p.article &&
+          p.article.length >= 200 &&
+          w.me.id &&
+          w.providers.grok &&
+          !p.unavailableAt && (
+            <div className="stack-sm">
+              <p className="muted small">
+                {t(
+                  '按需将公开文字段落交给 SuperGrok，最多取首、中、尾共 3000 字。内容评分不改变榜单名次。',
+                )}
+              </p>
+              <Button
+                busy={busy}
+                onClick={() =>
+                  run(async () => {
+                    await request('article-rating/' + p.id, {})
+                    await reload()
+                  })
+                }
+              >
+                {t('评估内容 · 70 分制')}
+              </Button>
+              {error && <p className="bad">{error}</p>}
+            </div>
+          )
+        )}
         {p.article ? (
           <>
             <Button onClick={() => set(!show)}>{t('AI 味自检')}</Button>
@@ -488,6 +535,18 @@ export function PersonPage({ handle }: { handle: string }) {
         sub={'@' + handle + ' · ' + (profile?.field || '公开账号')}
         side={<Watch handle={handle} full />}
       />
+      {w.authorScope && w.authorScope !== 'expanded' && (
+        <p className="inset small">
+          {t(
+            {
+              ai: 'AI 赛道作者，参与实时账号榜和推文榜。',
+              all: '全部话题作者，参与推文榜和日榜，不参与 AI 账号榜。',
+              discovery: '扩展库作者。热门作品可以单独进入推文榜。',
+              excluded: '这个作者已从本机榜单排除。',
+            }[w.authorScope],
+          )}
+        </p>
+      )}
       <Box>
         <div className="stack">
           <div className="between">
@@ -566,10 +625,7 @@ export function PersonPage({ handle }: { handle: string }) {
               <summary className="link">{t('查看历史名次')}</summary>
               {achievements.items.map((a) => (
                 <div className="between list-row" key={a.postId}>
-                  <A
-                    to={'/rankings/daily?date=' + a.date + (period === 'week' ? '&period=week' : '')}
-                    className="link"
-                  >
+                  <A to={dailyLink('posts', a.date, period === 'week')} className="link">
                     {a.date} · #{a.rank}
                   </A>
                   <span>

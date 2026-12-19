@@ -51,7 +51,27 @@ export type BatchRow = {
   sample: string[]
   issue: string
 }
+export type LeaderSnapshot = {
+  method: 'tracked-search'
+  comparisons: Record<
+    'likes' | 'expanded' | 'withoutDirectory' | 'latest',
+    { total: number; ids: string[] }
+  >
+  observed: number
+  at: number
+  mode: 'auto' | 'list' | 'expanded'
+  total: number
+  top: {
+    id: string
+    handle: string
+    views: number | null
+    observed: number
+    source: string
+    entry: 'tracked' | 'search' | 'likes' | 'expanded' | 'directory'
+  }[]
+}
 export type CoverageSample = {
+  selected: number | null
   observed: number
   at: number
   posts: number
@@ -103,7 +123,9 @@ export type Coverage = {
     attempted: number
   }
   lastHour: { added: number; checked: number; changed: number }
+  selected: Coverage['ranking']
   ranking: {
+    hotOnly: number
     accountPosts: number
     foreign: number
     at: number

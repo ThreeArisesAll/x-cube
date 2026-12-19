@@ -1,14 +1,27 @@
+import { RankingPool } from './RankingPool'
 import { useEffect, useState, useCallback } from 'react'
 import { Network, Pause, Play, RefreshCw, ChevronRight, ArrowUpRight } from 'lucide-react'
 import { A, integer, md, clock, request, useApp, useJob, t, message } from '../core'
-import { Tag, Box, Button, Busy } from './ui'
-import { dailyTarget, type Coverage } from '../../shared/coverage'
+import { Tag, Box, Button, Busy, Modal } from './ui'
+import type { Coverage, LeaderSnapshot } from '../../shared/coverage'
 import './coverage.css'
 
+const variants = {
+  likes: '千赞对照',
+  withoutDirectory: '只用原跟踪池与搜索',
+  latest: '加目录并使用最新读数',
+  expanded: '扩展库',
+}
 export function CoveragePanel() {
   const { w } = useApp(),
     [info, set] = useState<Coverage>(),
     [offline, fail] = useState(false)
+  const [record, openRecord] = useState<LeaderSnapshot>()
+  const [comparison, choose] = useState<keyof typeof variants>('likes')
+  const control = record?.comparisons?.[comparison]
+  const matches = record?.top.slice(0, 20).map((p) => control?.ids.indexOf(p.id) ?? -1) ?? []
+  const overlap = matches.filter((n) => n >= 0 && n < 20).length
+  const exact = matches.filter((n, i) => n === i).length
   const { run, error, busy } = useJob()
   const refresh = useCallback(async () => {
     try {
@@ -43,7 +56,7 @@ export function CoveragePanel() {
         )}
       </Box>
     )
-  const { plan, roster, ranking, lastHour, lastDay, recent, now } = info
+  const { plan, roster, selected: ranking, lastHour, lastDay, recent, now } = info
   const cooling = !!plan.cooldown && plan.cooldown > now
   const timelinesPaused = (plan.timelineUntil ?? 0) > now
   const detailsPaused = (plan.detailsUntil ?? 0) > now
@@ -61,7 +74,7 @@ export function CoveragePanel() {
             ? '等待启动'
             : '运行中'
   const peak = Math.max(1, ...ranking.byHour)
-  const strength = (ranking.posts * 100) / dailyTarget
+  const strength = info.ranking.posts ? (ranking.posts * 100) / info.ranking.posts : 0
   const time = (at: number) => md(at) + ' ' + clock(at)
   const stamp = plan.lastDrop
   const lagText = (ms: number) =>
@@ -104,7 +117,7 @@ export function CoveragePanel() {
       <div className="stack">
         <div className="coverage-head">
           <div className="coverage-kpi">
-            <div className="muted small">{t('近 24 小时中文原创与引用')}</div>
+            <div className="muted small">{t('默认榜 · 近 24 小时中文原创与引用')}</div>
             <A className="coverage-total" to="/rankings?window=24h">
               {integer(ranking.posts)}
               <ArrowUpRight size={19} />
@@ -149,7 +162,7 @@ export function CoveragePanel() {
           </div>
         </div>
         <div className="coverage-progress stack-xs">
-          <A className="link small" to="/rankings/accounts?window=24h&board=posts">
+          <A className="link small" to="/rankings/accounts?window=24h&board=posts&scope=all">
             {message(
               '账号榜含各语种原创和引用 {0} 条，其中外文 {1} 条。仅由热门搜索收录的帖子不计入账号榜。',
               integer(ranking.accountPosts),
@@ -158,16 +171,21 @@ export function CoveragePanel() {
           </A>
           <div className="between small">
             <b>
-              {t('数量对照')} · {strength.toFixed(1)}%
+              {message(
+                '跟踪作品 {0} 条 · 池外热门 {1} 条',
+                integer(ranking.posts - ranking.hotOnly),
+                integer(ranking.hotOnly),
+              )}
             </b>
-            <span className="muted">
-              {t('原站历史观测值')} {integer(dailyTarget)} · {t('仅比较数量，未核对集合重合率')}
-            </span>
+            <A className="link" to="/rankings?window=24h&scope=expanded">
+              {message('扩展库 {0} 条 · 默认榜占 {1}%', integer(info.ranking.posts), strength.toFixed(1))}
+            </A>
           </div>
           <div className="coverage-track">
             <i style={{ width: Math.min(100, strength) + '%' }} />
           </div>
         </div>
+        {w.me.owner && <RankingPool />}
         <div className="coverage-numbers">
           {[
             ['过去一小时新增', lastHour.added],
@@ -260,7 +278,8 @@ export function CoveragePanel() {
                     <tr>
                       {[
                         '数据截至',
-                        '帖子',
+                        '当期公开榜',
+                        '扩展库',
                         '作者',
                         '时间线与原帖',
                         '实测增速',
@@ -276,6 +295,23 @@ export function CoveragePanel() {
                     {info.samples.map((s) => (
                       <tr key={s.observed}>
                         <td>{time(s.at)}</td>
+                        <td>
+                          {s.selected == null ? (
+                            '—'
+                          ) : (
+                            <button
+                              className="link"
+                              disabled={busy}
+                              onClick={() =>
+                                run(async () =>
+                                  openRecord(await request<LeaderSnapshot>('coverage/ranks/' + s.observed)),
+                                )
+                              }
+                            >
+                              {integer(s.selected)} · {t('查看')}
+                            </button>
+                          )}
+                        </td>
                         <td>{integer(s.posts)}</td>
                         <td>{integer(s.authors)}</td>
                         <td>{integer(s.native)}</td>
@@ -293,6 +329,89 @@ export function CoveragePanel() {
             )}
           </div>
         </details>
+        {record && (
+          <Modal
+            title={t('曝光榜历史前百') + ' · ' + time(record.at)}
+            close={() => openRecord(undefined)}
+            wide
+          >
+            <p className="muted small">{t('按当期真实读数封存，点开作品可对照当前数据。')}</p>
+            {control && (
+              <div className="stack-sm">
+                <div className="actions">
+                  <label>
+                    {t('同一时刻的本地对照榜')}{' '}
+                    <select
+                      value={comparison}
+                      onChange={(e) => choose(e.target.value as keyof typeof variants)}
+                    >
+                      {Object.entries(variants).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {t(v)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <small>
+                    {message(
+                      '对照榜共 {0} 条 · 前 20 重合 {1} 条 · 同位 {2} 条',
+                      integer(control.total),
+                      String(overlap),
+                      String(exact),
+                    )}
+                  </small>
+                </div>
+                <small className="muted">
+                  {t('仅比较本机的不同筛选规则。对照名次为空表示未进对照榜前百。')}
+                </small>
+              </div>
+            )}
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    {[
+                      '名次',
+                      ...(control ? ['对照名次'] : []),
+                      '作者',
+                      '曝光数',
+                      '观测时间',
+                      '入榜依据',
+                      '来源',
+                    ].map((k) => (
+                      <th key={k}>{t(k)}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {record.top.map((r, i) => (
+                    <tr key={r.id}>
+                      <td>{i + 1}</td>
+                      {control && <td>{control.ids.indexOf(r.id) + 1 || '—'}</td>}
+                      <td>
+                        <A to={'/insight/' + r.id}>@{r.handle}</A>
+                      </td>
+                      <td>{r.views == null ? '—' : integer(r.views)}</td>
+                      <td>{time(r.observed)}</td>
+                      <td>
+                        {t(
+                          {
+                            tracked: '跟踪池',
+                            directory: '目录佐证',
+                            search: '热门检索',
+                            likes: '千赞补充',
+                            expanded: '扩展库',
+                          }[r.entry],
+                        )}
+                      </td>
+                      <td>{r.source}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Modal>
+        )}
         <details>
           <summary className="link small">{t('查看筛选和批次记录')}</summary>
           <div className="stack-sm mt">

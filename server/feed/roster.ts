@@ -7,7 +7,7 @@ import { sumExclusions, exclusions } from '../../shared/coverage.ts'
 import { nextObservation } from '../sources.ts'
 import type { FeedPlan } from '../../shared/coverage.ts'
 
-import { db, get, ingestBatch, put, transaction, all, user, requireThat } from '../store.ts'
+import { db, get, ingestBatch, put, transaction, all, user, requireThat, revision } from '../store.ts'
 import type { UserData } from '../store.ts'
 import { DAY, HOUR, same } from '../../shared/types.ts'
 import type { Post } from '../../shared/types.ts'
@@ -470,5 +470,25 @@ export function setFeed(change: Partial<FeedPlan>) {
   put('meta', 'feed-status', { ...state, ...change })
 }
 export function activate(value: boolean) {
-  transaction(() => setFeed({ enabled: value }))
+  transaction(() => {
+    if (value && !get('meta', 'ranking-policy')) {
+      put('meta', 'ranking-policy', { mode: 'auto', ai: [], general: [], excluded: [] })
+      put('meta', 'revision', revision() + 1)
+    }
+    setFeed({ enabled: value })
+  })
+}
+
+// Candidates for the next public profile check, never a source of current metrics.
+export function profileLinks(handles: string[], from: number, to: number) {
+  const recent = db.prepare(`SELECT value FROM docs INDEXED BY post_author WHERE collection='post'
+ AND lower(json_extract(value,'$.handle'))=? AND json_extract(value,'$.source')='FxEmbed'
+ AND json_extract(value,'$.unavailableAt') IS NULL AND json_extract(value,'$.at') BETWEEN ? AND ?
+ AND json_extract(value,'$.type') IN ('原创','引用') ORDER BY json_extract(value,'$.at') DESC LIMIT 1`)
+  return handles.flatMap((h) => {
+    const row = recent.get(h.toLowerCase(), from, to)
+    if (!row) return []
+    const p = JSON.parse(String(row.value)) as Post
+    return [p.url]
+  })
 }

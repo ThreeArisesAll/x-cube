@@ -13,6 +13,7 @@
     "build": "tsc --noEmit && node scripts/extension.ts && vite build",
     "check": "tsc --noEmit",
     "snapshot": "node scripts/snapshot.ts",
+    "compare": "node scripts/compare.ts",
     "test": "npm run build && node --test tests/*.test.ts",
     "xwm": "node scripts/xwm.ts",
     "extension": "node scripts/extension.ts",

@@ -1,3 +1,5 @@
+import { dailyLink, dailyRoute } from '../../shared/dailyLink'
+import { useGo } from '../core'
 import { useCollection, jobTime } from '../collection'
 import {
   boardNames,
@@ -108,9 +110,8 @@ function Author({ p }: { p: Post }) {
         <Avatar name={p.name} src={p.avatar} size={32} />
         <b className="ellipsis">{p.name}</b>
       </A>
-      <span>·</span>
       <span className="nowrap">
-        {md(p.at)} {clock(p.at)}
+        · {md(p.at)} {clock(p.at)}
       </span>
       <span className="nowrap">· {t(p.form)}</span>
     </div>
@@ -144,12 +145,16 @@ function RankedPost({
           ? '新帖预估 / 时'
           : '每小时增速'
         : metrics[sort as Metric]
-  const classes = article
-    ? articleActions(
-        p,
-        w.posts.filter((p) => p.form === '长文'),
-      )
-    : tags(p, w.dataAt)
+  if (!p.handle)
+    return (
+      <article className="rank-row box">
+        <div className="line">
+          <Position index={i} />
+          {t('该账号未公开')}
+        </div>
+      </article>
+    )
+  const classes = article ? articleActions(p, w.posts, w.dataAt) : tags(p, w.dataAt)
   const grade = article ? quality(p, w.posts, w.dataAt) : null
   const details = '/rankings/articles/' + p.id
   return (
@@ -166,6 +171,35 @@ function RankedPost({
               {t('降序排列，')}
               {p.name} {t('的这条帖子以')} {integer(n)} {t('排在第')} {i + 1}{' '}
               {t('名。数值相同时先比较曝光，再比较帖子编号。')}
+              {w.liveBoard && (
+                <>
+                  <br />
+                  {t(
+                    {
+                      tracked: '跟踪池',
+                      directory: '目录佐证',
+                      likes: '千赞补充',
+                      search: '热门检索',
+                      expanded: '扩展库',
+                    }[w.liveBoard.basis[p.id].kind],
+                  )}{' '}
+                  · {t('观测时间')} {md(w.liveBoard.basis[p.id].observed)}{' '}
+                  {clock(w.liveBoard.basis[p.id].observed)} · {p.source}
+                  {w.liveBoard.basis[p.id].hotAt && (
+                    <>
+                      <br />
+                      {t('首次命中热搜')} {md(w.liveBoard.basis[p.id].hotAt!)}{' '}
+                      {clock(w.liveBoard.basis[p.id].hotAt!)}
+                    </>
+                  )}
+                  {w.liveBoard.basis[p.id].kind === 'search' && w.liveBoard.scope === 'all' && (
+                    <>
+                      <br />
+                      {t('仅靠热搜入榜的帖子，发布后 72 小时内约每 6 小时更新一次。')}
+                    </>
+                  )}
+                </>
+              )}
             </p>
             <p>{t('榜单只覆盖本地已收录的样本。指标未取到时显示「—」。')}</p>
           </Help>
@@ -190,7 +224,7 @@ function RankedPost({
             {p.title && <p className="muted clamp">{p.text}</p>}
           </>
         ) : (
-          <Expand text={p.text} lines={view === 'list' ? 2 : 3} n={105} />
+          <Expand text={p.text} lines={view === 'list' ? 2 : 3} />
         )}
       </div>
       <div className="rank-bottom stack-xs">
@@ -205,13 +239,26 @@ function RankedPost({
           {article && (
             <A to={details + '#ai-report'}>
               <Tag tone="plain">
-                {grade ? (grade.projected ? t('预估分') : t('质量分')) + ' ' + grade.score : t('查看详情')}
+                {p.rating
+                  ? t('内容评分') + ' ' + p.rating.grade + ' ' + p.rating.total + '/70'
+                  : grade
+                    ? (grade.projected ? t('预估分') : t('质量分')) + ' ' + grade.score
+                    : t('查看详情')}
               </Tag>
             </A>
           )}
         </div>
         <Stats post={p} />
-        <PostActions p={p} from={article ? 'rankings-art-row' : 'rankings-hot-row'} />
+        <PostActions
+          p={p}
+          from={
+            article
+              ? 'rankings-art-row'
+              : w.liveBoard?.basis[p.id]?.kind === 'search'
+                ? 'rankings-hot-row'
+                : 'rankings-row'
+          }
+        />
       </div>
     </article>
   )
@@ -231,43 +278,50 @@ function AccountRows({ data, label }: { data: ReturnType<typeof rankAccounts>; l
     )
   return (
     <div className="cols-3 account-ranks">
-      {data.map(({ person: p, views, value, followers, pair, posts }, i) => (
-        <div key={p.handle} className={'box rank-person ' + (i < 3 ? 'podium-' + i : '')}>
-          <Position index={i} />
-          <Avatar name={p.name} src={p.avatar} size={36} />
-          <div className="grow">
-            <A to={'/rankings/accounts/' + p.handle} className="line">
-              <b className="ellipsis">{p.name}</b>
-            </A>
-            <div className="small muted">
-              @{p.handle} · {fmt(followers)} {t('粉丝')}
-            </div>
+      {data.map(({ person: p, views, value, followers, pair, posts }, i) =>
+        !p.handle ? (
+          <div key={'withheld-' + i} className="box rank-person">
+            <Position index={i} />
+            {t('该账号未公开')}
           </div>
-          <div className="right">
-            <b className="lg pink">{integer(value)}</b> <span className="small">{t(label)}</span>
-            <div className="small muted">
-              {pair && (label === '涨粉数' || label === '涨粉') ? (
-                <span
-                  title={
-                    md(pair.from) + ' ' + clock(pair.from) + ' 至 ' + md(pair.to) + ' ' + clock(pair.to)
-                  }
-                >
-                  {integer(pair.before)} → {integer(pair.after)}
-                </span>
-              ) : label === '总曝光' || label === '总流量数' ? (
-                <>
-                  {t('发帖数')} {integer(posts)}
-                </>
-              ) : (
-                <>
-                  {t('总曝光')} {fmt(views)}
-                </>
-              )}
+        ) : (
+          <div key={p.handle} className={'box rank-person ' + (i < 3 ? 'podium-' + i : '')}>
+            <Position index={i} />
+            <Avatar name={p.name} src={p.avatar} size={36} />
+            <div className="grow">
+              <A to={'/rankings/accounts/' + p.handle} className="line">
+                <b className="ellipsis">{p.name}</b>
+              </A>
+              <div className="small muted">
+                @{p.handle} · {fmt(followers)} {t('粉丝')}
+              </div>
             </div>
+            <div className="right">
+              <b className="lg pink">{integer(value)}</b> <span className="small">{t(label)}</span>
+              <div className="small muted">
+                {pair && (label === '涨粉数' || label === '涨粉') ? (
+                  <span
+                    title={
+                      md(pair.from) + ' ' + clock(pair.from) + ' 至 ' + md(pair.to) + ' ' + clock(pair.to)
+                    }
+                  >
+                    {integer(pair.before)} → {integer(pair.after)}
+                  </span>
+                ) : label === '总曝光' || label === '总流量数' ? (
+                  <>
+                    {t('发帖数')} {integer(posts)}
+                  </>
+                ) : (
+                  <>
+                    {t('总曝光')} {fmt(views)}
+                  </>
+                )}
+              </div>
+            </div>
+            <Watch handle={p.handle} />
           </div>
-          <Watch handle={p.handle} />
-        </div>
-      ))}
+        ),
+      )}
     </div>
   )
 }
@@ -437,13 +491,25 @@ function Signals({ rows, kind }: { rows: Signal[]; kind: string }) {
 }
 function Daily() {
   const { w } = useApp(),
-    [q, patch] = useQuery(),
-    { pathname: path, search } = useLocation()
-  if (w.daily && w.daily.search !== search) return <Busy />
-  const board = path.endsWith('/accounts') ? 'accounts' : path.endsWith('/articles') ? 'articles' : 'posts'
+    go = useGo(),
+    { pathname, search } = useLocation()
+  const route = dailyRoute(pathname, search)
+  if (!route) return <NoData>{t('这期没有样本。')}</NoData>
+  if (w.daily && (w.daily.kind !== route.kind || w.daily.search !== route.filter)) return <Busy />
+  const { kind: board, params: q } = route
   const weekly = q.get('period') === 'week',
     date = q.get('date') || dateKey(w.dataAt),
     channel = q.get('channel') || 'all'
+  const category = q.get('board') || channel
+  const patch = (choice: { date?: string | null; board?: string; channel?: string }) =>
+    go(
+      dailyLink(
+        board,
+        choice.date === null ? undefined : (choice.date ?? q.get('date') ?? undefined),
+        weekly,
+        choice.board ?? choice.channel ?? category,
+      ),
+    )
   const range = dailyWindow(Number.isFinite(dayAt(date)) ? date : dateKey(w.dataAt), weekly),
     now = dateKey(w.dataAt)
   const locked = w.daily ? w.daily.locked : findEdition(w.editions, range.key, weekly)
@@ -451,13 +517,14 @@ function Daily() {
   const accounts = w.daily?.accounts ?? editionAccounts(w, range.key, weekly, q.get('board') === 'growth')
   const step = weekly ? 7 * DAY : DAY
   const view = [
-    ['帖子日榜', ''],
-    ['帖子周榜', '?period=week'],
-    ['账号日榜', '/accounts'],
-    ['涨粉周榜', '/accounts?period=week'],
-    ['长文日榜', '/articles'],
-    ['长文周榜', '/articles?period=week'],
-  ]
+    ['帖子日榜', 'posts'],
+    ['帖子周榜', 'posts'],
+    ['账号日榜', 'accounts'],
+    ['涨粉周榜', 'accounts'],
+    ['长文日榜', 'articles'],
+    ['长文周榜', 'articles'],
+  ] as const
+  const archive = Object.groupBy(w.daily?.issues ?? [], (d) => d.slice(0, 7))
   const champions = w.daily?.champions ?? recentWinners(w, range.key, weekly, board === 'articles', channel)
   const last = findEdition(w.editions, dateKey(range.from - step), weekly)
   const prior = w.daily
@@ -483,11 +550,7 @@ function Daily() {
         {view.map(([label, suffix], i) => (
           <A
             key={label}
-            to={
-              '/rankings/daily' +
-              suffix +
-              (q.get('date') ? (suffix.includes('?') ? '&' : '?') + 'date=' + date : '')
-            }
+            to={dailyLink(suffix, q.get('date') ?? undefined, i % 2 === 1)}
             className={
               'btn ' +
               (i === ['posts', 'accounts', 'articles'].indexOf(board) * 2 + Number(weekly) ? 'primary' : '')
@@ -565,14 +628,16 @@ function Daily() {
             {champions.map((x) => (
               <button className="stack-xs" onClick={() => patch({ date: x.date })} key={x.date}>
                 <small className="muted">{x.date}</small>
-                <b>{x.p.name}</b>
-                {x.first && <Tag>首次夺冠</Tag>}
+                <b>{x.p.handle ? x.p.name : t('该账号未公开')}</b>
+                {x.p.handle && x.first && <Tag>首次夺冠</Tag>}
                 {!x.locked && <small className="muted">重建</small>}
-                <Tag tone="warn">
-                  {board === 'articles'
-                    ? fmt(x.p.bookmarks) + ' ' + t('收藏')
-                    : fmt(x.p.views) + ' ' + t('曝光')}
-                </Tag>
+                {x.p.handle && (
+                  <Tag tone="warn">
+                    {board === 'articles'
+                      ? fmt(x.p.bookmarks) + ' ' + t('收藏')
+                      : fmt(x.p.views) + ' ' + t('曝光')}
+                  </Tag>
+                )}
               </button>
             ))}
           </div>
@@ -597,6 +662,29 @@ function Daily() {
         </div>
       ) : (
         <NoData>{t('这期没有样本。')}</NoData>
+      )}
+      {Object.keys(archive).length > 0 && (
+        <Box title={t('往期')}>
+          <div className="stack">
+            {Object.entries(archive).map(([month, dates]) => (
+              <div className="stack-sm" key={month}>
+                <h3>{month}</h3>
+                <nav className="actions">
+                  {dates!.map((d) => (
+                    <A
+                      key={d}
+                      to={dailyLink(board, d, weekly, category)}
+                      className={'btn sm ' + (d === range.key ? 'primary' : '')}
+                      aria-current={d === range.key ? 'page' : undefined}
+                    >
+                      {d}
+                    </A>
+                  ))}
+                </nav>
+              </div>
+            ))}
+          </div>
+        </Box>
       )}
     </>
   )
@@ -663,7 +751,7 @@ export default function Rankings() {
   )
   const comparable =
     w.liveBoard?.measured ?? (surge ? w.posts.filter((p) => measuredSurge(p, at)).length : 0)
-  const rows = useMemo(
+  const candidates = useMemo(
     () =>
       account || signal || daily
         ? []
@@ -676,12 +764,14 @@ export default function Rankings() {
               window: win,
               action,
               articles: article,
+              allContributors: article,
               q: q.get('q') || '',
               channel: q.get('channel') || 'all',
               structure: q.get('structure') || '',
             }),
     [w, article, key],
   )
+  const rows = article ? candidates.slice(0, zone === 'overseas' ? 100 : 50) : candidates
   const label = account
     ? accountLabels[board] || '获评数'
     : signal
@@ -746,10 +836,36 @@ export default function Rankings() {
         : { hot: '全网热帖', surge: '极速飙升' }
   const signals = w.signals.filter((s) => s.kind === tab && at - s.at <= (windows[win] || 720) * HOUR)
   const authors = article
-    ? Object.values(Object.groupBy(rows, (p) => p.handle))
+    ? Object.values(Object.groupBy(candidates, (p) => p.handle.toLowerCase()))
         .map((ps) => ({ p: ps![0], count: ps!.length, score: sum(ps!, (p) => score(p, sort, at)) }))
         .sort((a, b) => b.count - a.count || b.score - a.score)
     : []
+  const poolOptions = scope && scope.mode !== 'expanded' && (
+    <div className="between">
+      <Segments<string>
+        value={scope.scope === 'likes' && (account || surge || scope.mode === 'list') ? 'all' : scope.scope}
+        items={
+          account || surge || scope.mode === 'list'
+            ? {
+                all: account || surge ? '跟踪池' : '跟踪池与热搜',
+                ai: 'AI 赛道',
+                expanded: '扩展库',
+              }
+            : { all: '跟踪池与热搜', likes: '跟踪池与千赞', ai: 'AI 赛道', expanded: '扩展库' }
+        }
+        onChange={(value) => patch({ scope: value })}
+      />
+      <small className="muted">
+        {scope.scope === 'expanded'
+          ? t('包含由公开提及和引用发现的作者')
+          : t(scope.mode === 'list' ? '按指定名单' : '本机识别的作者范围')}
+        {w.liveBoard &&
+          ['all', 'likes'].includes(scope.scope) &&
+          !surge &&
+          message(' · 池外热门 {0} 条', integer(w.liveBoard.searchOnly))}
+      </small>
+    </div>
+  )
   return (
     <div className="rankings stack-sm">
       <header className="rank-head box">
@@ -834,6 +950,7 @@ export default function Rankings() {
             <Signals key={tab} rows={signals} kind={tab} />
           ) : (
             <>
+              {account && poolOptions}
               {account && ['replies', 'received'].includes(board) && (
                 <Segments
                   value={board}
@@ -848,12 +965,19 @@ export default function Rankings() {
                       <span className="line">
                         <SlidersHorizontal size={15} className="accent" />
                         {t('筛选与排序')}
+                        {scope && scope.scope !== 'all' && (
+                          <Tag>
+                            {t({ likes: '跟踪池与千赞', ai: 'AI 赛道', expanded: '扩展库' }[scope.scope])}
+                          </Tag>
+                        )}
+                        {offset > 0 && <Tag>{integer(offset + 1)}</Tag>}
                         {(q.get('sort') || action || q.get('q')) && <Tag>{action || scores[sort]}</Tag>}
                       </span>
                       <ChevronDown size={16} />
                     </button>
                     {open && (
                       <div className="stack-sm box-pad">
+                        {poolOptions}
                         <div className="between">
                           <Segments items={scores} value={sort} onChange={(sort) => patch({ sort })} />
                           <Segments value={view} items={{ card: '卡片', list: '列表' }} onChange={show} />
@@ -907,26 +1031,59 @@ export default function Rankings() {
                             {t('怎么算的')}
                           </A>
                         </div>
+                        {w.liveBoard && w.liveBoard.total > 20 && (
+                          <form
+                            key={offset}
+                            className="actions rank-jump"
+                            onSubmit={(e) => {
+                              e.preventDefault()
+                              toggle(false)
+                              jump(Number(new FormData(e.currentTarget).get('rank')))
+                            }}
+                          >
+                            {offset > 0 && (
+                              <Button size="sm" type="button" onClick={() => jump(1)}>
+                                {t('回到榜首')}
+                              </Button>
+                            )}
+                            <span className="muted small">{t('从第')}</span>
+                            <input
+                              name="rank"
+                              type="number"
+                              className="fit"
+                              aria-label={t('起始名次')}
+                              min={1}
+                              max={w.liveBoard.total}
+                              defaultValue={offset + 1}
+                              required
+                            />
+                            <span className="muted small">{t('名开始')}</span>
+                            <Button size="sm" type="submit">
+                              {t('跳转')}
+                            </Button>
+                          </form>
+                        )}
+
+                        <div className="rank-tip actions small muted">
+                          <Tag>
+                            <Sparkles />
+                            {t('每条都能拆')}
+                          </Tag>
+                          {t('点任意一条上的「拆解」，看一份爆款拆解报告')}{' '}
+                          <b className="line accent">
+                            <ScanSearch size={14} />
+                            {t('为什么爆')}
+                          </b>
+                          {t('开头、结构、角度，每一点配原文句子')}{' '}
+                          <b className="line accent">
+                            <Quote size={14} />
+                            {t('怎么转')}
+                          </b>
+                          {t('转发素材充足时可分析引用策略和填空模板')}
+                        </div>
                       </div>
                     )}
                   </section>
-                  <div className="rank-tip actions small muted">
-                    <Tag>
-                      <Sparkles />
-                      {t('每条都能拆')}
-                    </Tag>
-                    {t('点任意一条上的「拆解」，看一份爆款拆解报告')}{' '}
-                    <b className="line accent">
-                      <ScanSearch size={14} />
-                      {t('为什么爆')}
-                    </b>
-                    {t('开头、结构、角度，每一点配原文句子')}{' '}
-                    <b className="line accent">
-                      <Quote size={14} />
-                      {t('怎么转')}
-                    </b>
-                    {t('转发素材充足时可分析引用策略和填空模板')}
-                  </div>
                 </>
               )}
               <div id="rank-results" />
@@ -966,37 +1123,6 @@ export default function Rankings() {
                         </>
                       )}
                     </p>
-                    {w.liveBoard && w.liveBoard.total > 20 && (
-                      <form
-                        key={offset}
-                        className="actions rank-jump"
-                        onSubmit={(e) => {
-                          e.preventDefault()
-                          jump(Number(new FormData(e.currentTarget).get('rank')))
-                        }}
-                      >
-                        {offset > 0 && (
-                          <Button size="sm" type="button" onClick={() => jump(1)}>
-                            {t('回到榜首')}
-                          </Button>
-                        )}
-                        <span className="muted small">{t('从第')}</span>
-                        <input
-                          name="rank"
-                          type="number"
-                          className="fit"
-                          aria-label={t('起始名次')}
-                          min={1}
-                          max={w.liveBoard.total}
-                          defaultValue={offset + 1}
-                          required
-                        />
-                        <span className="muted small">{t('名开始')}</span>
-                        <Button size="sm" type="submit">
-                          {t('跳转')}
-                        </Button>
-                      </form>
-                    )}
                     {surge && (
                       <p className="small muted">
                         {comparable} 条有相隔 40–90 分钟的浏览快照 · 新帖不足一小时仅能推算 · 前 5%

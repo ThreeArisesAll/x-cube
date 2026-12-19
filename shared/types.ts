@@ -2,7 +2,16 @@ export type Metric = 'views' | 'likes' | 'reposts' | 'replies' | 'bookmarks' | '
 export type Metrics = Record<Metric, number | null>
 export type Format = '纯文字' | '视频' | '图片' | '长文'
 export type Sample = { at: number; views: number; source?: string } & Partial<Omit<Metrics, 'views'>>
+export type ArticleRating = {
+  scores: [number, number, number, number]
+  notes: string[]
+  total: number
+  grade: 'S' | 'A' | 'B' | 'C'
+  excerpt: boolean
+  at: number
+}
 export type Post = Metrics & {
+  rating?: ArticleRating
   analysis?: { structure: string; opening: string; closing: string; subject: string; promotional: boolean }
   id: string
   handle: string
@@ -126,6 +135,7 @@ export type Revenue = {
 export type Evidence = { type: string; at: number; url: string; summary: string }
 export type Visibility = { at: number; checks: Record<string, string>; note: string; evidence?: Evidence[] }
 export type Preferences = {
+  rankRegistration?: boolean
   goal?: string
   healthGoal?: string
   email?: string
@@ -212,17 +222,33 @@ export type Workshop = {
     examples: string[]
   }
   daily?: import('./editions').DailyBoard
+  authorScope?: 'all' | 'ai' | 'discovery' | 'excluded' | 'expanded'
   authorBoards?: Record<'day' | 'week', ReturnType<typeof import('./analytics').appearances>>
   selectedRank?: { id: string; rank: number }
   insight?: { related: Post[]; quotes: Post[] }
   research?: import('./research').Research
   collectionView?: { posts: number; authors: number; baselines: number }
   liveAccounts?: {
+    mode: 'auto' | 'list' | 'expanded'
+    scope: 'all' | 'ai' | 'expanded' | 'likes'
     search: string
     total: number
     rows: ReturnType<typeof import('./analytics').rankAccounts>
   }
   liveBoard?: {
+    mode: 'auto' | 'list' | 'expanded'
+    scope: 'all' | 'ai' | 'expanded' | 'likes'
+    basis: Record<
+      string,
+      {
+        kind: import('./coverage.ts').LeaderSnapshot['top'][number]['entry']
+        hotAt?: number
+        observed: number
+      }
+    >
+    admitted: number
+    ai: number
+    searchOnly: number
     search: string
     total: number
     offset: number

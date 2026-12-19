@@ -27,7 +27,7 @@ import {
   LayoutGrid,
   Database,
 } from 'lucide-react'
-import { A, lang, t, useApp, useLocal, integer } from '../core'
+import { A, loginForCurrent, lang, t, useApp, useLocal, integer } from '../core'
 import { lastSnap, sum } from '../../shared/analytics'
 import { same } from '../../shared/types'
 import { Avatar, Modal } from './ui'
@@ -175,11 +175,11 @@ export function Topbar({ guest = false }: { guest?: boolean }) {
       <div className="top-actions">
         {guest ? (
           <>
-            <A to="/tools">{t('运营工具')}</A>
+            {!w && <A to="/tools">{t('运营工具')}</A>}
             {display}
-            <A to="/login" className="btn primary sm">
+            <a href={w ? loginForCurrent() : '/' + lang + '/login'} className="btn primary sm">
               {t('登录')}
-            </A>
+            </a>
           </>
         ) : (
           <>
@@ -264,18 +264,9 @@ export function Shell() {
       </A>
     </div>
   ))
-  if (!w.me.id)
-    return (
-      <div className="guest-shell">
-        <Topbar guest />
-        <main id="main" className="public-wrap">
-          <Outlet />
-        </main>
-      </div>
-    )
   return (
     <div className={collapsed ? 'shell collapsed' : 'shell'}>
-      <Topbar />
+      <Topbar guest={!w.me.id} />
       <div className="frame">
         <aside className="rail">
           <nav aria-label={t('主导航')}>{links}</nav>

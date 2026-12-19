@@ -244,7 +244,7 @@ test('高频作者分段续读，前后窗口相接后停止翻页，保留新�
 test('热门搜索只接受在公开原帖中验证过的千赞中文作品，未核实数字不会进入排行', async () => {
   const { verifyReferences } = await import('../server/feed/references.ts')
   const rows = [post(11), post(12), post(13)]
-  const items = rows.map((p) => [p.url, new Date(p.created_timestamp * 1000).toISOString(), '摘要', '原创'])
+  const items = rows.map((p) => [p.url])
   const result = await verifyReferences(
     items,
     { kind: 'hot', from: now - DAY, to: now, handles: [] },
@@ -261,6 +261,8 @@ test('热门搜索只接受在公开原帖中验证过的千赞中文作品，�
   assert.equal(result.posts[0].source, 'FxEmbed')
   assert.equal(result.posts[0].id, rows[0].id)
   assert.equal(result.rejected, 2)
+  assert.match(result.detail, /未满千赞 1 项/)
+  assert.match(result.detail, /未核到原创或引用 1 项/)
 })
 
 test('完整榜单计数与前 100 名相互独立，筛选、窗口与后续增量和全量计算相同', async () => {
@@ -1616,12 +1618,14 @@ test('账号指标的证据只能来自名单内作者，使用原帖的账号�
   )
   assert.equal(wrong.people.length, 0)
   assert.equal(wrong.rejected, 1)
+  assert.match(wrong.detail, /无可核实链接 1 项/)
+  assert.match(wrong.detail, /原帖编号或作者不符 1 项/)
 })
 test('作者轮巡逐条核验时间和本人，只留原创或引用，同一作者最多三条，不打千赞搜索标记', async () => {
   const { verifyReferences } = await import('../server/feed/references.ts')
   const task = { kind: 'discovery' as const, handles: [who.handle], from: now - DAY, to: now }
   const samples = [0, 1, 2, 3, 4].map((n) => post(124070 + n))
-  const lines = samples.map((s) => [s.url, new Date(s.created_at).toISOString(), '原创'])
+  const lines = samples.map((s) => [s.url])
   const requested: string[] = []
   const result = await verifyReferences(lines, task, async (path) => {
     requested.push(path)
@@ -1956,4 +1960,32 @@ test('公开池接手已知检索链接，复查正文和引用关系，避免�
     rankPosts([read(0), read(1), read(2), read(3)], Date.now()).map((p) => p.id),
     [read(3).id, read(0).id],
   )
+})
+test('账号指标只为检索缺失的作者核实已有公开链接，资料必须是本轮原帖返回的真实读数', async () => {
+  const { verifyReferences } = await import('../server/feed/references.ts')
+  const p = post(123703)
+  const task = {
+    kind: 'profile' as const,
+    from: now - DAY,
+    to: now,
+    handles: [who.handle],
+    profileLinks: [p.url.replace(who.handle, 'Other'), p.url, post(123706).url],
+  }
+  const paths: string[] = []
+  const read = async (path: string) => {
+    paths.push(path)
+    return { code: 200, status: { ...p, author: { ...author, followers: 67890 } } }
+  }
+  const r = await verifyReferences([], task, read)
+  assert.equal(r.people.length, 1)
+  assert.equal(r.rejected, 0)
+  assert.equal(r.people[0].history.at(-1)?.followers, 67890)
+  assert.match(r.detail, /1\/1 位通过历史原帖链接/)
+  assert.equal(r.posts.length, 0)
+  const v = await verifyReferences([[p.url, new Date(p.created_at).toISOString(), '原创']], task, read)
+  assert.equal(v.people.length, 1)
+  assert.doesNotMatch(v.detail, /历史原帖链接/)
+  assert.equal(paths.length, 2)
+  assert.equal((await verifyReferences([], { ...task, from: now - 1 }, read)).people.length, 0)
+  assert.equal(paths.length, 2)
 })

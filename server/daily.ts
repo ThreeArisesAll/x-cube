@@ -1,3 +1,4 @@
+import { audience } from './audience.ts'
 import { DAY, dateKey, dayAt } from '../shared/types.ts'
 import type { Workshop, Post, Edition, Person } from '../shared/types.ts'
 import { channelMatches, dailyWindow, growthLeaders, isChinese, rankAccounts } from '../shared/analytics.ts'
@@ -34,16 +35,23 @@ export function periodCandidates(
 ) {
   const { from, to, freeze } = dailyWindow(day, weekly)
   if (at > freeze) {
-    const rows = periodPosts(day, weekly)
+    const rows = audience(at).select(periodPosts(day, weekly), 'all', false)
     return visible ? rows.flatMap((p) => visible(p) ?? []) : rows
   }
+  const { member } = audience(at)
   const rows: Post[] = []
   for (const row of byViews.iterate(from, Math.min(to, at))) {
     // Include every tie at the cutoff. The shared sorter breaks ties by the full status ID.
     if (rows.length >= 100 && row.views !== rows.at(-1)!.views) break
     const post = JSON.parse(String(readPost.get(row.ref!)!.value)) as Post
     const candidate = visible ? visible(post) : post
-    if (candidate && channelMatches(candidate, channel) && isChinese(candidate.text)) rows.push(candidate)
+    if (
+      candidate &&
+      member(candidate.handle) &&
+      channelMatches(candidate, channel) &&
+      isChinese(candidate.text)
+    )
+      rows.push(candidate)
   }
   return rows
 }
@@ -59,7 +67,9 @@ export function boardRows(
   const board = articles ? 'articles' : weekly || !Object.hasOwn(boardNames, channel) ? 'all' : channel
   const posts = edition
     ? (edition.posts[board] || []).flatMap((pid) => get<Post>('post', pid) ?? [])
-    : (articles ?? periodCandidates(day, weekly, at, board))
+    : articles
+      ? audience(at).select(articles, 'all', false)
+      : periodCandidates(day, weekly, at, board)
   return editionPosts({ people: [], posts, dataAt: at, editions }, day, weekly, !!articles, board)
 }
 export function boardAccounts(
@@ -70,11 +80,12 @@ export function boardAccounts(
   growth: boolean,
 ) {
   const locked = findEdition(editions, day, weekly)
+  const group = locked ? null : audience(at)
   const people = locked
     ? (growth || weekly ? locked.growth : locked.impact).flatMap(
         (a) => get<Person>('person', a.handle.toLowerCase()) ?? [],
       )
-    : all<Person>('person')
+    : all<Person>('person').filter((p) => group!.member(p.handle))
   if (locked) return editionAccounts({ people, posts: [], dataAt: at, editions }, day, weekly, growth)
   const { from, to, freeze } = dailyWindow(day, weekly)
   if (weekly || growth)
@@ -117,7 +128,18 @@ export function dailyView(
   const channel = !weekly && Object.hasOwn(boardNames, key) ? key : 'all'
   const editions = all<Edition>('edition').filter((e) => e.weekly === weekly)
   const locked = findEdition(editions, range.key, weekly)
-  const summary: DailyBoard = { kind, search, rows: [], accounts: [], champions: [] }
+  const summary: DailyBoard = {
+    kind,
+    search,
+    rows: [],
+    accounts: [],
+    champions: [],
+    issues: editions
+      .filter((e) => e.state !== 'missing')
+      .map((e) => e.key)
+      .sort()
+      .reverse(),
+  }
   if (locked)
     summary.locked = {
       state: locked.state,

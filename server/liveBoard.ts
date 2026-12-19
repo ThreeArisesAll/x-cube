@@ -1,3 +1,4 @@
+import { audience, rankScope } from './audience.ts'
 import { setImmediate } from 'node:timers/promises'
 import { DAY, HOUR, metrics, windows } from '../shared/types.ts'
 import type { Post, Workshop, Person, Metric } from '../shared/types.ts'
@@ -55,8 +56,9 @@ function loadWindow(from: number, cutoff: number) {
 export async function preloadDay(signal: AbortSignal) {
   const at = get<number>('meta', 'dataAt')
   if (!at) return
-  for (let from = at; from >= at - DAY; from -= HOUR) {
-    if (signal.aborted || (index && index.since <= at - DAY)) return
+  const span = get<{ mode: string }>('meta', 'ranking-policy')?.mode === 'auto' ? 7 * DAY : DAY
+  for (let from = at; from >= at - span; from -= HOUR) {
+    if (signal.aborted || (index && index.since <= at - span)) return
     loadWindow(from, at)
     await setImmediate()
   }
@@ -86,7 +88,10 @@ export function boardPage(at: number, search: string, include?: (p: Post) => boo
   const sort = Object.hasOwn(metrics, key) ? (key as Metric) : surge ? 'surge' : 'views'
   const start = at - windows[window] * HOUR
   const pool = rollingPosts(surge ? at - 7 * DAY : start)
-  const data = include ? pool.filter(include) : pool
+  const raw = include ? pool.filter(include) : pool
+  const group = audience(at)
+  const scope = rankScope(q.get('scope'))
+  const data = group.select(raw, scope, !surge)
   const structure = q.get('structure') || ''
   const rows = rankPosts(
     structure ? data.map((p) => (p.structure ? p : { ...classify(p), ...p })) : data,
@@ -100,7 +105,7 @@ export function boardPage(at: number, search: string, include?: (p: Post) => boo
       structure,
     },
   )
-  const leaderIds = surge ? surgeLeaders(data, at) : new Set<string>()
+  const leaderIds = surge ? surgeLeaders(group.select(raw, 'ai', false), at) : new Set<string>()
   const rank = Number(q.get('start'))
   const offset = Number.isSafeInteger(rank) && rank > 1 ? Math.max(0, Math.min(rows.length, rank) - 1) : 0
   const visible = rows.slice(offset, offset + 100)
@@ -113,6 +118,21 @@ export function boardPage(at: number, search: string, include?: (p: Post) => boo
     })),
     liveBoard: {
       search,
+      scope,
+      mode: group.mode,
+      basis: Object.fromEntries(
+        visible.map((p) => [
+          p.id,
+          {
+            kind: group.reason(p, scope),
+            hotAt: group.first.get(p.id),
+            observed: p.history.at(-1)?.at ?? p.fetched,
+          },
+        ]),
+      ),
+      admitted: group.tracked.size,
+      ai: group.core.size,
+      searchOnly: rows.filter((p) => p.hotOnly).length,
       total: rows.length,
       offset,
       high,

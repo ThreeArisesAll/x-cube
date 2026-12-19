@@ -1,9 +1,10 @@
+import { audience } from './audience.ts'
 import type { Edition, Person, Post, Workshop } from '../shared/types.ts'
 import { dateKey } from '../shared/types.ts'
 import { boardHonors } from '../shared/editions.ts'
 import { dailyPosts, enrich, quotesPost, classify, appearances } from '../shared/analytics.ts'
 import { all, db, get, postsFor, wordIndex, workspace } from './store.ts'
-import { periodPosts } from './daily.ts'
+import { periodPosts, periodCandidates } from './daily.ts'
 import { authorPool } from './pool.ts'
 
 const quoting = db.prepare(`SELECT value FROM docs INDEXED BY quoted_posts
@@ -14,7 +15,9 @@ export function dailyRank(p: Post, at: number) {
   const key = dateKey(p.at)
   const edition = get<Edition>('edition', 'day-' + key)
   if (edition) return (edition.posts.all?.indexOf(p.id) ?? -1) + 1
-  return dailyPosts(periodPosts(key, false), at, key).findIndex((row) => row.id === p.id) + 1
+  return (
+    dailyPosts(periodCandidates(key, false, at, 'all'), at, key).findIndex((row) => row.id === p.id) + 1
+  )
 }
 export function authorView(
   id: string,
@@ -31,6 +34,7 @@ export function authorView(
   const result: Workshop = { ...w, posts, people, editions: [] }
   if (handle) {
     const editions = all<Edition>('edition')
+    result.authorScope = audience(w.dataAt).role(handle)
     result.honors = boardHonors(editions, posts, name)
     result.authorBoards = {
       day: appearances(posts, w.dataAt, name, 'day', editions, periodPosts),

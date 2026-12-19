@@ -33,6 +33,7 @@ export type CollectionRun = Feed & {
   patterns?: number
   detail: string
   postIds: string[]
+  searchReadings?: Record<string, number>
   evidence?: string[]
   handles: string[]
   from: number

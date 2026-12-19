@@ -117,41 +117,49 @@ export function Fresh({ label = '数据更新于' }: { label?: string }) {
   )
   const state = disconnected
     ? '服务未连接'
-    : cooling || (timelinesPaused && detailsPaused)
-      ? '作者池冷却中'
-      : timelinesPaused
-        ? '作者时间线暂停'
-        : detailsPaused
-          ? '单帖回访暂停'
-          : delayed
-            ? '等待作者池更新'
-            : poolStatus
-              ? '作者池运行中'
-              : status?.paused
-                ? '保护暂停'
-                : ongoing
-                  ? '正在采集…'
-                  : feed?.queued
-                    ? '已排队'
-                    : status?.enabled && feed
-                      ? (feed.due > status.now ? t('下次') + ' ' : '') + jobTime(status, feed)
-                      : status && !status.enabled && w.providers.grok
-                        ? '开启自动采集'
-                        : '本地数据'
-  const link = status && feed ? '/settings#collection' : '/settings#data'
-  const title = poolStatus
-    ? cooling
-      ? '公开数据服务暂时冷却，约 ' + clock(status.publicCooldown!) + ' 后再查'
-      : '点击查看作者池、采集批次和更新时间'
+    : !w.me.id
+      ? '自动刷新'
+      : cooling || (timelinesPaused && detailsPaused)
+        ? '作者池冷却中'
+        : timelinesPaused
+          ? '作者时间线暂停'
+          : detailsPaused
+            ? '单帖回访暂停'
+            : delayed
+              ? '等待作者池更新'
+              : poolStatus
+                ? '作者池运行中'
+                : status?.paused
+                  ? '保护暂停'
+                  : ongoing
+                    ? '正在采集…'
+                    : feed?.queued
+                      ? '已排队'
+                      : status?.enabled && feed
+                        ? (feed.due > status.now ? t('下次') + ' ' : '') + jobTime(status, feed)
+                        : status && !status.enabled && w.providers.grok
+                          ? '开启自动采集'
+                          : '本地数据'
+  const link = !w.me.id
+    ? '/methodology/rankings'
     : status && feed
-      ? feedName(feed) +
-        ' · ' +
-        (feed.success
-          ? '上次成功 ' + new Date(feed.success).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })
-          : '暂无独立采集记录') +
-        ' · ' +
-        (status.running ? '正在采集 ' + feedName(status.running) : '点击查看后台采集情况')
-      : '本地更新记录'
+      ? '/settings#collection'
+      : '/settings#data'
+  const title = !w.me.id
+    ? t('自动刷新')
+    : poolStatus
+      ? cooling
+        ? '公开数据服务暂时冷却，约 ' + clock(status.publicCooldown!) + ' 后再查'
+        : '点击查看作者池、采集批次和更新时间'
+      : status && feed
+        ? feedName(feed) +
+          ' · ' +
+          (feed.success
+            ? '上次成功 ' + new Date(feed.success).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })
+            : '暂无独立采集记录') +
+          ' · ' +
+          (status.running ? '正在采集 ' + feedName(status.running) : '点击查看后台采集情况')
+        : '本地更新记录'
   const requestNow = async () => {
     set(true)
     try {
@@ -186,7 +194,7 @@ export function Fresh({ label = '数据更新于' }: { label?: string }) {
             'collection-dot ' +
             (disconnected || cooling || delayed || (!poolStatus && status?.paused) || stale
               ? 'warn'
-              : !status?.enabled && !poolStatus
+              : w.me.id && !status?.enabled && !poolStatus
                 ? 'off'
                 : '')
           }
@@ -285,7 +293,7 @@ export function Segments<T extends string>({
   return (
     <div className={'segments ' + style} role="group" aria-label={label}>
       {(Object.keys(items) as T[]).map((key) => (
-        <button key={key} aria-pressed={key === value} onClick={() => onChange(key)}>
+        <button type="button" key={key} aria-pressed={key === value} onClick={() => onChange(key)}>
           {t(items[key])}
         </button>
       ))}
@@ -423,14 +431,25 @@ export function Meter({ value, min = 0, max = 100 }: { value: number; min?: numb
     </div>
   )
 }
-export function Expand({ text, lines = 3, n = 90 }: { text: string; lines?: number; n?: number }) {
+export function Expand({ text, lines = 3 }: { text: string; lines?: number }) {
   const [open, toggle] = useState(false)
+  const [clipped, mark] = useState(false)
+  const body = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    const node = body.current
+    if (!node || open) return
+    const measure = () => mark(node.scrollHeight > node.clientHeight + 1)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [open, text, lines])
   return (
     <div className="expand">
-      <p className={open ? 'pre' : 'clamp pre'} style={{ WebkitLineClamp: lines }}>
+      <p ref={body} className={open ? 'pre' : 'clamp pre'} style={{ WebkitLineClamp: lines }}>
         {text}
       </p>
-      {(text.length > n || text.split('\n').length > lines) && (
+      {(open || clipped) && (
         <button className="link small" aria-expanded={open} onClick={() => toggle(!open)}>
           {t(open ? '收起' : '展开')}
         </button>

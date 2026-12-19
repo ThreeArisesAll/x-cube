@@ -543,6 +543,19 @@ function ProfileSettings() {
               {t('保存')}
             </Button>
           </div>
+          <label className="line mt">
+            <input
+              type="checkbox"
+              checked={w.prefs.rankRegistration !== false}
+              onChange={(e) => act('prefs', { rankRegistration: e.target.checked }, '已保存')}
+            />
+            {t('通过本机工作区参与榜单')}
+          </label>
+          <p className="muted small">
+            {t(
+              '关闭后，单靠本机注册取得的跟踪资格会撤销，访客往期榜保留位置并隐去该账号。独立作者池、热门检索和扩展库仍可收录公开作品。',
+            )}
+          </p>
         </Box>
         <CollectionPanel />
         <Data />

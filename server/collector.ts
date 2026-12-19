@@ -6,7 +6,7 @@ import { DAY, HOUR, same, dateKey, dayAt } from '../shared/types.ts'
 import { baselines } from '../shared/analytics.ts'
 import { acquire } from './sources.ts'
 import { searchRevisits } from './pool.ts'
-import { seedAuthor, feedPlan } from './feed/roster.ts'
+import { profileLinks, seedAuthor, feedPlan } from './feed/roster.ts'
 import { sourceName } from './feed/parse.ts'
 import type { Acquisition, Batch } from './sources.ts'
 import {
@@ -85,7 +85,13 @@ function record(book: Book, id: string, r: CollectionRun) {
   else book.feeds[key] = feed
   book.recent = [
     r,
-    ...book.recent.filter((x, i) => x.id !== r.id && (i < 39 || x.started >= r.started - DAY)),
+    ...book.recent.filter(
+      (x, i) =>
+        x.id !== r.id &&
+        (i < 39 ||
+          x.started >= r.started - DAY ||
+          (['hot', 'recent', 'archive'].includes(x.kind) && x.started >= r.started - 7 * DAY)),
+    ),
   ]
   delete book.running
   put(stores, id, book)
@@ -200,6 +206,8 @@ export function commitRun(id: string, job: Acquisition, batch: Batch, run: Colle
       quota: batch.used,
       evidence: batch.evidence,
       postIds: posts.map((p) => p.id!),
+      searchReadings:
+        job.kind === 'hot' ? Object.fromEntries(posts.map((p) => [p.id!, p.fetched ?? now])) : undefined,
       handles: [...new Set([...run.handles, ...posts.map((p) => p.handle!)])],
     }
     if (job.kind === 'reports') {
@@ -271,6 +279,8 @@ export function claim(id: string, now = Date.now()) {
         job.verifyLinks =
           stream.enabled && (stream.cooldown || 0) <= now && (stream.detailsUntil || 0) <= now
       }
+      if (job.kind === 'profile' && job.verifyLinks)
+        job.profileLinks = profileLinks(job.handles, job.from, job.to)
       if (job.kind === 'patterns' && !job.patterns?.length) {
         book.feeds[feed.key] = { ...feed, queued: false, due: now + HOUR }
         put(stores, id, book)

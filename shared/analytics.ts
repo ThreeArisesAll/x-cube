@@ -23,6 +23,11 @@ export function quotesPost(p: Post, reference: Pick<Post, 'id' | 'handle'>) {
   }
   return false
 }
+// A later detail check can establish a parent link. It cannot change which
+// posts counted toward an earlier closed board. Use only when replaying that cutoff.
+export function typeAt(p: Post, at: number): Post['type'] {
+  return p.relation && p.relation.at > at ? (p.quoted ? '引用' : '原创') : p.type
+}
 export const trackedOriginal = (p: Post) => original(p) && !p.hotOnly && p.region !== 'overseas'
 export const inRange = (p: Pick<Post, 'at'>, at: number, days: number) =>
   p.at <= at && p.at > at - days * DAY
@@ -216,7 +221,18 @@ export const eligibleArticle = (p: Post) =>
       (p.likes ?? 0) >= 3000 ||
       (p.reposts ?? 0) >= 300 ||
       (p.replies ?? 0) >= 300)
-export function articleActions(p: Post, pool: Post[]) {
+export function articleActions(p: Post, posts: Post[], at = p.fetched) {
+  const pool = posts.filter(
+    (x) =>
+      x.form === '长文' &&
+      original(x) &&
+      inRange(x, at, 90) &&
+      (x.region === 'overseas') === (p.region === 'overseas') &&
+      x.views != null &&
+      !x.sponsored &&
+      !x.analysis?.promotional,
+  )
+  const discussion = (p.replies ?? 0) + (p.quotes ?? 0)
   const reposts = (p.reposts ?? 0) + (p.quotes ?? 0),
     v = Math.max(1, p.views ?? 0)
   const r = (t: Post) => ((t.reposts ?? 0) + (t.quotes ?? 0)) / Math.max(1, t.views ?? 0)
@@ -225,7 +241,8 @@ export function articleActions(p: Post, pool: Post[]) {
     pool.filter((t) => fn(t) > fn(p)).length < pool.length * ratio
   return [
     (p.reposts ?? 0) >= 150 || reposts >= 180 || (reposts >= 10 && high(r, 0.3)) ? '值得转发' : '',
-    worthComment(p) ||
+    (p.replies ?? 0) >= 150 ||
+    (discussion >= 30 && p.likes != null && discussion >= p.likes * 0.12) ||
     ((p.replies ?? 0) >= 15 &&
       ((p.replies ?? 0) + (p.quotes ?? 0)) / v > 0 &&
       high((q) => ((q.replies ?? 0) + (q.quotes ?? 0)) / Math.max(q.views ?? 0, 1), 0.25))
@@ -310,6 +327,7 @@ export type RankOpts = {
   zone?: string
   action?: string
   articles?: boolean
+  allContributors?: boolean
   from?: number
   to?: number
 }
@@ -331,7 +349,7 @@ export function rankPosts(posts: Post[], at: number, o: RankOpts = {}) {
       (!o.structure || p.structure === o.structure) &&
       channelMatches(p, o.channel) &&
       (o.articles
-        ? eligibleArticle(p) && (o.zone === 'overseas') === (p.region === 'overseas')
+        ? p.form === '长文' && (o.zone === 'overseas') === (p.region === 'overseas')
         : p.region !== 'overseas' && isChinese(p.text)) &&
       (!surge || (!p.hotOnly && velocity(p, at) != null)),
   )
@@ -352,7 +370,7 @@ export function rankPosts(posts: Post[], at: number, o: RankOpts = {}) {
       ? [...filtered].sort((a, b) => (b.views ?? 0) - (a.views ?? 0)).slice(0, 500)
       : filtered
   const ranked = o.articles
-    ? distinctArticles(candidates, posts, (p) => quality(p, posts, at)?.score ?? -1)
+    ? distinctArticles(candidates.filter(eligibleArticle), posts, (p) => quality(p, posts, at)?.score ?? -1)
     : candidates
   const sorted = ranked
     .map((p) => ({ p, n: score(p) ?? -1 }))
@@ -365,8 +383,8 @@ export function rankPosts(posts: Post[], at: number, o: RankOpts = {}) {
     )
     .map((x) => x.p)
   if (!o.articles) return sorted
-  const matches = o.action ? sorted.filter((p) => articleActions(p, sorted).includes(o.action!)) : sorted
-  return matches.slice(0, o.zone === 'overseas' ? 100 : 50)
+  const matches = o.action ? sorted.filter((p) => articleActions(p, posts, at).includes(o.action!)) : sorted
+  return o.allContributors ? matches : matches.slice(0, o.zone === 'overseas' ? 100 : 50)
 }
 export const lastSnap = (
   p?: Person,

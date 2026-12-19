@@ -37,5 +37,7 @@ $('form').onsubmit = async (event) => {
   await chrome.storage.local.set({ key, language: $('#language').value, skip: $('#skip').checked })
   $('#key').value = ''
   const res = await chrome.runtime.sendMessage({ mode: 'me' }).catch(() => ({ error: '本机服务没有响应' }))
-  $('[role=status]').textContent = res.error || '已连接 @' + res.data.handle + '。请刷新 X 页面。'
+  $('[role=status]').textContent = res?.data?.handle
+    ? '已连接 @' + res.data.handle + '。请刷新 X 页面。'
+    : res?.error || '本机服务没有响应'
 }

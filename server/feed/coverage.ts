@@ -3,10 +3,11 @@ import { historyStatus } from './history.ts'
 import { gapStats } from './gaps.ts'
 import { rollingPosts } from '../liveBoard.ts'
 
-import { db, get, revision } from '../store.ts'
-import { DAY, HOUR } from '../../shared/types.ts'
-import { original, isChinese, measuredSurge } from '../../shared/analytics.ts'
-import type { Coverage, BatchRow, CoverageSample } from '../../shared/coverage.ts'
+import { audience } from '../audience.ts'
+import { db, get, revision, put, transaction } from '../store.ts'
+import { DAY, HOUR, type Post } from '../../shared/types.ts'
+import { original, isChinese, measuredSurge, rankPosts } from '../../shared/analytics.ts'
+import type { Coverage, BatchRow, CoverageSample, LeaderSnapshot } from '../../shared/coverage.ts'
 import { feedPlan } from './roster.ts'
 
 let current: { version: number; ranking: Coverage['ranking'] } | undefined
@@ -14,10 +15,15 @@ export function rankingVolume(now = Date.now()) {
   const version = revision()
   if (current?.version === version) return current.ranking
   const at = get<number>('meta', 'dataAt') || now
-  const rows = rollingPosts(at - DAY)
+  const ranking = tally(rollingPosts(at - DAY), at)
+  current = { version, ranking }
+  return ranking
+}
+function tally(rows: Post[], at: number) {
   const authors = new Set<string>()
   const result: Coverage['ranking'] = {
     at,
+    hotOnly: 0,
     accountPosts: 0,
     foreign: 0,
     posts: 0,
@@ -39,6 +45,7 @@ export function rankingVolume(now = Date.now()) {
     }
     if (foreign) continue
     result.posts++
+    if (p.hotOnly) result.hotOnly++
     if (p.source === 'FxEmbed') {
       result.native++
       if (p.at >= at - 6 * HOUR) {
@@ -53,7 +60,6 @@ export function rankingVolume(now = Date.now()) {
     result.byHour[Math.max(0, 23 - Math.floor((at - p.at) / HOUR))]++
   }
   result.authors = authors.size
-  current = { version, ranking: result }
   return result
 }
 const rosterQuery =
@@ -78,7 +84,40 @@ const delays = db.prepare(`SELECT count(*) FILTER (WHERE f.cursor IS NULL) autho
 db.exec(`CREATE TABLE IF NOT EXISTS feed_samples(
  observed INTEGER PRIMARY KEY, at INTEGER UNIQUE, posts INTEGER, authors INTEGER, native INTEGER,
  measured INTEGER, freshest INTEGER, pending INTEGER, checksDue INTEGER)`)
-const samples = db.prepare('SELECT * FROM feed_samples WHERE observed>=? ORDER BY observed DESC')
+const samples = db.prepare(`SELECT s.*,json_extract(d.value,'$.total') selected FROM feed_samples s
+ LEFT JOIN docs d ON d.collection='ranking-head' AND d.id=cast(s.observed AS TEXT)
+ WHERE observed>=? ORDER BY observed DESC`)
+export function leaderboardSample(at: number, observed: number): LeaderSnapshot {
+  const group = audience(at)
+  const publicRows = rollingPosts(at - DAY).filter((p) => p.source === 'FxEmbed' || p.source === 'X Search')
+  const rows = rankPosts(group.select(publicRows, 'all', true), at)
+  const broad = rankPosts(group.select(publicRows, 'expanded', true), at)
+  const ids = new Set(rows.map((p) => p.id))
+  const control = (data: Post[]) => ({ total: data.length, ids: data.slice(0, 100).map((p) => p.id) })
+  return {
+    method: 'tracked-search',
+    comparisons: {
+      expanded: control(broad),
+      likes: control(group.select(broad, 'likes', true)),
+      latest: control(broad.filter((p) => ids.has(p.id))),
+      withoutDirectory: control(
+        broad.filter((p) => group.member(p.handle, 'likes') || group.hot.has(p.id)),
+      ),
+    },
+    at,
+    observed,
+    mode: group.mode,
+    total: rows.length,
+    top: rows.slice(0, 100).map((p) => ({
+      id: p.id,
+      handle: p.handle,
+      views: p.views,
+      source: p.source,
+      observed: p.history.at(-1)?.at ?? p.fetched,
+      entry: group.reason(p),
+    })),
+  }
+}
 export function recordCoverage(now = Date.now()) {
   const last = db.prepare('SELECT observed,at FROM feed_samples ORDER BY observed DESC LIMIT 1').get()
   if (last && Number(last.observed) > now - 15 * 60000) return
@@ -90,21 +129,24 @@ export function recordCoverage(now = Date.now()) {
   const checksDue = Number(
     db.prepare('SELECT count(*) n FROM post_checks WHERE due<=? AND expires>?').get(now, now)!.n,
   )
-  db.prepare('INSERT OR IGNORE INTO feed_samples VALUES(?,?,?,?,?,?,?,?,?)').run(
-    now,
-    r.at,
-    r.posts,
-    r.authors,
-    r.native,
-    r.measured,
-    r.freshest,
-    pending,
-    checksDue,
-  )
-  db.prepare('DELETE FROM feed_samples WHERE observed<?').run(now - 7 * DAY)
+  const snapshot = leaderboardSample(r.at, now)
+  transaction(() => {
+    const saved = db
+      .prepare('INSERT OR IGNORE INTO feed_samples VALUES(?,?,?,?,?,?,?,?,?)')
+      .run(now, r.at, r.posts, r.authors, r.native, r.measured, r.freshest, pending, checksDue)
+    if (saved.changes) put('ranking-head', String(now), snapshot)
+    db.prepare("DELETE FROM docs WHERE collection='ranking-head' AND CAST(id AS INTEGER)<?").run(
+      now - 7 * DAY,
+    )
+    db.prepare('DELETE FROM feed_samples WHERE observed<?').run(now - 7 * DAY)
+  })
 }
 export function coverageFor(now = Date.now()): Coverage {
+  const ranking = rankingVolume(now)
+  const group = audience(ranking.at)
+  const selected = tally(group.select(rollingPosts(ranking.at - DAY), 'all', true), ranking.at)
   return {
+    selected,
     gapPages: gapStats(now),
     issues: db
       .prepare(
@@ -117,7 +159,7 @@ export function coverageFor(now = Date.now()): Coverage {
     plan: feedPlan(),
     version: revision(),
     now,
-    ranking: rankingVolume(now),
+    ranking,
     delay: delays.get(now, now, now, now, now, now) as Coverage['delay'],
     depth: depth.get(now - DAY) as Coverage['depth'],
     roster: rosterQuery.get(now, now - HOUR) as Coverage['roster'],

@@ -1,3 +1,4 @@
+import { audience, rankScope } from './audience.ts'
 import { withOrigins } from './topics.ts'
 import { coverageFor } from './feed/coverage.ts'
 import { findEdition, boardHonors } from '../shared/editions.ts'
@@ -50,6 +51,7 @@ export async function breakdown(p: Post) {
   return result
 }
 const params = z.object({
+  scope: z.enum(['expanded', 'ai', 'all', 'likes']).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
   q: z.string().max(250).optional(),
   window: z.enum(['1h', '6h', '24h', '72h', '7d', '30d', 'all']).optional(),
@@ -108,7 +110,7 @@ export async function queryTool(name: string, input: unknown, w: ToolContext) {
         ? {
             title: p.title,
             quality: quality(p, longReads(), at),
-            actions: articleActions(p, longReads()),
+            actions: articleActions(p, longReads(), at),
           }
         : {}),
     }
@@ -129,6 +131,7 @@ export async function queryTool(name: string, input: unknown, w: ToolContext) {
       return {
         public_feed: {
           enabled: coverage.plan.enabled,
+          ranking_mode: audience(at).mode,
           paused_until:
             (coverage.plan.cooldown ?? 0) > coverage.now
               ? new Date(coverage.plan.cooldown!).toISOString()
@@ -143,7 +146,8 @@ export async function queryTool(name: string, input: unknown, w: ToolContext) {
               : null,
           last_service_pause: coverage.plan.lastPause ?? null,
           authors: coverage.roster,
-          ranking_24h: coverage.ranking,
+          ranking_24h: coverage.selected,
+          expanded_24h: coverage.ranking,
           last_24h: coverage.lastDay,
           post_checks: coverage.checks,
           queue_delay: coverage.delay,
@@ -189,6 +193,7 @@ export async function queryTool(name: string, input: unknown, w: ToolContext) {
       const hours = windows[q.window || '24h']
       const since = at - hours * HOUR
       let posts = hours <= 168 ? rollingPosts(q.tab === 'surge' ? at - 7 * DAY : since) : postsSince(since)
+      posts = audience(at).select(posts, rankScope(q.scope), q.tab !== 'surge')
       if (q.structure) posts = posts.map((p) => (p.structure ? p : { ...classify(p), ...p }))
       if (q.sort === 'mult' || q.sort === 'quality') {
         const { baselines } = authorPool(at)
@@ -199,7 +204,7 @@ export async function queryTool(name: string, input: unknown, w: ToolContext) {
     case 'get_article_ranking':
       return pack(rankPosts(longReads(), at, { ...q, articles: true }))
     case 'get_account_ranking': {
-      const rows = rankedAccounts(at, q.board, q.window)
+      const rows = rankedAccounts(at, q.board, q.window, rankScope(q.scope, true))
       if (q.board === 'growth' && rows.length < 10)
         return { ...paged([]), accumulating: true, observed: rows.length, minimum: 10 }
       return paged(rows.slice(0, 50))

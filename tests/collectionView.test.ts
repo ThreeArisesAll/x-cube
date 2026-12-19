@@ -554,7 +554,10 @@ test('同作者证据的五个维度共享有序数据，覆盖样本条件、�
       ...matchedEffect(matched, axis, s.name),
     }))
     const compact = evidenceFor(axis)
-    assert.deepEqual(compact, expected)
+    assert.deepEqual(
+      compact.map(({ focused, small, tier, smallConfirmed, examples, ...row }) => row),
+      expected,
+    )
     assert.equal(compact, evidenceFor(axis))
   }
   const values = evidenceFor('form')
@@ -580,7 +583,8 @@ test('同作者证据的五个维度共享有序数据，覆盖样本条件、�
 
 test('雷达话题先整库计数和排序再分页，末页不重叠，最早作者跨过两周也保留', async () => {
   const { researchView } = await import('../server/research.ts')
-  const { trendingTopics, examplesByAuthor, promotional } = await import('../shared/radar.ts')
+  const { trendingTopics } = await import('../shared/radar.ts')
+  const { topicExamples } = await import('../shared/radarEvidence.ts')
   const { trackedOriginal } = await import('../shared/analytics.ts')
   const batch = Array.from({ length: 15 }, (_, i) => {
     const text = '#分组排序' + i + ' 观察样本'
@@ -632,7 +636,7 @@ test('雷达话题先整库计数和排序再分页，末页不重叠，最早�
         t.first,
         t.starter,
         t.count,
-        examplesByAuthor(t.rows.filter((p) => !promotional(p))).map((p) => p.id),
+        topicExamples(t.rows, full.dataAt).map((p) => p.id),
       ]),
     )
     assert.equal(read(999999).page, pages)

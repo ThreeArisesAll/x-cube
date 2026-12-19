@@ -2,12 +2,17 @@ const ops = new Set(['rewrite', 'humanize', 'translate', 'me', 'preferences'])
 chrome.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' })
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (sender.id !== chrome.runtime.id || !ops.has(msg?.mode)) return false
-  if (
-    sender.tab &&
-    (!/^https:\/\/x\.com\//.test(sender.url || '') ||
-      /^https:\/\/x\.com\/(messages|i\/chat|settings|account)(?:\/|$)/.test(sender.url))
-  )
-    return false
+  if (msg.mode === 'me') {
+    if (sender.url !== chrome.runtime.getURL('settings.html')) return false
+  } else {
+    if (!sender.tab || !/^https:\/\/x\.com\//.test(sender.url || '')) return false
+    if (
+      /^https:\/\/x\.com\/(messages|i\/chat|settings|account|login|i\/flow|i\/premium)(?:[/?#]|$)/.test(
+        sender.url,
+      )
+    )
+      return false
+  }
   ;(async () => {
     if (msg.mode === 'preferences') {
       const { skip, language } = await chrome.storage.local.get(['skip', 'language'])

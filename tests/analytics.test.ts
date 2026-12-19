@@ -549,3 +549,131 @@ test('长文重复字对按出现次数匹配，与原 Dice 结果一致，严�
     )
   }
 })
+
+test('外文长文先取曝光最高五百篇再执行互动门槛，中文贡献榜使用截断前的全部候选', () => {
+  const rows = Array.from({ length: 501 }, (_, i) =>
+    post(i + 1000, {
+      handle: 'writer' + i,
+      region: 'overseas',
+      text: 'Test ' + i,
+      form: '长文',
+      bookmarks: i === 500 ? 1000 : 0,
+      views: 9000 - i,
+      likes: 10,
+      replies: 0,
+      reposts: 0,
+      quotes: 0,
+      at: at - HOUR,
+    }),
+  )
+  assert.equal(rankPosts(rows, at, { articles: true, zone: 'overseas', sort: 'bookmarks' }).length, 0)
+  const zh = rows
+    .slice(0, 67)
+    .map((p) => ({ ...p, region: 'zh' as const, text: '独立公开文字' + p.id, bookmarks: 400 }))
+  assert.equal(rankPosts(zh, at, { articles: true }).length, 50)
+  assert.equal(rankPosts(zh, at, { articles: true, allContributors: true }).length, 67)
+})
+test('长文评论建议按同区讨论率和绝对门槛，境外样本和过期作品不影响分位', () => {
+  const a = post(6701, {
+    form: '长文',
+    region: 'zh',
+    views: 1000,
+    replies: 15,
+    quotes: 0,
+    likes: 999,
+    bookmarks: 400,
+  })
+  const b = { ...a, id: '999111', replies: 100 }
+  const others = Array.from({ length: 15 }, (_, i) => ({
+    ...a,
+    id: String(333000 + i),
+    replies: 0,
+    region: 'overseas' as const,
+  }))
+  const pool = [a, b, ...others, ...others.map((r) => ({ ...r, region: 'zh' as const, at: at - 91 * DAY }))]
+  assert.ok(!articleActions(a, pool, at).includes('值得评论'))
+  assert.ok(articleActions(b, pool, at).includes('值得评论'))
+  assert.deepEqual(
+    rankPosts(pool, at, { articles: true, action: '值得评论' }).map((p) => p.id),
+    [b.id],
+  )
+})
+
+test('雷达验证赛道内、全部和小号区间，证据门槛和统计标签不混用', async () => {
+  const { evidenceTier, restrictAuthors } = await import('../shared/radarEvidence.ts')
+  const strong = { n: 30, diff: 0.12, low: 0.06, high: 0.18 }
+  const other = { n: 18, diff: -0.08, low: -0.11, high: -0.02 }
+  const tier = (n: number) => evidenceTier('form', '视频', strong, { ...strong, n }, strong)
+  assert.deepEqual(tier(30), { tier: '多用', smallConfirmed: true })
+  assert.equal(tier(29).tier, '先看看')
+  assert.equal(evidenceTier('form', '视频', other, strong, strong).tier, '先看看')
+  assert.equal(evidenceTier('form', '视频', strong, strong, { ...strong, n: 9 }).smallConfirmed, false)
+  assert.equal(
+    evidenceTier('form', '图片', { ...strong, low: 0 }, { ...strong, low: 0 }, strong).tier,
+    '证据不足',
+  )
+  assert.equal(evidenceTier('opening', '直接提问', strong, strong, strong).tier, '仅统计')
+  assert.equal(evidenceTier('structure', '步骤教程', strong, strong, strong).tier, '仅统计')
+  assert.equal(evidenceTier('type', '原创', strong, strong, strong).tier, '仅统计')
+  const sample = matchedSample(
+    Array.from({ length: 20 }, (_, i) => post(i)),
+    at,
+  )
+  const focused = restrictAuthors(sample, (p) => p.views! >= 110)
+  assert.equal(focused[0].threshold, sample[0].threshold)
+  assert.equal(focused[0].wins, sample[0].wins)
+  assert.equal(focused[0].list.length, 10)
+})
+test('雷达代表帖用作者基线、独立作者、促销和集中推广核查，清单需要编号', async () => {
+  const { cardExamples, concentrated, topicExamples } = await import('../shared/radarEvidence.ts')
+  const data = Array.from({ length: 8 }, (_, i) =>
+    post(i, {
+      handle: 'guest' + i,
+      text: 'AI 1. 实测新工具',
+      views: 8000 + i,
+      topic: 'Tinywork',
+      baseline: 1000,
+      structure: '清单',
+    }),
+  )
+  const blocked = concentrated(data, at)
+  assert(blocked.has('Tinywork'))
+  assert.equal(concentrated(data.slice(1), at).size, 0)
+  assert.equal(
+    concentrated(
+      data.map((p) => ({ ...p, topic: 'Claude' })),
+      at,
+    ).size,
+    0,
+  )
+  assert.deepEqual(cardExamples(data, at, 'structure', '清单', blocked, new Set()), [])
+  const used = new Set<string>()
+  const refs = cardExamples(
+    [...data, { ...data[0], id: '222222', views: 9999, text: '没有编号' }],
+    at,
+    'structure',
+    '清单',
+    new Set(),
+    used,
+  )
+  assert.equal(refs.length, 3)
+  assert(!refs.some((r) => r.id === '222222'))
+  const others = cardExamples(data, at, 'form', '纯文字', new Set(), used)
+  assert.equal(used.size, 6)
+  assert(others.every((p) => !refs.some((r) => p.id === r.id)))
+  assert.deepEqual(
+    topicExamples(
+      [
+        { ...data[1], views: 20000, baseline: 10000 },
+        data[0],
+        { ...data[2], sponsored: true },
+        { ...data[3], views: 999 },
+        { ...data[4], baseline: undefined },
+        { ...data[5], text: 'AI 免费领取' },
+        { ...data[0], views: 3000 },
+      ],
+      at,
+    ).map((p) => p.id),
+    [data[0].id, data[1].id],
+  )
+})

@@ -1,3 +1,5 @@
+import { audience, rankScope, type RankingScope } from './audience.ts'
+import { savedRating } from './articleRating.ts'
 import { rankAccounts, classify } from '../shared/analytics.ts'
 import type { AccountPost } from '../shared/analytics.ts'
 import { HOUR, windows } from '../shared/types.ts'
@@ -18,8 +20,15 @@ function* people() {
 export function accountActivity(from: number, to: number) {
   return recent.iterate(from, to) as unknown as Iterable<AccountPost>
 }
-export function rankedAccounts(at: number, board = 'posts', window = '24h') {
-  return rankAccounts(people(), accountActivity(at - (windows[window] ?? 24) * HOUR, at), at, board, window)
+export function rankedAccounts(at: number, board = 'posts', window = '24h', scope: RankingScope = 'ai') {
+  const group = audience(at)
+  return rankAccounts(
+    Array.from(people()).filter((p) => group.member(p.handle, scope)),
+    accountActivity(at - (windows[window] ?? 24) * HOUR, at),
+    at,
+    board,
+    window,
+  )
 }
 
 export function liveAccounts(
@@ -35,14 +44,21 @@ export function liveAccounts(
     key = q.get('board') || 'posts'
   const window = ['1h', '24h', '7d', '30d'].includes(win) ? win : '24h'
   const board = ['posts', 'replies', 'received', 'growth', 'total_views'].includes(key) ? key : 'posts'
-  const ranked = rankedAccounts(at, board, window)
+  const scope = rankScope(q.get('scope'), true)
+  const ranked = rankedAccounts(at, board, window, scope)
   const me = get<Person>('person', attrs.me.handle.toLowerCase())
   return {
     ...attrs,
     people: me ? [me] : [],
     posts: [],
     editions: [],
-    liveAccounts: { search, total: ranked.length, rows: ranked.slice(0, 50) },
+    liveAccounts: {
+      search,
+      scope,
+      mode: audience(at).mode,
+      total: ranked.length,
+      rows: ranked.slice(0, 50),
+    },
   }
 }
 
@@ -54,6 +70,8 @@ export function articleRows(at: number) {
   const { baselines } = authorPool(at)
   return Array.from(articles.iterate(), (row) => {
     const p = JSON.parse(String(row.value)) as Post
+    const rating = savedRating(p)
+    if (rating) p.rating = rating
     return { ...classify(p), ...p, baseline: baselines.get(p.handle.toLowerCase()) }
   })
 }

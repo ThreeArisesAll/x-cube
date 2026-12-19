@@ -1,3 +1,4 @@
+import { dailyLink } from './dailyLink.ts'
 import type { Edition, Workshop, LockedAccount, Post, Person } from './types.ts'
 import { dateKey, DAY, same } from './types.ts'
 import { dailyWindow, dailyPosts, dailyAccounts } from './analytics.ts'
@@ -100,25 +101,23 @@ export function boardWinners(edition: Edition, posts: Post[]) {
   }
   const index = new Map(posts.map((p) => [p.id, p.handle]))
   const period = edition.weekly ? '周榜' : '日榜'
-  const url = (route: string, extra = '') =>
-    '/rankings/daily' + route + '?date=' + edition.key + (edition.weekly ? '&period=week' : '') + extra
   for (const [channel, ids] of Object.entries(edition.posts)) {
     const article = channel === 'articles'
     once(
       ids.map((id) => index.get(id) || ''),
       (article ? '长文' : channel === 'all' ? '帖子' : boardNames[channel] + '分类') + period,
-      url(article ? '/articles' : '', article || channel === 'all' ? '' : '&channel=' + channel),
+      dailyLink(article ? 'articles' : 'posts', edition.key, edition.weekly, channel),
     )
   }
   once(
     edition.impact.map((a) => a.handle),
     '影响力' + period,
-    url('/accounts'),
+    dailyLink('accounts', edition.key, edition.weekly),
   )
   once(
     edition.growth.map((a) => a.handle),
     '涨粉' + period,
-    url('/accounts', '&board=growth'),
+    dailyLink('accounts', edition.key, edition.weekly, 'growth'),
   )
   return results
 }
@@ -201,6 +200,7 @@ export function championHistory(
 }
 
 export type DailyBoard = {
+  issues: string[]
   search: string
   kind: 'posts' | 'articles' | 'accounts'
   locked?: Pick<Edition, 'key' | 'sealed' | 'sourceAt' | 'state'>

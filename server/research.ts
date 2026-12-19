@@ -1,9 +1,11 @@
+import { audience } from './audience.ts'
+import { topicExamples } from '../shared/radarEvidence.ts'
 import { withOrigins } from './topics.ts'
 import { DAY, same } from '../shared/types.ts'
 import type { Post, Person, Workshop, Edition } from '../shared/types.ts'
 import { boardHonors } from '../shared/editions.ts'
 import { classify, enrich, trackedOriginal, rankPosts, multiple, inRange } from '../shared/analytics.ts'
-import { coverage, patternStats, examplesByAuthor, promotional, trendingTopics } from '../shared/radar.ts'
+import { coverage, patternStats, trendingTopics } from '../shared/radar.ts'
 import type { Research } from '../shared/research.ts'
 import { formulas } from '../shared/formulas.ts'
 import { get, workspace, postsFor, all } from './store.ts'
@@ -20,8 +22,9 @@ export function researchPool(w: Pick<Workshop, 'dataAt' | 'revision' | 'patternC
   cache = undefined
   const at = w.dataAt
   const { baselines } = authorPool(at)
+  const group = audience(at)
   const posts = rollingPosts(at - 14 * DAY)
-    .filter(trackedOriginal)
+    .filter((p) => trackedOriginal(p) && group.member(p.handle))
     .sort((a, b) => b.at - a.at || b.id.localeCompare(a.id))
   // The board cache holds disposable objects. Fill its derived fields once per new text,
   // then apply the current cutoff's baseline without cloning every post and measurement.
@@ -67,7 +70,7 @@ function overview(
   if (sort !== 'latest') withOrigins(visible, at - 14 * DAY)
   const topics = visible.map((topic) => ({
     ...topic,
-    rows: examplesByAuthor(topic.rows.filter((p) => !promotional(p))).map(preview),
+    rows: topicExamples(topic.rows, at).map(preview),
   }))
   return {
     weekly,

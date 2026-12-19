@@ -1,3 +1,5 @@
+import { audience, currentPolicy, savePolicy } from './audience.ts'
+import { reviewArticle } from './articleRating.ts'
 import { liveBoard, rollingPosts } from './liveBoard.ts'
 import { dailyView } from './daily.ts'
 import { authorView, insightView } from './insight.ts'
@@ -147,7 +149,11 @@ api.get(['/public', '/public/:screen', '/public/:screen/:key'], (req, res) => {
 })
 api.get('/preview', (_, res) => {
   const at = get<number>('meta', 'dataAt') || Date.now(),
-    rows = rankPosts(rollingPosts(at - 7 * DAY).filter(publicSource), at, { window: '7d' })
+    rows = rankPosts(
+      audience(at).select(rollingPosts(at - 7 * DAY).filter(publicSource), 'all', true),
+      at,
+      { window: '7d' },
+    )
   const posts = rows.slice(0, 3).map(({ id, name, handle, avatar, at, url, views, bookmarks, text }) => ({
     id,
     name,
@@ -214,10 +220,6 @@ api.get('/share/:id', (req, res) => {
   res.json(s)
 })
 api.post('/connect', (_req, res) => {
-  if (!res.locals.token) {
-    const owner = all<UserData>('user').find((p) => p.me.owner)
-    if (owner) res.locals.login(owner)
-  }
   res.json({ loggedIn: !!res.locals.id })
 })
 api.use((req, res, next) => {
@@ -235,6 +237,32 @@ api.use((req, res, next) => {
 api.use('/videos', videoRoutes())
 let collector: ReturnType<typeof startCollector>
 let publicFeed: ReturnType<typeof startPublicFeed>
+api.get('/ranking-pool', (_, res) => {
+  requireThat(user(res.locals.id).me.owner, '仅限本机管理员')
+  res.json(currentPolicy())
+})
+api.post('/ranking-pool', (req, res) => {
+  requireThat(user(res.locals.id).me.owner, '仅限本机管理员')
+  const next = savePolicy(req.body)
+  publicFeed.changed()
+  res.json(next)
+})
+api.get('/coverage/ranks/:time', (req, res) => {
+  const key = z
+    .string()
+    .regex(/^\d{13}$/)
+    .parse(req.params.time)
+  const saved = get('ranking-head', key)
+  requireThat(saved, '找不到该期实时榜单记录')
+  res.json(saved)
+})
+api.post('/article-rating/:id', async (req, res) => {
+  const id = z
+    .string()
+    .regex(/^\d{16,20}$/)
+    .parse(req.params.id)
+  res.json(await reviewArticle(id))
+})
 api.get('/coverage', (_, res) => res.json(coverageFor()))
 api.post('/collection/priority', (req, res) => {
   const { handle } = z

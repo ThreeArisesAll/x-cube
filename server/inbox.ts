@@ -99,6 +99,9 @@ export function setInbox(id: string, enabled: boolean) {
   put('inbox', id, { ...current, enabled, error: undefined })
   if (!enabled) return
   const watcher = watch(folder, {
+    // Same-size rewrites immediately after a restart can be coalesced by native file events.
+    backend: 'polling',
+    pollingInterval: 500,
     depth: 0,
     followSymlinks: false,
     awaitWriteFinish: { stabilityThreshold: 1400, pollInterval: 250 },

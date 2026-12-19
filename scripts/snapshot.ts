@@ -1,3 +1,5 @@
+import { directoryAt } from '../server/directoryEvidence.ts'
+import { buildAudience, type Policy } from '../shared/audience.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { strict as assert } from 'node:assert'
 import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
@@ -21,10 +23,38 @@ assert.ok(Number.isFinite(at), '没有可用的采集时间')
 const all = src
   .prepare("SELECT value FROM docs WHERE collection='post' AND json_extract(value,'$.at') BETWEEN ? AND ?")
   .all(at - DAY, at)
-const rows = rankPosts(
-  all.map((row) => JSON.parse(String(row.value)) as Post),
+const scope = process.argv.includes('--expanded') ? 'expanded' : 'all'
+const config = src.prepare("SELECT value FROM docs WHERE collection='meta' AND id='ranking-policy'").get()
+const policy: Policy = config
+  ? JSON.parse(String(config.value))
+  : { mode: 'expanded', ai: [], general: [], excluded: [] }
+const pool = all.map((row) => JSON.parse(String(row.value)) as Post)
+function* week() {
+  yield* pool
+  const prior = src.prepare(
+    "SELECT value FROM docs WHERE collection='post' AND json_extract(value,'$.at')>=? AND json_extract(value,'$.at')<?",
+  )
+  for (const row of prior.iterate(at - 7 * DAY, at - DAY)) yield JSON.parse(String(row.value)) as Post
+}
+const history = src
+  .prepare("SELECT json_extract(value,'$.recent') r FROM docs WHERE collection='collectors'")
+  .all()
+  .flatMap((r) => JSON.parse(String(r.r)))
+const users = src
+  .prepare(
+    "SELECT json_extract(value,'$.me.handle') name FROM docs WHERE collection='user' AND json_extract(value,'$.prefs.rankRegistration') IS NOT 0",
+  )
+  .all()
+  .map((p) => String(p.name))
+const group = buildAudience(
+  policy,
+  scope === 'expanded' ? [] : week(),
+  history,
+  users,
   at,
+  directoryAt(src, at),
 )
+const rows = rankPosts(group.select(pool, scope, true), at)
 const trusted = (source?: string) => source === 'FxEmbed' || source === 'X Search'
 const items = rows.filter((p) => trusted(p.source))
 assert.ok(items.length, '没有符合当前 24 小时榜的公开来源帖子')
@@ -62,7 +92,7 @@ process.env.WORKSHOP_DATA = folder
 const { ingest, db, all: readAll } = await import('../server/store.ts')
 const output = join(
   root,
-  '公开榜单-24小时-' +
+  (scope === 'expanded' ? '扩展榜单-24小时-' : '公开榜单-24小时-') +
     dateKey(at) +
     '-' +
     new Date(at + 8 * HOUR).toISOString().slice(11, 19).replaceAll(':', '') +
@@ -97,6 +127,7 @@ try {
       {
         文件: output,
         截至北京时间: new Date(at + 8 * HOUR).toISOString().slice(0, 19),
+        范围: scope === 'expanded' ? scope : policy.mode,
         已核验公开帖子: items.length,
         未导出的其他来源: rows.length - items.length,
         作者: profiles.size,

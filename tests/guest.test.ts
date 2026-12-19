@@ -97,3 +97,119 @@ test('访客每日榜只复算公开作品，私有名次和完整记录不出�
     else assert.equal(page.daily?.rows[0].id, own[0].id)
   }
 })
+test('封榜后新增、改判回复、私有高分和访客查看时间均不改写公开战绩', async () => {
+  const { put, all, get } = await import('../server/store.ts')
+  const { makeEdition } = await import('../shared/editions.ts')
+  const { DAY } = await import('../shared/types.ts')
+  const at = now - 4 * DAY
+  const day = dateKey(at)
+  const first = { ...own[3], id: '12345671', at, views: 1122, fetched: at + 60000, handle: 'OtherWriter' }
+  const second = { ...first, id: '12345672', handle: 'WriterB', views: 200 }
+  const privateRow = { ...first, id: '7777888', handle: 'secretUser', text: '本机私有文章', views: 4000 }
+  const { normalized } = await import('../server/ingest.ts')
+  ingest({ posts: [first, second] }, 'FxEmbed')
+  const freeze = at + 2 * DAY
+  const e = makeEdition(
+    [
+      ...all<import('../shared/types.ts').Person>('person'),
+      { handle: 'secretUser', name: 'private', history: [] },
+    ],
+    [
+      normalized(privateRow, '数据导入', now),
+      normalized(first, 'FxEmbed', now),
+      normalized(second, 'FxEmbed', now),
+    ],
+    freeze,
+    day,
+    false,
+    freeze,
+  )
+  put('edition', 'day-' + day, e)
+  const changed = {
+    ...first,
+    views: 7000,
+    fetched: now,
+    type: '回复' as const,
+    relation: { at: now, type: '回复' as const, handle: 'test' },
+  }
+  ingest(
+    {
+      posts: [
+        changed,
+        { ...second, views: 13000, fetched: now },
+        { ...first, id: '12345673', views: 33000, fetched: now },
+      ],
+    },
+    'FxEmbed',
+  )
+  const ranking = read('daily-board', 'posts', 'date=' + day).daily!
+  assert.equal(ranking.locked?.sourceAt, freeze)
+  assert.deepEqual(
+    ranking.rows.map((p) => p.views),
+    [1122, 200],
+  )
+  assert.equal(ranking.rows[0].history.length, 1)
+  assert.equal(ranking.champions[0].p.id, first.id)
+  const accounts = read('daily-board', 'accounts', 'date=' + day).daily!.accounts
+  assert.deepEqual(
+    accounts.map((p) => p.value),
+    [1122, 200],
+  )
+  assert.equal(read('entry', first.id).selectedRank?.rank, 1)
+  assert.equal(get<import('../shared/types.ts').Post>('post', first.id)?.type, '回复')
+  put('edition', 'day-' + day, { ...e, state: 'missing', posts: {}, values: {}, growth: [], impact: [] })
+  assert.deepEqual(read('daily-board', 'posts', 'date=' + day).daily?.rows, [])
+})
+test('撤回本机登记后仅撤销该来源，访客封榜保留名次并隐去身份，重新参与恢复', async () => {
+  const { put, get } = await import('../server/store.ts')
+  const { savePolicy } = await import('../server/audience.ts')
+  const { makeEdition } = await import('../shared/editions.ts')
+  const { mutate } = await import('../server/actions.ts')
+  const { DAY } = await import('../shared/types.ts')
+  const { normalized } = await import('../server/ingest.ts')
+  const at = now - 2 * DAY
+  const day = dateKey(at)
+  const creator = 'OneProfile'
+  const publicPost = {
+    ...own[4],
+    text: '一条中文样本',
+    id: '93333444',
+    handle: creator,
+    at: now - 5000,
+    fetched: now,
+    views: 1540,
+  }
+  const historic = { ...publicPost, id: '93333388', at, fetched: at + 1000 }
+  ingest({ posts: [publicPost, historic] }, 'FxEmbed')
+  const policy = { mode: 'list', general: ['outside'], ai: [], excluded: [] }
+  savePolicy(policy)
+  assert.equal(read('live-board').posts.length, 0)
+  const u = createProfile(creator, '演示')
+  const e = makeEdition(
+    [{ handle: creator, name: creator, history: [] }],
+    [normalized(historic, 'FxEmbed', now)],
+    now,
+    day,
+    false,
+    now,
+  )
+  put('edition', 'day-' + day, e)
+  assert.equal(read('live-board').posts[0].id, publicPost.id)
+  const date = 'date=' + day
+  assert.equal(read('daily-board', 'posts', date).daily?.rows[0].id, historic.id)
+  mutate(u.me.id, 'prefs', { rankRegistration: false })
+  assert.equal(read('live-board').posts.length, 0)
+  for (const board of ['posts', 'accounts']) {
+    const d = read('daily-board', board, date).daily!
+    assert.equal(d.rows.length + d.accounts.length, 1)
+    assert.match(JSON.stringify(d), /该账号未公开/)
+    assert.doesNotMatch(JSON.stringify(d), /OneProfile|93333388|一条中文样本/i)
+  }
+  assert.deepEqual(get('edition', 'day-' + day), JSON.parse(JSON.stringify(e)))
+  mutate(u.me.id, 'prefs', { rankRegistration: true })
+  assert.equal(read('daily-board', 'posts', date).daily?.rows[0].id, historic.id)
+  mutate(u.me.id, 'prefs', { rankRegistration: false })
+  savePolicy({ ...policy, general: [creator] })
+  assert.equal(read('live-board').posts[0].id, publicPost.id)
+  assert.equal(read('daily-board', 'posts', date).daily?.rows[0].id, historic.id)
+})

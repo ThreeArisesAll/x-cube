@@ -12,6 +12,7 @@ import {
   requireThat,
   createKey,
   revoke,
+  recordChanges,
   transaction,
 } from './store.ts'
 import type { UserData } from './store.ts'
@@ -29,6 +30,7 @@ const prefs = z
     notifications: z.boolean(),
     template: z.string().max(2000),
     hideCard: z.boolean(),
+    rankRegistration: z.boolean(),
     hidePromo: timestamp,
     hideShare: z.boolean(),
     visibility: z.object({
@@ -134,6 +136,11 @@ export function mutate(id: string, op: string, body: Record<string, unknown>) {
       case 'prefs': {
         const patch = prefs.parse(body)
         if (patch.visibility) Object.assign(patch.visibility, { evidence: u.prefs.visibility?.evidence })
+        if (
+          patch.rankRegistration !== undefined &&
+          patch.rankRegistration !== (u.prefs.rankRegistration ?? true)
+        )
+          recordChanges({ posts: [], people: [] })
         u.prefs = { ...u.prefs, ...patch }
         break
       }

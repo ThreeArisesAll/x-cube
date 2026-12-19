@@ -6,12 +6,17 @@ import type { Post, FormulaCopy } from '../shared/types.ts'
 import { openings, structures, formOptions } from '../shared/types.ts'
 import { grok } from './grok.ts'
 export type PatternSource = { id: string; shape: string; examples: { id: string; text: string }[] }
-export function patternSources(pool: Iterable<Post>, at: number): PatternSource[] {
+export function patternSources(
+  pool: Iterable<Post>,
+  at: number,
+  member?: (handle: string) => boolean,
+): PatternSource[] {
   const candidates: Post[] = []
   // Only public readings enter the baseline. Live pattern selection depends on
   // winning examples in the last two weeks, never on their observation histories.
   function* readings() {
     for (const p of pool) {
+      if (member && !member(p.handle)) continue
       if (p.source !== 'X Search' && p.source !== 'FxEmbed') continue
       if (inRange(p, at, 14) && trackedOriginal(p) && (p.views ?? 0) > 200 && !promotional(p)) {
         const row = { ...classify(p), ...p }
