@@ -20,7 +20,7 @@ const daily =
 
 // Use the actual sealed positions. Filtering the board to a single author first would renumber the results.
 function awardFor(posts: Workshop['posts']): Workshop['award'] {
-  const own = new Map(posts.filter(original).map((p) => [p.id, dateKey(p.at)]))
+  const own = new Map(posts.map((p) => [p.id, dateKey(p.at)]))
   let award: Workshop['award']
   for (const row of daily.iterate()) {
     const list = JSON.parse(String(row.ids ?? '[]')) as string[]
@@ -59,5 +59,17 @@ export function cardView(id: string, providers: Services, origin: string): Works
     (a, b) => Number(starred.has(b.handle.toLowerCase())) - Number(starred.has(a.handle.toLowerCase())),
   )
   const opponent = peers.length ? peerPosts(peers[0].handle, w.dataAt) : []
-  return { ...w, award: awardFor(mine), people: [...w.people, ...peers], posts: [...mine, ...opponent] }
+  const shares = db
+    .prepare(
+      `SELECT id,json_extract(value,'$.title') title,json_extract(value,'$.at') AS at FROM docs
+    WHERE collection='share' AND json_extract(value,'$.handle')=? AND json_extract(value,'$.code')=? ORDER BY at DESC,id DESC`,
+    )
+    .all(w.me.handle, w.me.code) as Workshop['shares']
+  return {
+    ...w,
+    shares,
+    award: awardFor(mine),
+    people: [...w.people, ...peers],
+    posts: [...mine, ...opponent],
+  }
 }

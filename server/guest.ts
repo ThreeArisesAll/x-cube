@@ -1,3 +1,5 @@
+import { publicBio } from './feed/roster.ts'
+import { postHistory } from './postHistory.ts'
 import { audience, rankScope } from './audience.ts'
 import { DAY, HOUR, dateKey, dayAt, windows } from '../shared/types.ts'
 import type { Workshop, Post, Person, Edition } from '../shared/types.ts'
@@ -11,7 +13,7 @@ import {
   dailyWindow,
 } from '../shared/analytics.ts'
 import type { AccountPost } from '../shared/analytics.ts'
-import { championHistory, boardNames, findEdition } from '../shared/editions.ts'
+import { boardHonors, championHistory, boardNames, findEdition } from '../shared/editions.ts'
 import { boardPage } from './liveBoard.ts'
 import { articleRows } from './liveAccounts.ts'
 import { periodCandidates, periodPosts } from './daily.ts'
@@ -96,6 +98,32 @@ function publicAccounts(edition: Edition, growth: boolean) {
     const current = rows.get(r.handle.toLowerCase())
     return current && r.value === current.value ? [current] : []
   })
+}
+
+// Rebuild only boards on which this author's public work was actually listed.
+// Filter before indexing the result, so private imports do not reveal a position.
+function publicFinishes(edition: Edition, handle: string, eligible: Set<string>): Edition {
+  const posts: Edition['posts'] = { all: [] }
+  const values: Edition['values'] = {}
+  for (const [board, ids] of Object.entries(edition.posts)) {
+    if (!ids.some((id) => eligible.has(id))) continue
+    const top: string[] = []
+    for (const id of ids) {
+      const p = publicLockedPost(edition, id)
+      if (!p) continue
+      top.push(p.id)
+      if (eligible.has(id)) values[id] = edition.values[id]
+      if (top.length === (board === 'all' ? 20 : 10)) break
+    }
+    posts[board] = top
+  }
+  const accounts = (growth: boolean) => {
+    const stored = growth ? edition.growth : edition.impact
+    if (!stored.some((r) => r.handle.toLowerCase() === handle.toLowerCase())) return []
+    const verified = new Set(publicAccounts(edition, growth).map((p) => p.person.handle.toLowerCase()))
+    return stored.filter((r) => verified.has(r.handle.toLowerCase())).slice(0, 10)
+  }
+  return { ...edition, posts, values, impact: accounts(false), growth: accounts(true) }
 }
 
 // The preference withdraws a local registration, not independently collected public sources.
@@ -209,6 +237,7 @@ export function guestView(origin: string, screen?: string, key?: string, search 
     if (ref) {
       const refs = entryReferences(ref)
       view.insight = {
+        ranking: postHistory(ref, dataAt),
         related: refs.related.filter(publicSource).map(excerpt),
         quotes: refs.quotes.filter(publicSource).map(excerpt),
       }
@@ -219,14 +248,23 @@ export function guestView(origin: string, screen?: string, key?: string, search 
         : dailyPosts(audience(dataAt).select(publicPeriod(day, false), 'all', false), dataAt, day)
       view.selectedRank = { id: ref.id, rank: rows.findIndex((p) => p.id === ref.id) + 1 }
     } else {
-      const visible = editions.map((e) => {
-        const rows = publicWinners(e, 'all')
-        return {
-          ...e,
-          posts: { all: rows.map((p) => p.id) },
-          values: Object.fromEntries(rows.map((p) => [p.id, e.values[p.id]])),
-        }
-      })
+      if (posts.length) {
+        view.people[0].bio = publicBio(handle, dataAt)
+        const publicHistory =
+          get<Person>('person', handle.toLowerCase())?.history.filter(
+            (r) => publicSource(r) && r.at <= dataAt && r.at >= dataAt - 92 * DAY,
+          ) ?? []
+        view.people[0].history = publicHistory.map(({ at, source, followers, posts, following }) => ({
+          at,
+          source,
+          followers,
+          posts,
+          following,
+        }))
+      }
+      const eligible = new Set(posts.map((p) => p.id))
+      const visible = editions.map((e) => publicFinishes(e, handle, eligible))
+      view.honors = posts.length ? boardHonors(visible, posts, handle) : []
       const period = (d: string, w: boolean) => audience(dataAt).select(publicPeriod(d, w), 'all', false)
       view.authorBoards = {
         day: appearances(posts, dataAt, handle, 'day', visible, period),

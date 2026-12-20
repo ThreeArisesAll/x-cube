@@ -189,8 +189,8 @@ test('跨进程单一租约，任务释放和提交后自动形成候选池，�
   assert.equal(coverage.ranking.native, 3)
   assert.equal(coverage.roster.checked, 1)
   assert.equal(coverage.roster.pending, 1)
-  assert.equal(dueAuthors(now + 60000, 8, false).length, 0)
-  assert.equal(dueAuthors(now + HOUR, 8, false).length, 1)
+  assert.equal(dueAuthors(now + 60000, 8, 0).length, 0)
+  assert.equal(dueAuthors(now + HOUR, 8, 0).length, 1)
   const next = parseTimeline({ code: 200, results: [{ ...post(1), views: 1000 }] }, who, now + HOUR)
   const refreshed = commitPages([{ target: item, calls: 1, page: next }], now + HOUR - 500, now + HOUR)
   assert.equal(refreshed.added, 0)
@@ -903,7 +903,8 @@ test('整批作者至少等了一分钟时扩大当前批次，恢复后自动�
   }
   assert.equal(authorBatchSize(at + 59000), 18)
   assert.equal(authorBatchSize(at + 60000), 36)
-  assert.equal(dueAuthors(at + 60000, authorBatchSize(at + 60000), false).length, 18)
+  assert.equal(authorBatchSize(at + 300000), 40)
+  assert.equal(dueAuthors(at + 60000, authorBatchSize(at + 60000), 0).length, 18)
   assert.equal(authorBatchSize(at + 61000), 18)
 })
 
@@ -1357,6 +1358,17 @@ test('明确的单帖失效仅移出纯热门来源和外文长文，保留最�
   )
   assert.equal(get<number>('meta', 'dataAt'), at)
   assert.equal(coverageFor().ranking.posts, before - 2)
+  const { postHistory } = await import('../server/postHistory.ts')
+  const clock = Date.now()
+  const missing = postHistory(after[0], clock),
+    kept = postHistory(after[2], clock)
+  assert.equal(missing.current.why, '公开原帖不可用')
+  assert.equal(missing.unavailableAt, after[0].unavailableAt)
+  assert.equal(missing.interruption?.code, 404)
+  assert.equal(kept.interruption?.code, 401)
+  assert.equal(postHistory(after[1], clock).interruption, undefined)
+  assert.equal(kept.current.views, after[2].views)
+  assert.equal(kept.unavailableAt, after[2].unavailableAt)
   assert.deepEqual(
     rankPosts(after, Date.now())
       .map((p) => p.id)
@@ -1368,6 +1380,10 @@ test('明确的单帖失效仅移出纯热门来源和外文长文，保留最�
   assert.equal(db.prepare('select 1 from post_checks where id=?').get(rows[0].id), undefined)
   ingest({ posts: [{ ...rows[0], fetched: after[0].unavailableAt! + 1, views: 88888 }] }, 'FxEmbed')
   assert.equal(current()[0].unavailableAt, undefined)
+  const recovered = postHistory(current()[0], after[0].unavailableAt! + 2)
+  assert.equal(recovered.interruption?.resumed, after[0].unavailableAt! + 1)
+  assert.equal(recovered.interruption?.at, after[0].unavailableAt)
+  assert.equal(recovered.unavailableAt, undefined)
   assert.equal(coverageFor().ranking.posts, before - 1)
 })
 test('较慢的失效响应不能覆盖期间收到的更新读数', async () => {
@@ -1414,7 +1430,7 @@ test('同批次时间线先读取密集到期的日内作品，不重复单帖�
   db.prepare(
     'update feed_authors set checked=?,succeeded=?,due=?,volume=4,active=1,latest=? where handle=?',
   ).run(stamp - HOUR, stamp - HOUR, stamp - 3 * HOUR, before[0].at, who.handle)
-  const candidates = dueAuthors(stamp, 500, false)
+  const candidates = dueAuthors(stamp, 500, 0)
   const t = candidates.find((p) => p.handle === who.handle)!
   releaseTargets(candidates)
   assert.deepEqual(
@@ -1681,11 +1697,16 @@ test('响应变慢时增加等待中的连接，仍受同一滑动窗口约束�
 
 test('只有追赶积压且上一批时间线正常才把空余作者名额转给已到期的单帖', async () => {
   const { revisitBudget } = await import('../server/feed/worker.ts')
-  assert.equal(revisitBudget(0, false), 60)
-  assert.equal(revisitBudget(18, false), 60)
-  assert.equal(revisitBudget(36, true), 60)
-  assert.equal(revisitBudget(18, true), 96)
-  assert.equal(revisitBudget(0, true), 132)
+  const regular = Array.from({ length: 18 }, () => ({ sample: false }))
+  const first = Array.from({ length: 30 }, () => ({ sample: true }))
+  assert.equal(revisitBudget([], false), 60)
+  assert.equal(revisitBudget(regular, false), 60)
+  assert.equal(revisitBudget([...regular, ...regular], true), 60)
+  assert.equal(revisitBudget(regular, true), 96)
+  assert.equal(revisitBudget([], true), 132)
+  assert.equal(revisitBudget([...regular, ...first], true), 66)
+  assert.equal(revisitBudget([...regular, ...first], false), 60)
+  assert.equal(revisitBudget([...first, ...first, ...first], true), 60)
 })
 
 test('长文直接以原帖身份、时间、站内文章和分区为准，摘要、转帖、站外链接无法冒充原文', async () => {

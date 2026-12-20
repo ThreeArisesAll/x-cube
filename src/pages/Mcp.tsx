@@ -153,7 +153,7 @@ export default function Mcp() {
     ),
     codex: '[mcp_servers.xworkmind]\nurl = "' + endpoint + '"\nbearer_token_env_var = "XWM_KEY"',
     cli:
-      'npm run xwm -- whoami\nnpm run xwm -- posts --window 24h --sort bookmarks --limit 10\nnpm run xwm -- account ' +
+      'npm run xwm -- whoami\nnpm run xwm -- champions --board growth --period week --limit 4\nnpm run xwm -- posts --window 24h --sort bookmarks --limit 10\nnpm run xwm -- posts --scope indexed --window 24h --limit 20\nnpm run xwm -- account ' +
       w.me.handle +
       '\nnpm run xwm -- search "AI 工具"',
     rest: 'curl -H "Authorization: Bearer $XWM_KEY" "' + origin + '/api/v1/posts?window=24h&limit=10"',

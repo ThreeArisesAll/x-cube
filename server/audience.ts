@@ -1,3 +1,4 @@
+import { indexAt } from './feed/indexed.ts'
 import { directoryAt } from './directoryEvidence.ts'
 import { z } from 'zod'
 import { buildAudience, type Policy, type RankingScope } from '../shared/audience.ts'
@@ -55,14 +56,26 @@ export function audience(at: number) {
     at,
     directoryAt(db, at),
     (id) => get('post', id),
+    indexAt(db, at),
   )
   cached = { version, at, value }
   return value
 }
 export function rankScope(raw: string | null | undefined, accounts = false): RankingScope {
+  if (raw === 'indexed') return accounts ? 'all' : 'indexed'
   return raw === 'expanded' || raw === 'ai' || raw === 'all' || raw === 'likes'
     ? raw
     : accounts
       ? 'ai'
       : 'all'
+}
+
+export function postScope(
+  raw: string | null | undefined,
+  mode: Policy['mode'],
+  surge: boolean,
+): RankingScope {
+  if (raw === 'expanded' || raw === 'ai' || raw === 'all') return raw
+  if (surge || mode !== 'auto') return 'all'
+  return raw === 'likes' ? 'likes' : 'indexed'
 }

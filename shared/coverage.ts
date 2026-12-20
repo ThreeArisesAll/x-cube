@@ -1,4 +1,3 @@
-export const dailyTarget = 25_723
 export type Exclusions = {
   replies: number
   reposts: number
@@ -30,6 +29,15 @@ export type FeedPlan = {
   warning?: string
   heartbeat?: number
   started?: number
+  indexedAt?: number
+  indexedCount?: number
+  indexedThreshold?: number
+  indexedHits?: number
+  nextReview?: number
+  reviewAt?: number
+  reviewed?: number
+  verified?: number
+  reviewIssue?: string
   nextDirectory?: number
   directoryAt?: number
   directoryCount?: number
@@ -52,22 +60,32 @@ export type BatchRow = {
   issue: string
 }
 export type LeaderSnapshot = {
-  method: 'tracked-search'
+  method: 'tracked-search' | 'public-index'
   comparisons: Record<
-    'likes' | 'expanded' | 'withoutDirectory' | 'latest',
+    | 'strict'
+    | 'likes'
+    | 'expanded'
+    | 'withoutDirectory'
+    | 'latest'
+    | 'indexed'
+    | 'roster'
+    | 'text'
+    | 'clock',
     { total: number; ids: string[] }
   >
   observed: number
   at: number
   mode: 'auto' | 'list' | 'expanded'
   total: number
+  indexedTop?: LeaderSnapshot['top']
+  strictTop?: LeaderSnapshot['top']
   top: {
     id: string
     handle: string
     views: number | null
     observed: number
     source: string
-    entry: 'tracked' | 'search' | 'likes' | 'expanded' | 'directory'
+    entry: 'tracked' | 'search' | 'likes' | 'expanded' | 'directory' | 'index'
   }[]
 }
 export type CoverageSample = {
@@ -83,12 +101,17 @@ export type CoverageSample = {
   checksDue: number
 }
 export type Coverage = {
+  firstVisits: { attempted: number; success: number; oldest: number }
   gapPages: { checked: number; complete: number; failed: number; pending: number; due: number; lag: number }
   issues: { issue: string; authors: number; next: number }[]
   delay: { authors: number; authorLag: number; continuations: number; pageLag: number; checkLag: number }
   historical: { total: number; waiting: number; pages: number; added: number; failed: number }
   samples: CoverageSample[]
   checks: {
+    consolidated: number
+    overdue: number
+    urgent: number
+    grouped: { requests: number; confirmed: number; targets: number; failed: number }
     pendingReferences: number
     retryReferences: number
     reclassified: number

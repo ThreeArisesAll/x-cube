@@ -170,9 +170,23 @@ test('HTTP MCP、命令行及 REST 共同读数，撤销立即生效', async () 
       }).toString(),
     )
     assert.equal(cli.data.items.length, 2)
+    const opt = { scope: 'indexed', window: '24h', limit: 2 }
+    const trial = JSON.parse(
+      execFileSync(
+        process.execPath,
+        ['scripts/xwm.ts', 'posts', '--scope', 'indexed', '--window', '24h', '--limit', '2'],
+        { env: { ...process.env, XWM_KEY: key, PORT: String(port) } },
+      ).toString(),
+    )
+    const rpc = await client.callTool({ name: 'get_post_ranking', arguments: opt })
+    const rest = await call('v1/posts?scope=indexed&window=24h&limit=2', undefined, headers)
+    assert.deepEqual(trial.data.items, JSON.parse((rpc.content as { text: string }[])[0].text).data.items)
+    assert.deepEqual(trial.data.items, rest.v.data.items)
+    assert.equal(trial.data.items[0].search_hit, false)
+    assert.ok(Number.isFinite(Date.parse(trial.data.items[0].observed_at)))
     const state = (await call('state')).v
     assert.ok(!JSON.stringify(state).includes(key))
-    assert.equal(state.visits.length, 25)
+    assert.equal(state.visits.length, 28)
     await call('action/revoke', { id: state.keys[0].id })
     assert.equal((await call('v1/status', undefined, headers)).s, 401)
   } finally {
@@ -227,4 +241,72 @@ test('链接可访问，退出后数据不外泄，登录后工作区隔离', as
     ).s,
     400,
   )
+})
+test('本机分享只允许作者管理，访问端只读，撤销后新请求返回 404', async () => {
+  await call('session', { handle: 'cardowner' })
+  const owner = cookie
+  const image =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+  const r = await call('share', { image, title: '分享测试' })
+  assert.equal(r.s, 200)
+  const key = r.v.key
+  const list = (await call('cards')).v.shares
+  assert.equal(list[0].id, key)
+  assert(!('image' in list[0]))
+  cookie = ''
+  assert.equal((await call('share/' + key)).v.image, image)
+  assert.equal((await call('action/unshare', { id: key })).s, 401)
+  await call('session', { handle: 'cardreader' })
+  assert.equal((await call('cards')).v.shares.length, 0)
+  assert.equal((await call('action/unshare', { id: key })).s, 400)
+  assert.equal((await call('share/' + key)).s, 200)
+  cookie = owner
+  assert.equal((await call('action/unshare', { id: key })).s, 200)
+  assert.equal((await call('cards')).v.shares.length, 0)
+  assert.equal((await call('share/' + key)).s, 404)
+})
+test('逐个运行全部只读命令并与对应 REST 结果比较，参数错误在发请求前报告', async () => {
+  cookie = ''
+  await call('session', { handle: 'clireader' })
+  const key = (await call('action/key', { name: '命令行检查' })).v.result
+  const env = { ...process.env, XWM_KEY: key, PORT: String(port) }
+  const run = (args: string[]) =>
+    JSON.parse(
+      execFileSync(process.execPath, ['scripts/xwm.ts', ...args], { env, stdio: 'pipe' }).toString(),
+    )
+  const entries = tools.filter(([name]) => !isPostTool(name))
+  for (const [name, cli, path] of entries) {
+    const positional =
+      cli === 'post' ? ['200001'] : cli === 'account' ? ['@tester'] : cli === 'search' ? ['文章'] : []
+    const args = cli === 'champions' ? ['--board', 'growth', '--period', 'week'] : []
+    const v = run([cli, ...positional, ...args, '--limit', '2'])
+    const request =
+      path.replace('{handle}', 'tester').replace('{id}', '200001') +
+      '?limit=2' +
+      (cli === 'search' ? '&q=文章' : cli === 'champions' ? '&board=growth&period=week' : '')
+    const rest = (await call('v1' + request, undefined, { Authorization: 'Bearer ' + key })).v
+    assert.equal(v.data.tool, name)
+    assert.equal(v.ok, true)
+    if (cli === 'status') {
+      assert.equal(v.data.posts, rest.data.posts)
+      assert.equal(v.data.calls + 1, rest.data.calls)
+      assert.equal(v.data.public_feed.post_checks.grouped.requests, 0)
+    } else assert.deepEqual(v.data, rest.data)
+  }
+  assert.equal(run(['post', '--id', '200001']).data.id, '200001')
+  for (const args of [
+    ['posts', '--limit'],
+    ['account'],
+    ['search'],
+    ['posts', '--srot', 'likes'],
+    ['post', '..'],
+    ['breakdown'],
+    ['rewrite'],
+    ['humanize'],
+    ['translate'],
+  ])
+    assert.throws(() => run(args))
+  const state = (await call('state')).v
+  assert.equal(state.visits.length, entries.length * 2 + 1)
+  await call('action/revoke', { id: state.keys[0].id })
 })

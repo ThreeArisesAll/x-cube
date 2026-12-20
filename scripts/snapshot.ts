@@ -1,3 +1,4 @@
+import { indexAt } from '../server/feed/indexed.ts'
 import { directoryAt } from '../server/directoryEvidence.ts'
 import { buildAudience, type Policy } from '../shared/audience.ts'
 import { DatabaseSync } from 'node:sqlite'
@@ -23,11 +24,21 @@ assert.ok(Number.isFinite(at), '没有可用的采集时间')
 const all = src
   .prepare("SELECT value FROM docs WHERE collection='post' AND json_extract(value,'$.at') BETWEEN ? AND ?")
   .all(at - DAY, at)
-const scope = process.argv.includes('--expanded') ? 'expanded' : 'all'
+const switches = process.argv.slice(2)
+assert(
+  switches.length <= 1 && switches.every((v) => v === '--expanded' || v === '--strict'),
+  '只允许 --expanded 或 --strict',
+)
 const config = src.prepare("SELECT value FROM docs WHERE collection='meta' AND id='ranking-policy'").get()
 const policy: Policy = config
   ? JSON.parse(String(config.value))
   : { mode: 'expanded', ai: [], general: [], excluded: [] }
+const scope =
+  switches[0] === '--expanded'
+    ? 'expanded'
+    : switches[0] === '--strict' || policy.mode !== 'auto'
+      ? 'all'
+      : 'indexed'
 const pool = all.map((row) => JSON.parse(String(row.value)) as Post)
 function* week() {
   yield* pool
@@ -53,6 +64,8 @@ const group = buildAudience(
   users,
   at,
   directoryAt(src, at),
+  undefined,
+  indexAt(src, at),
 )
 const rows = rankPosts(group.select(pool, scope, true), at)
 const trusted = (source?: string) => source === 'FxEmbed' || source === 'X Search'
@@ -92,7 +105,8 @@ process.env.WORKSHOP_DATA = folder
 const { ingest, db, all: readAll } = await import('../server/store.ts')
 const output = join(
   root,
-  (scope === 'expanded' ? '扩展榜单-24小时-' : '公开榜单-24小时-') +
+  (switches[0] === '--strict' ? '严格对照-' : scope === 'expanded' ? '扩展榜单-' : '公开榜单-') +
+    '24小时-' +
     dateKey(at) +
     '-' +
     new Date(at + 8 * HOUR).toISOString().slice(11, 19).replaceAll(':', '') +
@@ -127,7 +141,10 @@ try {
       {
         文件: output,
         截至北京时间: new Date(at + 8 * HOUR).toISOString().slice(0, 19),
-        范围: scope === 'expanded' ? scope : policy.mode,
+        范围: scope,
+        作者规则: policy.mode,
+        仅本地文本命中: items.filter((p) => group.reason(p, scope) === 'index').length,
+        池外真实搜索命中: items.filter((p) => group.reason(p, scope) === 'search').length,
         已核验公开帖子: items.length,
         未导出的其他来源: rows.length - items.length,
         作者: profiles.size,

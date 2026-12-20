@@ -1,7 +1,9 @@
-import { db, get, publishedSince, ingestBatch, transaction, markUnavailable } from '../store.ts'
+import { groupDue, measureGroup, groupOutcome } from './grouped.ts'
+import { rollingPosts } from '../liveBoard.ts'
+import { db, get, put, publishedSince, ingestBatch, transaction, markUnavailable } from '../store.ts'
 import { growing, nextObservation } from '../sources.ts'
 import { snowflake } from '../ingest.ts'
-import { original } from '../../shared/analytics.ts'
+import { original, isChinese } from '../../shared/analytics.ts'
 import { originals, outsideTimeline } from '../pool.ts'
 import { DAY, HOUR, same } from '../../shared/types.ts'
 import type { Post } from '../../shared/types.ts'
@@ -49,6 +51,12 @@ function priorityAt(p: Post, now: number, next: number) {
   const hourly = next === observed + HOUR && now - p.at < DAY
   return (hourly ? 100 : 0) + Math.min(99, Math.round(Math.log1p(p.views || 0) * 4))
 }
+// A fresh timeline measurement can disprove a prior status 404. Leave the next
+// normal sweep its existing grace, and avoid racing it with an early detail check.
+function recoveredFromMissing(p: Post, now: number) {
+  const receipt = get<{ at: number; code: number }>('post-absence', p.id)
+  return receipt?.code === 404 && receipt.at > now - DAY && p.fetched > receipt.at && !p.unavailableAt
+}
 function register(p: Post, now: number) {
   const next = nextObservation(p, now)
   if (!Number.isFinite(next)) {
@@ -56,7 +64,10 @@ function register(p: Post, now: number) {
     return
   }
   // Leave time for the batched author sweep. Per-post lookups fill gaps in that sweep.
-  const grace = now - p.at < DAY && !p.hotOnly && (now - p.at < 6 * HOUR || !growing(p)) ? 9 * minute : 0
+  const grace =
+    now - p.at < DAY && !p.hotOnly && (now - p.at < 6 * HOUR || !growing(p) || recoveredFromMissing(p, now))
+      ? 9 * minute
+      : 0
   const expiry = expiresAt(p)
   upsert.run(p.id, Math.min(expiry, next + grace), expiry, priorityAt(p, now, next))
 }
@@ -67,10 +78,44 @@ export function trackObserved(ids: Iterable<string>, now: number) {
     else if (p && pendingReference(p, now)) enqueueReference.run(p.id, now, expiresAt(p))
   }
 }
+// A discovery outside the roster is normally measured on its author's public page.
+// Only consolidate the *next* visit after verifying the current ticket's own reading.
+export function scheduleReadings(incoming: Post[], now: number, discovery?: (handle: string) => boolean) {
+  const actor = db.prepare(
+    'SELECT 1 FROM feed_authors WHERE handle=? AND userId IS NOT NULL AND succeeded>0 AND failures=0 AND priority<1000',
+  )
+  let consolidated = 0
+  for (const row of incoming) {
+    if (row.at <= now - 7 * DAY) continue
+    const p = get<Post>('post', row.id)
+    if (!p || p.source !== sourceName || p.fetched !== row.fetched) continue
+    if (
+      discovery &&
+      original(p) &&
+      row.views != null &&
+      !p.hotOnly &&
+      !p.unavailableAt &&
+      p.form !== '长文' &&
+      p.views != null &&
+      p.views < 1800 &&
+      (p.likes ?? 0) < 200 &&
+      !growing(p) &&
+      discovery(p.handle) &&
+      actor.get(p.handle)
+    ) {
+      consolidated += Number(remove.run(row.id).changes)
+    } else register(p, now)
+  }
+  if (consolidated) put('timeline-renewals', String(now), { consolidated })
+}
 export function planChecks(now: number) {
   transaction(() => {
     db.prepare('DELETE FROM post_checks WHERE expires<=?').run(now)
     db.prepare('DELETE FROM check_runs WHERE at<?').run(now - 7 * DAY)
+    db.prepare("DELETE FROM docs WHERE collection='timeline-renewals' AND id<?").run(String(now - DAY))
+    db.prepare("DELETE FROM docs WHERE collection='post-absence' AND json_extract(value,'$.at')<?").run(
+      now - 7 * DAY,
+    )
     db.prepare('DELETE FROM check_errors WHERE at<?').run(now - 7 * DAY)
     // A busy post can already be scheduled for a four-hour visit. Never lift a retry hold.
     const delayed = db
@@ -114,7 +159,56 @@ export function planChecks(now: number) {
     }
   })
 }
-type Job = { id: string; failures: number }
+type Job = { id: string; failures: number; slot?: number }
+export function canAlign(p: Post, now: number, slot: number) {
+  const observed = p.history.at(-1)?.at ?? p.fetched
+  return (
+    p.source === sourceName &&
+    !p.unavailableAt &&
+    !p.hotOnly &&
+    original(p) &&
+    p.region !== 'overseas' &&
+    p.at <= now &&
+    p.at >= now - DAY &&
+    p.fetched < slot &&
+    observed < slot &&
+    now - observed >= 40 * minute &&
+    nextObservation(p, now) === observed + HOUR
+  )
+}
+let candidates: { slot: number; ids: string[] } | undefined
+const scheduled = db.prepare('SELECT failures FROM post_checks WHERE id=? AND expires>?')
+// Reserve part of the ordinary detail budget near the hour. No separate network lane.
+export function alignedChecks(now: number, limit: number, onTimeline?: ReadonlySet<string>) {
+  const slot = Math.floor(now / HOUR) * HOUR + 3 * minute
+  if (now < slot || now >= slot + 9 * minute || limit < 5) return []
+  if (candidates?.slot !== slot) {
+    const ids = rollingPosts(now - DAY)
+      .filter(
+        (p) =>
+          p.source === sourceName &&
+          original(p) &&
+          !p.unavailableAt &&
+          !p.hotOnly &&
+          p.region !== 'overseas' &&
+          p.views &&
+          isChinese(p.text),
+      )
+      .sort((a, b) => b.views! - a.views! || b.id.localeCompare(a.id))
+      .slice(0, 100)
+      .map((p) => p.id)
+    candidates = { slot, ids }
+  }
+  const list: Job[] = []
+  for (const id of candidates.ids) {
+    if (onTimeline?.has(id) || scheduled.get(id, now)?.failures !== 0) continue
+    const p = get<Post>('post', id)
+    if (!p || !canAlign(p, now, slot) || recoveredFromMissing(p, now)) continue
+    list.push({ id, failures: 0, slot })
+    if (list.length >= Math.min(8, Math.floor(limit / 5))) break
+  }
+  return list
+}
 const due = db.prepare(`SELECT id,failures FROM post_checks WHERE due<=? AND expires>?
  ORDER BY due ASC, priority DESC LIMIT ?`)
 const hourly = db.prepare(
@@ -125,8 +219,9 @@ export function dueChecks(now: number, limit: number, waiting = 0) {
 }
 // An hour-old ticket can cross the 6-hour or one-day threshold before dispatch.
 // Move those tickets to their new due time without using the network budget.
-export function claimChecks(now: number, limit: number, onTimeline?: ReadonlySet<string>) {
+export function claimChecks(now: number, limit: number, onTimeline?: ReadonlySet<string>, align = false) {
   if (!limit) return []
+  const extra = align ? alignedChecks(now, limit, onTimeline) : []
   const oldest = dueChecks(now, limit * 3)
   const urgent =
     limit > 1 && dueChecks(now, 1, 5 * minute).length
@@ -136,11 +231,11 @@ export function claimChecks(now: number, limit: number, onTimeline?: ReadonlySet
   const candidates = urgent.length
     ? [...new Map([...urgent, ...oldest].map((job) => [job.id, job])).values()]
     : oldest
-  if (!candidates.length) return []
+  if (!candidates.length) return extra
   return transaction(() => {
-    const ready: Job[] = []
+    const ready: Job[] = [...extra]
     for (const job of candidates) {
-      if (onTimeline?.has(job.id)) continue
+      if (onTimeline?.has(job.id) || extra.some((x) => x.id === job.id)) continue
       const post = get<Post>('post', job.id)
       if (post && readyForRead(post, now)) ready.push(job)
       else if (post?.source === sourceName) register(post, now)
@@ -150,25 +245,49 @@ export function claimChecks(now: number, limit: number, onTimeline?: ReadonlySet
     return ready
   })
 }
-export async function runChecks(jobs: Job[], signal: AbortSignal, read = readPublic) {
+export async function runChecks(
+  jobs: Job[],
+  signal: AbortSignal,
+  read = readPublic,
+  occupied?: ReadonlySet<string>,
+  discovery?: (handle: string) => boolean,
+) {
   if (!jobs.length) return
   const measured: Post[] = [],
     failed: Job[] = [],
     skip: string[] = []
   const unavailable = new Map<string, number>()
+  const responseCode = new Map<string, number>()
   const reasons = new Map<string, number>()
   let retryAt = 0,
     transient = 0,
     issue = ''
+  const groups = occupied
+    ? groupDue(
+        jobs.filter((j) => !j.slot && !j.failures).map((j) => j.id),
+        Date.now(),
+        occupied,
+      )
+    : []
+  const grouped = new Set(groups.flatMap((g) => [...g.posts.keys()]))
+  const singles = jobs.filter((j) => j.slot || !grouped.has(j.id))
+  const bundled = Promise.all(groups.map((g) => measureGroup(g, signal, read)))
+  let directRequests = 0
   await Promise.all(
-    jobs.map(async (job) => {
+    singles.map(async (job) => {
       const p = get<Post>('post', job.id),
         at = Date.now()
-      if (!p || !readyForRead(p, at)) {
+      if (
+        !p ||
+        !(job.slot
+          ? canAlign(p, at, job.slot) && scheduled.get(job.id, at)?.failures === 0
+          : readyForRead(p, at))
+      ) {
         skip.push(job.id)
         return
       }
       try {
+        directRequests++
         const data = await read(postPath(job.id), signal)
         measured.push(measurePost(data, p, Date.now()))
       } catch (e) {
@@ -177,8 +296,10 @@ export async function runChecks(jobs: Job[], signal: AbortSignal, read = readPub
         if (e instanceof FeedError) {
           retryAt = Math.max(retryAt, e.retryAt || 0)
           if (!e.retryAt && (e.code === 0 || e.code >= 500)) transient++
-          if ((e.code === 401 && !e.retryAt) || e instanceof StatusNotFound)
+          if ((e.code === 401 && !e.retryAt) || e instanceof StatusNotFound) {
             unavailable.set(job.id, p.fetched)
+            responseCode.set(job.id, e.code)
+          }
           if (e.code === 404) job.failures = Math.max(5, job.failures)
           if (!issue || e.retryAt) issue = e.message
         } else {
@@ -189,6 +310,11 @@ export async function runChecks(jobs: Job[], signal: AbortSignal, read = readPub
       }
     }),
   )
+  const responses = await bundled
+  for (const group of responses) {
+    retryAt = Math.max(retryAt, group.retryAt || 0)
+    measured.push(...group.result)
+  }
   if (signal.aborted) return
   const now = Date.now()
   transaction(() => {
@@ -205,16 +331,42 @@ export async function runChecks(jobs: Job[], signal: AbortSignal, read = readPub
       return false
     })
     if (accepted.length) ingestBatch({ posts: accepted }, sourceName)
-    trackObserved(
-      accepted.map((p) => p.id),
-      now,
-    )
+    if (groups.length) {
+      const matches = accepted.filter((p) => grouped.has(p.id)).length
+      const failures = responses.filter((r) => r.failed).length
+      groupOutcome(now, groups.length, matches, failures)
+      put('timeline-checks', String(now), {
+        requests: groups.length,
+        targets: grouped.size,
+        confirmed: matches,
+        failed: failures,
+      })
+      db.prepare("DELETE FROM docs WHERE collection='timeline-checks' AND id<?").run(String(now - DAY))
+    }
+    const closed = markUnavailable(unavailable, now)
+    if (closed.size) {
+      for (const id of closed) put('post-absence', id, { at: now, code: responseCode.get(id) })
+    }
+    const slot = jobs.find((job) => job.slot)?.slot
+    if (slot) {
+      const checks = jobs.filter((j) => j.slot === slot)
+      const history =
+        get<{ observed: number; id: string; success: boolean }[]>('head-revisit', String(slot)) ?? []
+      for (const job of checks) {
+        const row = accepted.find((p) => p.id === job.id)
+        if (row || failed.some((f) => f.id === job.id))
+          history.push({ id: job.id, observed: row?.fetched ?? now, success: !!row })
+      }
+      put('head-revisit', String(slot), history)
+      db.prepare("DELETE FROM docs WHERE collection='head-revisit' AND id<?").run(String(now - 7 * DAY))
+    }
+    scheduleReadings(accepted, now, discovery)
     for (const id of skip) {
+      if (jobs.some((j) => j.id === id && j.slot)) continue
       const p = get<Post>('post', id)
       if (p?.source === sourceName) register(p, now)
       else remove.run(id)
     }
-    const closed = markUnavailable(unavailable, now)
     for (const job of failed) {
       if (unavailable.has(job.id)) {
         if (closed.has(job.id)) remove.run(job.id)
@@ -229,14 +381,23 @@ export async function runChecks(jobs: Job[], signal: AbortSignal, read = readPub
     for (const [reason, n] of reasons) record.run(now, reason, n)
     db.prepare(
       'INSERT INTO check_runs(at,requested,measured,skipped,failed,issue) VALUES(?,?,?,?,?,?)',
-    ).run(now, measured.length + failed.length, accepted.length, skip.length, failed.length, issue)
+    ).run(now, directRequests + groups.length, accepted.length, skip.length, failed.length, issue)
   })
-  return { retryAt, transient, requests: measured.length + failed.length }
+  return { retryAt, transient, requests: directRequests + groups.length }
 }
 export function checkStats(now: number) {
   const current = db
-    .prepare('SELECT count(*) n,count(*) filter(where due<=? AND expires>?) due FROM post_checks')
-    .get(now, now)!
+    .prepare(
+      'SELECT count(*) n,count(*) filter(where due<=? AND expires>?) due, count(*) filter(where due<=? AND expires>?) overdue, count(*) filter(where due<=? AND expires>? AND priority>=100) urgent FROM post_checks',
+    )
+    .get(now, now, now - 15 * minute, now, now, now)!
+  const grouped = db
+    .prepare(
+      `SELECT total(json_extract(value,'$.requests')) requests,
+    total(json_extract(value,'$.confirmed')) confirmed,total(json_extract(value,'$.targets')) targets,
+    total(json_extract(value,'$.failed')) failed FROM docs WHERE collection='timeline-checks' AND id>=?`,
+    )
+    .get(String(now - HOUR))!
   const references = db
     .prepare(
       `SELECT count(*) n,count(*) FILTER (WHERE c.failures>0) retry
@@ -265,6 +426,21 @@ export function checkStats(now: number) {
         'SELECT reason,sum(failures) n FROM check_errors WHERE at>=? GROUP BY reason ORDER BY n DESC',
       )
       .all(now - DAY) as { reason: string; n: number }[],
+    consolidated: Number(
+      db
+        .prepare(
+          "SELECT total(json_extract(value,'$.consolidated')) n FROM docs WHERE collection='timeline-renewals' AND id>=?",
+        )
+        .get(String(now - HOUR))!.n,
+    ),
+    overdue: Number(current.overdue),
+    urgent: Number(current.urgent),
+    grouped: {
+      requests: Number(grouped.requests),
+      confirmed: Number(grouped.confirmed),
+      targets: Number(grouped.targets),
+      failed: Number(grouped.failed),
+    },
     planned: Number(current.n),
     due: Number(current.due),
     requests: Number(runs.requests),

@@ -3,6 +3,7 @@ import type { Post } from '../../shared/types.ts'
 import { db, get, ingestBatch, transaction } from '../store.ts'
 import { parseTimeline, sourceName } from './parse.ts'
 import { FeedError, readPublic, timelinePath } from './http.ts'
+import { rememberPage } from './pages.ts'
 import { trackObserved } from './revisit.ts'
 import type { Scanned } from './roster.ts'
 
@@ -89,6 +90,7 @@ export async function readEarlier(jobs: Task[], signal: AbortSignal, read = read
       }
       if (signal.aborted) return
       const now = Date.now()
+      rememberPage(job.userId, job.cursor, data, now)
       transaction(() => {
         const missing = data.earlier.filter((p) => !get<Post>('post', p.id))
         if (missing.length) {

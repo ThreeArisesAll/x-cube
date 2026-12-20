@@ -1,14 +1,14 @@
+import { audience } from '../audience.ts'
 import { gapJobs } from './gaps.ts'
-import { activePause, setCatchUp } from './http.ts'
+import { activePause, setCatchUp, idleSlots } from './http.ts'
 import { planChecks, dueChecks, runChecks, claimChecks } from './revisit.ts'
 import { earlierJobs, readEarlier, settleHistory } from './history.ts'
 
 import { db, get, put, transaction, uid } from '../store.ts'
 import { preloadDay } from '../liveBoard.ts'
-import { dailyTarget } from '../../shared/coverage.ts'
 import type { FeedPlan } from '../../shared/coverage.ts'
 
-import { rankingVolume, recordCoverage } from './coverage.ts'
+import { recordCoverage, refreshIndex } from './coverage.ts'
 import { scanAuthor } from './reader.ts'
 import {
   authorBatchSize,
@@ -16,10 +16,11 @@ import {
   dueAuthors,
   feedPlan,
   releaseTargets,
+  reserveFirstReads,
   seedFromPosts,
   setFeed,
 } from './roster.ts'
-import { refreshDirectory, publicProof } from './directory.ts'
+import { refreshDirectory, publicProof, reviewCandidates } from './directory.ts'
 import type { Scanned, Target } from './roster.ts'
 
 const minute = 60_000
@@ -69,8 +70,12 @@ export function roomForHistory(authors: number, checks: number, behind = false) 
 }
 // A live author sweep typically consumes two reads. With a healthy upstream,
 // use unoccupied slots for already-due posts, without increasing the network rate.
-export function revisitBudget(authors: number, healthyCatchUp: boolean) {
-  return healthyCatchUp ? 60 + Math.max(0, 36 - authors) * 2 : 60
+export function revisitBudget(targets: Pick<Target, 'sample'>[], healthyCatchUp: boolean) {
+  if (!healthyCatchUp) return 60
+  // A discovery page does not follow the cursor. Charge one read for it,
+  // leaving the unused part of the normal two-page reservation for overdue posts.
+  const cost = targets.reduce((sum, t) => sum + (t.sample ? 1 : 2), 0)
+  return 60 + Math.max(0, 72 - cost)
 }
 // Continuously arriving live work must not starve old cursors. On busy batches
 // with a healthy source, charge a small share against the existing detail budget.
@@ -104,9 +109,10 @@ export function startPublicFeed() {
     busy = false,
     lastBatchHealthy = false,
     seedAt = 0,
-    discoveryAt = 0,
     gapAt = 0,
     historyAt = 0
+  let pool: ReturnType<typeof audience> | undefined,
+    poolUntil = 0
   let timer: ReturnType<typeof setTimeout> | undefined
   let abort: AbortController | undefined
   function schedule(delay: number) {
@@ -146,17 +152,27 @@ export function startPublicFeed() {
         seedAt = start + 15 * minute
       }
       if (start >= (state.nextDirectory || 0)) await refreshDirectory(abort.signal)
+      else if (start >= (state.nextReview || 0)) await reviewCandidates(abort.signal)
       if (abort.signal.aborted || !feedPlan().enabled) return
       const now = Date.now()
       const timelines = (state.timelineUntil ?? 0) <= now
       const recovering = !!state.cooldown || (timelines && !!state.timelineUntil)
       const details = (state.detailsUntil ?? 0) <= now
       const resumeDetails = details && (!!state.detailsUntil || (!timelines && !lastBatchHealthy))
+      refreshIndex(now)
       recordCoverage(now)
-      // The reference volume changes the discovery pace, never eligibility or result count.
-      const growing = rankingVolume(now).posts < dailyTarget
-      const grow =
-        timelines && (growing || now >= discoveryAt) && (!details || !dueChecks(now, 1, 2 * minute).length)
+      const catchingUp = details && !!dueChecks(now, 1, minute).length
+      const behindDetails = catchingUp && !!dueChecks(now, 1, 15 * minute).length
+      if (!pool || now >= poolUntil) {
+        pool = audience(get<number>('meta', 'dataAt') || now)
+        poolUntil = now + 15 * minute
+      }
+      const group = pool
+      function prepare(batch: Target[]) {
+        for (const t of batch)
+          if (t.priority < 1000 && !t.cursor && t.userId && !group.member(t.handle)) t.sample = true
+        return batch
+      }
       const targets = transaction(() => {
         setFeed({ started: now, heartbeat: now })
         if (!timelines) return []
@@ -165,16 +181,25 @@ export function startPublicFeed() {
             state.detailsUntil!,
             state.detailsUntil!,
           )
-        return dueAuthors(now, recovering ? 3 : authorBatchSize(now), grow || recovering)
+        const size = recovering ? 3 : authorBatchSize(now)
+        // When details are paused the query above already defers anyone
+        // needing a status proof. Known numeric IDs can still be visited.
+        const batch = dueAuthors(now, size, 0)
+        const sampleBudget =
+          recovering || resumeDetails
+            ? Math.max(0, 3 - batch.length)
+            : behindDetails
+              ? Math.max(8, 48 - batch.length)
+              : Math.max(20, (catchingUp ? 56 : 88) - Math.floor(batch.length / 2))
+        const first = reserveFirstReads(now, sampleBudget)
+        return prepare([...batch, ...first])
       })
       // A deeper queue keeps the same rate limiter busy even if one detail request is slow.
-      const catchingUp = details && !!dueChecks(now, 1, minute).length
       const healthyCatchUp =
         lastBatchHealthy &&
         !recovering &&
         !resumeDetails &&
-        catchingUp &&
-        !!dueChecks(now, 1, 5 * minute).length
+        (targets.length > 36 || (catchingUp && !!dueChecks(now, 1, 5 * minute).length))
       const checks = !details
         ? []
         : claimChecks(
@@ -186,13 +211,14 @@ export function startPublicFeed() {
               : resumeDetails
                 ? 3
                 : catchingUp
-                  ? revisitBudget(targets.length, healthyCatchUp)
-                  : grow && growing
-                    ? 10
-                    : 20,
+                  ? revisitBudget(
+                      targets,
+                      healthyCatchUp && !targets.some((t) => t.due > 0 && t.due <= now - 5 * minute),
+                    )
+                  : 20,
             new Set(targets.flatMap((t) => t.dueIds ?? [])),
+            !recovering && !resumeDetails,
           )
-      if (grow) discoveryAt = now + 5 * minute
       const behind = targets.some((t) => t.due > 0 && t.due <= now - minute) || catchingUp
       const extra =
         !timelines || recovering || resumeDetails
@@ -215,13 +241,42 @@ export function startPublicFeed() {
       }
       setCatchUp(healthyCatchUp)
       lastBatchHealthy = false
-      const [results, detailResult, historyPause] = await Promise.all([
-        Promise.all([...targets, ...gaps].map((t) => scanAuthor(t, undefined, abort!.signal, publicProof))),
-        runChecks(checks.slice(0, extra.details), abort.signal),
+      const scan = (t: Target) => scanAuthor(t, undefined, abort!.signal, publicProof)
+      const pages = Promise.all([...targets, ...gaps].map(scan))
+      const initial = Promise.all([
+        pages,
+        runChecks(
+          checks.slice(0, extra.details),
+          abort.signal,
+          undefined,
+          timelines && !recovering && !resumeDetails
+            ? new Set(targets.map((t) => t.handle.toLowerCase()))
+            : undefined,
+          (handle) => !group.member(handle),
+        ),
         readEarlier(historical, abort.signal),
       ])
+      // One discovery slice may use the gap left by slow, already running details.
+      // Never reserve ahead during recovery, a hold, or a degraded timeline batch.
+      let additional: Promise<Scanned[]> = Promise.resolve([])
+      if (healthyCatchUp && timelines && behindDetails && targets.length) {
+        const slots = await Promise.race([
+          initial.then(() => 0),
+          pages.then((results) => (results.some((r) => r.error || r.retryAt) ? 0 : idleSlots())),
+        ])
+        if (slots && !abort.signal.aborted && feedPlan().enabled && !activePause()) {
+          const first = transaction(() => prepare(reserveFirstReads(Date.now(), slots)))
+          targets.push(...first)
+          additional = Promise.all(first.map(scan))
+        }
+      }
+      const [[primary, detailResult, historyPause], more] = await Promise.all([initial, additional])
+      const results = primary.concat(more)
       const pause = Math.max(detailResult?.retryAt || 0, historyPause)
-      lastBatchHealthy = !pause && !detailResult?.transient && results.every((r) => !r.error)
+      lastBatchHealthy =
+        !pause &&
+        (detailResult?.transient ?? 0) <= Math.floor((detailResult?.requests ?? 0) / 10) &&
+        results.filter((r) => r.error && !r.refused).length <= Math.floor(results.length / 10)
       if (abort.signal.aborted || !feedPlan().enabled) {
         transaction(() => releaseTargets(targets))
         return
@@ -262,6 +317,7 @@ export function startPublicFeed() {
   schedule(200)
   return {
     changed() {
+      poolUntil = 0
       if (!feedPlan().enabled) abort?.abort()
       else schedule(100)
     },
@@ -269,7 +325,9 @@ export function startPublicFeed() {
       stopped = true
       clearTimeout(timer)
       abort?.abort()
-      if (!busy) releaseLease(holder)
+      // All asynchronous readers stop on abort and every commit rechecks the signal.
+      // A process may exit before the pending promises reach finally.
+      releaseLease(holder)
     },
   }
 }

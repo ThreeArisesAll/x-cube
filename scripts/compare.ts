@@ -1,3 +1,4 @@
+import { indexAt } from '../server/feed/indexed.ts'
 import { compareHead, rankMovement } from '../shared/comparison.ts'
 import { directoryAt } from '../server/directoryEvidence.ts'
 import { readFileSync } from 'node:fs'
@@ -85,11 +86,23 @@ function compare({ at, entries }: z.infer<typeof check>) {
     }
   }
   const pool = history()
-  const group = buildAudience(policy, pool, logs, users, time, directoryAt(db, time))
+  const group = buildAudience(
+    policy,
+    pool,
+    logs,
+    users,
+    time,
+    directoryAt(db, time),
+    undefined,
+    indexAt(db, time),
+  )
   // A manually specified roster needs no classification pass.
   if (policy.mode !== 'auto') for (const _ of pool) void _
   const broad = rankPosts(group.select(day, 'expanded', true), time)
-  const current = rankPosts(group.select(broad, 'all', true), time)
+  const strict = rankPosts(group.select(broad, 'all', true), time)
+  const indexed = rankPosts(group.select(broad, 'indexed', true), time)
+  const scope = policy.mode === 'auto' ? 'indexed' : 'all'
+  const current = scope === 'indexed' ? indexed : strict
   const likes = group.select(broad, 'likes', true)
   const positions = (list: Post[]) => new Map(list.map((p, i) => [p.id, i + 1]))
   const before = positions(broad),
@@ -137,7 +150,7 @@ function compare({ at, entries }: z.infer<typeof check>) {
       referenceHot: e.hot,
       shownLikes: e.likes,
       rawViews: position ? broad[position - 1].views : null,
-      basis: selected ? group.reason(current[selected - 1]) : null,
+      basis: selected ? group.reason(current[selected - 1], scope) : null,
       ...(local ? detail(local) : { id: e.id }),
     }
   })
@@ -183,6 +196,10 @@ function compare({ at, entries }: z.infer<typeof check>) {
     mode: policy.mode,
     expanded: describe(broad),
     selected: describe(current),
+    strict: describe(strict),
+    scope,
+    indexed: describe(indexed),
+    indexedWithShownViews: describe(substitute(indexed)),
     movement: rankMovement(
       entries,
       current.map((p) => p.id),
@@ -194,7 +211,7 @@ function compare({ at, entries }: z.infer<typeof check>) {
     onlyLocal: current
       .slice(0, entries.length)
       .filter((p) => !shown.has(p.id))
-      .map((p) => ({ ...detail(p), rank: after.get(p.id), basis: group.reason(p) })),
+      .map((p) => ({ ...detail(p), rank: after.get(p.id), basis: group.reason(p, scope) })),
   }
 }
 try {

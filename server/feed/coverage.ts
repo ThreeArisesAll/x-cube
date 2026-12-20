@@ -1,15 +1,38 @@
 import { checkStats } from './revisit.ts'
 import { historyStatus } from './history.ts'
 import { gapStats } from './gaps.ts'
+import { indexedCandidates } from './indexed.ts'
 import { rollingPosts } from '../liveBoard.ts'
 
 import { audience } from '../audience.ts'
-import { db, get, revision, put, transaction } from '../store.ts'
+import { db, get, revision, put, transaction, recordChanges } from '../store.ts'
 import { DAY, HOUR, type Post } from '../../shared/types.ts'
 import { original, isChinese, measuredSurge, rankPosts } from '../../shared/analytics.ts'
 import type { Coverage, BatchRow, CoverageSample, LeaderSnapshot } from '../../shared/coverage.ts'
-import { feedPlan } from './roster.ts'
+import { setFeed, feedPlan } from './roster.ts'
 
+export function refreshIndex(now = Date.now()) {
+  const plan = feedPlan()
+  const cadence = 2 * HOUR
+  const close = 10 * 60000
+  const slot = Math.floor((now - close) / cadence) * cadence + close
+  const at = get<number>('meta', 'dataAt')
+  if (!at || !plan.enabled || at < slot || at > now || (plan.indexedAt ?? 0) >= slot) return
+  const run = indexedCandidates(rollingPosts(at - DAY), now)
+  transaction(() => {
+    if ((feedPlan().indexedAt ?? 0) >= slot) return
+    put('local-index', String(now), run)
+    db.prepare("DELETE FROM docs WHERE collection='local-index' AND id<?").run(String(at - 14 * DAY))
+    setFeed({
+      indexedAt: now,
+      indexedCount: run.candidates,
+      indexedHits: run.hits.length,
+      indexedThreshold: run.threshold,
+    })
+    recordChanges({ posts: [], people: [] })
+  })
+  return run
+}
 let current: { version: number; ranking: Coverage['ranking'] } | undefined
 export function rankingVolume(now = Date.now()) {
   const version = revision()
@@ -92,12 +115,29 @@ export function leaderboardSample(at: number, observed: number): LeaderSnapshot 
   const publicRows = rollingPosts(at - DAY).filter((p) => p.source === 'FxEmbed' || p.source === 'X Search')
   const rows = rankPosts(group.select(publicRows, 'all', true), at)
   const broad = rankPosts(group.select(publicRows, 'expanded', true), at)
-  const ids = new Set(rows.map((p) => p.id))
+  const head = (rows: Post[], scope: 'indexed' | 'all') =>
+    rows.slice(0, 100).map((p) => ({
+      id: p.id,
+      handle: p.handle,
+      views: p.views,
+      source: p.source,
+      observed: p.history.at(-1)?.at ?? p.fetched,
+      entry: group.reason(p, scope),
+    }))
+  const indexed = rankPosts(group.select(broad, 'indexed', true), at)
+  const enhanced = group.mode === 'auto'
+  const primary = enhanced ? indexed : rows
+  const ids = new Set(primary.map((p) => p.id))
   const control = (data: Post[]) => ({ total: data.length, ids: data.slice(0, 100).map((p) => p.id) })
   return {
-    method: 'tracked-search',
+    method: enhanced ? 'public-index' : 'tracked-search',
     comparisons: {
+      strict: control(rows),
       expanded: control(broad),
+      indexed: control(indexed),
+      roster: control(rankPosts(group.select(broad, 'indexed', true, 'roster'), at)),
+      text: control(rankPosts(group.select(broad, 'indexed', true, 'text'), at)),
+      clock: control(rankPosts(group.select(broad, 'indexed', true, 'clock'), at)),
       likes: control(group.select(broad, 'likes', true)),
       latest: control(broad.filter((p) => ids.has(p.id))),
       withoutDirectory: control(
@@ -107,15 +147,9 @@ export function leaderboardSample(at: number, observed: number): LeaderSnapshot 
     at,
     observed,
     mode: group.mode,
-    total: rows.length,
-    top: rows.slice(0, 100).map((p) => ({
-      id: p.id,
-      handle: p.handle,
-      views: p.views,
-      source: p.source,
-      observed: p.history.at(-1)?.at ?? p.fetched,
-      entry: group.reason(p),
-    })),
+    total: primary.length,
+    strictTop: enhanced ? head(rows, 'all') : undefined,
+    top: head(primary, enhanced ? 'indexed' : 'all'),
   }
 }
 export function recordCoverage(now = Date.now()) {
@@ -144,9 +178,18 @@ export function recordCoverage(now = Date.now()) {
 export function coverageFor(now = Date.now()): Coverage {
   const ranking = rankingVolume(now)
   const group = audience(ranking.at)
-  const selected = tally(group.select(rollingPosts(ranking.at - DAY), 'all', true), ranking.at)
+  const selected = tally(
+    group.select(rollingPosts(ranking.at - DAY), group.mode === 'auto' ? 'indexed' : 'all', true),
+    ranking.at,
+  )
   return {
     selected,
+    firstVisits: db
+      .prepare(
+        `SELECT total(json_extract(value,'$.attempted')) attempted,total(json_extract(value,'$.success')) success,
+      coalesce(?-(SELECT min(discovered) FROM feed_authors WHERE checked=0),0) oldest FROM docs WHERE collection='first-visits' AND id>=?`,
+      )
+      .get(now, String(now - HOUR)) as Coverage['firstVisits'],
     gapPages: gapStats(now),
     issues: db
       .prepare(

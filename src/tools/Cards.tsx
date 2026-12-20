@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
 import { Copy, Download, Share2, Lock, Palette, Check, Image, Send } from 'lucide-react'
-import { useApp, useQuery, t, copy, request, download, useJob, intent } from '../core'
+import { clock, md, useApp, useQuery, t, copy, request, download, useJob, intent } from '../core'
 import { Box, Button, Modal, Tag, Segments } from '../components/ui'
 import { cardNames, cardModel } from './cardData'
 import type { CardModel } from './cardData'
@@ -78,7 +78,7 @@ export function CardMaker({
   close: () => void
   postId?: string
 }) {
-  const { w } = useApp(),
+  const { w, reload } = useApp(),
     [theme, set] = useState(Math.max(0, Object.keys(cardNames).indexOf(kind)) % 7),
     [url, update] = useState(''),
     [scale, size] = useState('1')
@@ -107,7 +107,7 @@ export function CardMaker({
       const { key } = await request<{ key: string }>('share', { title: model.title, image: png() })
       const path = w.origin + '/s/' + key
       update(path)
-      await copy(path)
+      await Promise.all([copy(path), reload()])
     })
   const [copied, setCopy] = useState(false)
   return (
@@ -168,7 +168,10 @@ export function CardMaker({
           <Segments
             items={{ '1': '标准 1080 × 1440', '2': '高清 2160 × 2880' }}
             value={scale}
-            onChange={size}
+            onChange={(value) => {
+              size(value)
+              update('')
+            }}
           />
           <Button
             disabled={!!model.lock}
@@ -218,7 +221,7 @@ export function CardMaker({
   )
 }
 export default function Cards() {
-  const { w } = useApp(),
+  const { w, act } = useApp(),
     [q, patch] = useQuery(),
     key = q.get('card') || ''
   const cards = useMemo(
@@ -260,6 +263,38 @@ export default function Cards() {
           </button>
         ))}
       </div>
+      {!!w.shares?.length && (
+        <details className="inset mt">
+          <summary className="link">
+            {t('管理分享链接')} · {w.shares.length}
+          </summary>
+          <p className="small muted">{t('撤销后再次打开链接将无法查看。已经下载的图片不会改变。')}</p>
+          {w.shares.map((item) => {
+            const url = w.origin + '/s/' + item.id
+            return (
+              <div key={item.id} className="list-row between">
+                <a href={url} target="_blank" rel="noreferrer" className="link">
+                  {item.title} · {md(item.at)} {clock(item.at)}
+                </a>
+                <div className="actions">
+                  <Button size="sm" onClick={() => copy(url)}>
+                    {t('复制卡片链接')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      if (window.confirm(t('撤销这个本机分享链接？')))
+                        void act('unshare', { id: item.id }, '分享已撤销')
+                    }}
+                  >
+                    {t('撤销分享')}
+                  </Button>
+                </div>
+              </div>
+            )
+          })}
+        </details>
+      )}
       {Object.hasOwn(cardNames, key) && (
         <CardMaker
           kind={key}

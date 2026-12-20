@@ -7,6 +7,11 @@ import type { Coverage, LeaderSnapshot } from '../../shared/coverage'
 import './coverage.css'
 
 const variants = {
+  strict: '跟踪池与热搜',
+  indexed: '本地增强榜',
+  roster: '只调整作者证据',
+  text: '只增加本地检索',
+  clock: '只调整复采时间',
   likes: '千赞对照',
   withoutDirectory: '只用原跟踪池与搜索',
   latest: '加目录并使用最新读数',
@@ -251,6 +256,7 @@ export function CoveragePanel() {
                 <tbody>
                   {(
                     [
+                      ['首次检查', roster.pending, info.firstVisits.oldest],
                       ['新帖检查', info.delay.authors, info.delay.authorLag],
                       ['旧页续读', info.delay.continuations, info.delay.pageLag],
                       ['原帖回访', info.checks.due, info.delay.checkLag],
@@ -267,9 +273,34 @@ export function CoveragePanel() {
               </table>
             </div>
             <p className="small muted">
+              {message(
+                '过去一小时首次检查 {0} 位作者，成功 {1} 位。',
+                integer(info.firstVisits.attempted),
+                integer(info.firstVisits.success),
+              )}
               {t(
                 '运行时约每 15 分钟记录一次最近 24 小时的榜单。两次浏览量观测相隔 40 至 90 分钟，才计入实测增速。到期数包含正在等待下一批检查的任务。',
               )}
+            </p>
+            <p className="small muted">
+              {message(
+                '到期的单帖任务中，{0} 条按小时复查，{1} 条已逾期 15 分钟以上。',
+                integer(info.checks.urgent),
+                integer(info.checks.overdue),
+              )}
+              {info.checks.consolidated > 0 &&
+                message(
+                  '最近一小时有 {0} 条池外低互动作品在本次读取成功后，改随作者页更新。',
+                  integer(info.checks.consolidated),
+                )}
+              {info.checks.grouped.requests > 0 &&
+                message(
+                  '过去一小时用 {0} 次作者页请求复查 {1} 条，核实 {2} 条，请求失败 {3} 次。未核实的仍保留原任务。',
+                  integer(info.checks.grouped.requests),
+                  integer(info.checks.grouped.targets),
+                  integer(info.checks.grouped.confirmed),
+                  integer(info.checks.grouped.failed),
+                )}
             </p>
             {info.samples.length > 0 ? (
               <div className="table-scroll">
@@ -335,7 +366,10 @@ export function CoveragePanel() {
             close={() => openRecord(undefined)}
             wide
           >
-            <p className="muted small">{t('按当期真实读数封存，点开作品可对照当前数据。')}</p>
+            <p className="muted small">
+              {record.method === 'public-index' && <>{t('本地增强榜')} · </>}
+              {t('按当期真实读数封存，点开作品可对照当前数据。')}
+            </p>
             {control && (
               <div className="stack-sm">
                 <div className="actions">
@@ -345,11 +379,17 @@ export function CoveragePanel() {
                       value={comparison}
                       onChange={(e) => choose(e.target.value as keyof typeof variants)}
                     >
-                      {Object.entries(variants).map(([k, v]) => (
-                        <option key={k} value={k}>
-                          {t(v)}
-                        </option>
-                      ))}
+                      {Object.entries(variants)
+                        .filter(
+                          ([k]) =>
+                            Object.hasOwn(record.comparisons, k) &&
+                            k !== (record.method === 'public-index' ? 'indexed' : 'strict'),
+                        )
+                        .map(([k, v]) => (
+                          <option key={k} value={k}>
+                            {t(v)}
+                          </option>
+                        ))}
                     </select>
                   </label>
                   <small>
@@ -398,6 +438,7 @@ export function CoveragePanel() {
                           {
                             tracked: '跟踪池',
                             directory: '目录佐证',
+                            index: '本地检索候选',
                             search: '热门检索',
                             likes: '千赞补充',
                             expanded: '扩展库',
@@ -568,6 +609,25 @@ export function CoveragePanel() {
                   )
                 : ''}
               {plan.directoryIssue}
+              {plan.reviewAt &&
+                message(
+                  ' · 补查 {0} 位作者，目录确认 {1} 位',
+                  integer(plan.reviewed ?? 0),
+                  integer(plan.verified ?? 0),
+                )}
+              {plan.reviewIssue}
+              {plan.indexedAt && (
+                <>
+                  <br />
+                  {message(
+                    '本地检索 {0} · 候选 {1} 条 · 分词门槛 {2} · 命中 {3} 条',
+                    time(plan.indexedAt),
+                    integer(plan.indexedCount ?? 0),
+                    integer(plan.indexedThreshold ?? 0),
+                    integer(plan.indexedHits ?? 0),
+                  )}
+                </>
+              )}
             </p>
           </div>
         </details>

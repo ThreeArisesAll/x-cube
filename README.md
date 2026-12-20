@@ -6,9 +6,13 @@
 
 ## 榜单范围与复核
 
-[多期榜单逐条核验](docs/多期榜单逐条核验.md)对照原站每期公开首屏，区分入池差异和相对顺序变化。[初期分析](docs/排名差异与复测.md)保留早期实测。默认榜由跟踪作者和有搜索回执的池外帖子组成。开启公开作者池后，默认采用本地自动识别，在[设置](http://127.0.0.1:4173/zh-CN/settings#collection)可改为指定名单。可切换[默认推文榜](http://127.0.0.1:4173/zh-CN/rankings)、[千赞对照](http://127.0.0.1:4173/zh-CN/rankings?scope=likes)、[AI 赛道](http://127.0.0.1:4173/zh-CN/rankings?scope=ai)或[扩展库](http://127.0.0.1:4173/zh-CN/rankings?scope=expanded)。新浏览器先选择本地资料，原有浏览器的会话保留。
+[上轮 48 个偏差逐位复核](docs/上轮48个位置逐条复核.md)和[作者与检索证据](docs/作者资格与热门检索观察.md)记录后续六次真实换榜。两组实验均未达到事先设定的条件。六期默认榜合计 82/120 个位置共同入围，17/120 个完全同位。逐期数据见[第三轮](docs/第三轮真实榜单对照.md)和[跨日第四轮](docs/第四轮真实榜单对照.md)。名单与读数仍有差异。
 
-`npm run snapshot` 导出默认榜，`npm run snapshot -- --expanded` 导出扩展库。两个命令都逐条验证空库恢复。对照外部合法取得的同窗编号时用 `npm run --silent compare -- 对照.json`。格式见[复核方法](docs/排名差异与复测.md#复核方法)。排名接口和 CLI 的 scope 支持 all、likes、ai、expanded 四种取值，实时账号榜默认使用 ai。
+自动模式下，[默认推文榜](http://127.0.0.1:4173/zh-CN/rankings)采用本地增强榜，区分跟踪池、目录佐证、真实检索回执与本地索引候选。每条作品的「为什么排在这」显示实际依据和观测时间。从「拆解」展开「24 小时入榜依据与历史名次」可以核对多个时点。
+
+「筛选与排序」提供[跟踪池与热搜](http://127.0.0.1:4173/zh-CN/rankings?scope=all)严格对照、[千赞对照](http://127.0.0.1:4173/zh-CN/rankings?scope=likes)、[AI 赛道](http://127.0.0.1:4173/zh-CN/rankings?scope=ai)和[扩展库](http://127.0.0.1:4173/zh-CN/rankings?scope=expanded)。指定名单模式不使用本地索引补充。[第二轮入榜缺口与后续验证](docs/第二轮入榜缺口与后续验证.md)记录 25 个缺口、事前固定的比较方案、两期验证和上线后复查。[上一轮逐条核验](docs/多期榜单逐条核验.md)和[早期分析](docs/排名差异与复测.md)保留当时口径。
+
+`npm run snapshot` 导出当前默认榜，`npm run snapshot -- --strict` 导出严格对照，`npm run snapshot -- --expanded` 导出扩展库。三个命令都逐条验证空库恢复。用 `npm run --silent compare -- 对照.json` 核查同窗编号。格式见[复核方法](docs/排名差异与复测.md#复核方法)。推文榜接口与 CLI 的 scope 支持 indexed、all、likes、ai、expanded。自动模式省略 scope 等同于 indexed。飙升榜和账号榜仍只按作者资格计算。
 
 ## 打开
 

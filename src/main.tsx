@@ -152,8 +152,13 @@ function pageRequest(pathname: string, search: string) {
     )
   }
   if (part === 'account' && q.get('tab') === 'articles') return 'article-view'
-  if ((part === 'account' && q.get('tab') === 'cards') || part === 'tools/account-duel') return 'cards'
-  if (part.startsWith('tools/account-') || part === 'tools/my-cards') return 'my-posts'
+  if (
+    (part === 'account' && q.get('tab') === 'cards') ||
+    part === 'tools/account-duel' ||
+    part === 'tools/my-cards'
+  )
+    return 'cards'
+  if (part.startsWith('tools/account-')) return 'my-posts'
   if (part === 'account' && q.get('tab') === 'posts') {
     const post = q.get('post') || ''
     return /^\d{5,23}$/.test(post) ? 'my-posts?post=' + post : 'my-posts'

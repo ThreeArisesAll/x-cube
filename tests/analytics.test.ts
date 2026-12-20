@@ -677,3 +677,24 @@ test('雷达代表帖用作者基线、独立作者、促销和集中推广核�
     [data[0].id, data[1].id],
   )
 })
+test('朋友圈计入没有正文提及的引用和回复对象，合并大小写，排除本人、邮箱、纯转发及他人作品', async () => {
+  const { interactionPeers } = await import('../shared/analytics.ts')
+  assert.deepEqual(
+    interactionPeers(
+      [
+        post(1, { type: '引用', quoted: { id: '111111111', handle: 'First' }, text: '引用原帖' }),
+        post(2, { type: '回复', relation: { type: '回复', handle: 'Other', at }, text: '回复原帖' }),
+        post(3, { mentions: ['first', 'alice'], text: '@First、@FIRST 和 admin@sample.com' }),
+        post(4, { type: '转发', text: '@Another' }),
+        post(5, { handle: 'third', text: '@abc' }),
+        post(6, { type: '引用', quoted: { id: '111111112', handle: 'FIRST' }, text: '@first @third' }),
+      ],
+      'ALICE',
+    ),
+    [
+      ['First', 7],
+      ['Other', 2],
+      ['third', 1],
+    ],
+  )
+})

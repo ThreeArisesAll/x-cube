@@ -2,7 +2,7 @@ import { recordGap, saveTail } from './gaps.ts'
 import { observeBadge } from './badges.ts'
 import { outsideTimeline } from '../pool.ts'
 import { queueEarlier } from './history.ts'
-import { trackObserved } from './revisit.ts'
+import { scheduleReadings } from './revisit.ts'
 import { sumExclusions, exclusions } from '../../shared/coverage.ts'
 import { nextObservation } from '../sources.ts'
 import type { FeedPlan } from '../../shared/coverage.ts'
@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS feed_windows(
 CREATE INDEX IF NOT EXISTS feed_windows_incomplete ON feed_windows(incomplete, scanned);
 `)
 export type Target = {
+  sample?: boolean
   dueIds?: string[]
   gapFill?: boolean
   incomplete?: number
@@ -128,6 +129,16 @@ export function syncWatchlist(link?: { handle: string; id: string } | null) {
     }
   })
 }
+// Public profile observations are kept separate from imported or self-authored biographies.
+type Bio = { userId: string; at: number; text: string }
+export function publicBio(handle: string, at: number) {
+  const ref = get<Bio>('public-bio', handle.toLowerCase())
+  if (!ref || ref.at > at || ref.at < at - 7 * DAY || !ref.text) return
+  const match = db
+    .prepare('SELECT 1 FROM feed_authors WHERE handle=? AND userId=? AND active=1')
+    .get(handle, ref.userId)
+  return match ? ref.text : undefined
+}
 export function trackedTimes(handles: string[]) {
   const f = db.prepare(
     'SELECT handle,succeeded,due,reason FROM feed_authors WHERE handle=? AND priority>=1000',
@@ -178,38 +189,56 @@ export function seedFromPosts() {
 }
 const delayedAuthors = db.prepare('SELECT 1 FROM feed_authors WHERE due>0 AND due<=? LIMIT 1 OFFSET 17')
 export function authorBatchSize(now: number) {
-  // When a whole batch has been waiting, share the slow detail requests' wait across two batches.
+  // Reassign four discovery slots to returning readers on sustained delay.
+  if (delayedAuthors.get(now - 5 * 60000)) return 40
   return delayedAuthors.get(now - 60000) ? 36 : 18
 }
-export function dueAuthors(now: number, n: number, grow = true) {
+// Reserve half of each independent discovery batch in arrival order.
+// This also bounds waiting when high-scoring new mentions keep arriving.
+function firstReads(now: number, size: number) {
+  if (!size) return []
+  const oldest =
+    size >= 2
+      ? (db
+          .prepare(
+            'SELECT * FROM feed_authors INDEXED BY feed_waiting WHERE due=0 AND priority<1000 AND discovered<? ORDER BY discovered,priority DESC,rowid LIMIT ?',
+          )
+          .all(now - 15 * 60000, Math.floor(size / 2)) as unknown as Target[])
+      : []
+  const strongest = db
+    .prepare(
+      'SELECT * FROM feed_authors INDEXED BY feed_priority WHERE due=0 AND priority<1000 ORDER BY priority DESC,discovered ASC,rowid LIMIT ?',
+    )
+    .all(size) as unknown as Target[]
+  const chosen = new Map([...oldest, ...strongest].map((t) => [t.handle.toLowerCase(), t]))
+  return [...chosen.values()].slice(0, size)
+}
+export function reserveFirstReads(now: number, limit: number) {
+  const rows = firstReads(now, limit)
+  const reserve = db.prepare('UPDATE feed_authors SET due=? WHERE handle=? AND due=0')
+  for (const t of rows) reserve.run(now + 3 * 60000, t.handle)
+  return rows
+}
+export function dueAuthors(now: number, n: number, newSlots = n) {
   const returning = db
     .prepare(
       `SELECT a.*,p.oldest,p.newest,p.pages,p.cursor,p.scanned,p.incomplete FROM feed_authors a LEFT JOIN feed_windows p ON a.handle=p.handle WHERE due>0 AND due<=?
  ORDER BY (priority>=1000) DESC, (p.cursor IS NULL OR due<=?) DESC,due ASC,volume DESC LIMIT ?`,
     )
     .all(now, now - 12 * 60000, n) as unknown as Target[]
-  // A large group can become due together after restart or sleep. Give it the whole batch.
-  if (returning.some((t) => t.due <= now - 2 * 60000)) grow = false
   const fresh = db
     .prepare(
-      `SELECT * FROM feed_authors WHERE due=0 AND priority>=? ORDER BY priority DESC,discovered ASC LIMIT ?`,
+      'SELECT * FROM feed_authors WHERE due=0 AND priority>=1000 ORDER BY priority DESC, discovered ASC LIMIT ?',
     )
-    .all(grow ? 0 : 1000, n) as unknown as Target[]
-  const reserve = Math.min(Math.floor(n / 3), fresh.length)
-  const first = returning.slice(0, n - reserve)
-  const remaining = n - first.length
-  const slots = Math.floor(remaining / 5)
-  const aged =
-    grow && slots
-      ? (db
-          .prepare(
-            `SELECT * FROM feed_authors WHERE due=0 AND discovered<? ORDER BY discovered,priority DESC LIMIT ?`,
-          )
-          .all(now - 15 * 60000, slots) as unknown as Target[])
-      : []
-  const ordered = [...fresh.slice(0, remaining - slots), ...aged, ...fresh.slice(remaining - slots)]
-  const unique = new Map(ordered.map((t) => [t.handle.toLowerCase(), t]))
-  const targets = [...first, ...unique.values(), ...returning.slice(n - reserve)].slice(0, n)
+    .all(n) as unknown as Target[]
+  const priority = returning.filter((t) => t.priority >= 1000).concat(fresh)
+  const regular = returning.filter((t) => t.priority < 1000)
+  const space = Math.max(0, n - priority.length)
+  const late = regular.some((t) => t.due <= now - 2 * 60000)
+  const cap = late ? Math.min(newSlots, 4, Math.floor(n / 8)) : Math.min(newSlots, n)
+  const slots = Math.min(space, cap, Math.max(space - regular.length, Math.floor(space / 3)))
+  const discovered = firstReads(now, slots)
+  const targets = [...priority, ...regular.slice(0, space - discovered.length), ...discovered].slice(0, n)
   const reserveTarget = db.prepare('UPDATE feed_authors SET due=? WHERE handle=?')
   const recentWindow = db.prepare(`SELECT id
  FROM docs INDEXED BY post_author WHERE collection='post'
@@ -247,6 +276,8 @@ export function commitPages(batch: Scanned[], start: number, now = Date.now()) {
       profiles = new Map<string, Page['people'][0]>()
     const history = new Map<string, Post>(),
       accountOnly = new Map<string, Post>()
+    const sampled = new Set(batch.filter((b) => b.target.sample).map((b) => b.target.handle.toLowerCase()))
+    const ticket = db.prepare('SELECT 1 FROM post_checks WHERE id=?')
     let accountUpdates = 0,
       historyUpdates = 0
     const leads = new Map<string, { handle: string; id: string; strength: number }>()
@@ -323,7 +354,7 @@ export function commitPages(batch: Scanned[], start: number, now = Date.now()) {
       const active = page.hasChinese || (t.active && now - t.latest < 7 * DAY)
       const depth = result.depth
       if (!t.gapFill) {
-        saveTail(result, now)
+        if (!t.sample) saveTail(result, now)
         // A 204 response has no new range. It cannot close an unfinished older window.
         if (depth && (Number.isFinite(depth.oldest) || depth.cursor || !t.oldest))
           db.prepare(
@@ -340,15 +371,22 @@ export function commitPages(batch: Scanned[], start: number, now = Date.now()) {
             Number(depth.incomplete),
             Number(depth.repeated),
           )
-        const every = depth?.cursor
-          ? 2 * 60000
-          : t.priority >= 1000
-            ? 15 * 60000
-            : volume >= 1 || t.cursor || t.dueIds?.length
-              ? HOUR
-              : active
-                ? 3 * HOUR
-                : DAY
+        // High-interest posts already carry their own hourly or four-hour checks.
+        // Keep scanning for new posts separately; the first active sample gets a second look.
+        const relevant = recent.some((p) => (p.views ?? 0) >= 1800 || (p.likes ?? 0) >= 200)
+        const every = t.sample
+          ? relevant || (!t.succeeded && volume > 0)
+            ? 4 * HOUR
+            : DAY
+          : depth?.cursor
+            ? 2 * 60000
+            : t.priority >= 1000
+              ? 15 * 60000
+              : volume >= 1 || t.cursor || t.dueIds?.length
+                ? HOUR
+                : active
+                  ? 3 * HOUR
+                  : DAY
         const nextAt = result.error
           ? Math.max(result.retryAt || 0, now + Math.min(60, 10 * 2 ** Math.min(t.failures, 3)) * 60000)
           : now + every
@@ -364,6 +402,22 @@ export function commitPages(batch: Scanned[], start: number, now = Date.now()) {
           Number(!!active),
           t.handle,
         )
+      }
+      const profile = page.people[0]
+      if (
+        !t.gapFill &&
+        !t.cursor &&
+        account &&
+        profile &&
+        page.description !== undefined &&
+        same(profile.handle, t.handle) &&
+        same(account.handle, t.handle) &&
+        (!t.userId || account.id === t.userId)
+      ) {
+        const at = profile.history[0]?.at
+        const key = t.handle.toLowerCase()
+        if (at && at > (get<Bio>('public-bio', key)?.at ?? 0))
+          put('public-bio', key, { userId: account.id, at, text: page.description })
       }
       for (const p of recent) {
         const previous = get<Post>('post', p.id)
@@ -389,6 +443,7 @@ export function commitPages(batch: Scanned[], start: number, now = Date.now()) {
       for (const p of page.earlier) {
         if (history.has(p.id)) continue
         const old = get<Post>('post', p.id)
+        if (t.sample && (!old || !ticket.get(p.id))) continue
         if (old) {
           if (
             old.source !== sourceName ||
@@ -420,7 +475,16 @@ export function commitPages(batch: Scanned[], start: number, now = Date.now()) {
       }
       for (const p of page.people)
         if (volume || t.active || t.priority >= 60) profiles.set(p.handle.toLowerCase(), p)
+      // Discover from tracked authors and substantiated, recent contexts only.
+      // A one-page candidate cannot recursively enqueue its mentions.
+      if (t.sample) continue
       for (const peer of page.peers) {
+        if (
+          t.priority < 1000 &&
+          peer.strength < 18 &&
+          recent.filter((p) => p.mentions?.some((h) => same(h, peer.handle))).length < 2
+        )
+          continue
         const old = leads.get(peer.id)
         if (!old || old.strength < peer.strength) leads.set(peer.id, peer)
       }
@@ -431,8 +495,7 @@ export function commitPages(batch: Scanned[], start: number, now = Date.now()) {
  due=CASE WHEN feed_authors.failures>0 AND feed_authors.userId IS NULL THEN 0 ELSE feed_authors.due END,
  userId=coalesce(feed_authors.userId,excluded.userId)`)
     const before = Number(db.prepare('SELECT count(*) n FROM feed_authors').get()!.n)
-    if (before < 80000)
-      for (const peer of leads.values()) upsertLead.run(peer.handle, peer.id, peer.strength, now)
+    for (const peer of leads.values()) upsertLead.run(peer.handle, peer.id, peer.strength, now)
     const discovered = Number(db.prepare('SELECT count(*) n FROM feed_authors').get()!.n) - before
     const posts = [...allPosts.values()],
       people = [...profiles.values()]
@@ -444,20 +507,24 @@ export function commitPages(batch: Scanned[], start: number, now = Date.now()) {
       incoming.length || people.length
         ? ingestBatch({ posts: incoming, people }, sourceName)
         : { added: 0, updates: 0 }
-    for (const scan of batch) if (!scan.target.gapFill) queueEarlier(scan, now)
+    for (const scan of batch) if (!scan.target.gapFill && !scan.target.sample) queueEarlier(scan, now)
     const backfilled = history.size - historyUpdates
     result.added -= backfilled + accountOnly.size - accountUpdates
     result.updates -= accountUpdates + historyUpdates
-    trackObserved(
-      incoming.filter((p) => p.at > now - 7 * DAY && p.type !== '回复').map((p) => p.id),
-      now,
-    )
+    scheduleReadings(incoming, now, (h) => sampled.has(h.toLowerCase()))
     const plan = feedPlan()
     setFeed({
       lastDrop: drop,
       historyAdded: (plan.historyAdded || 0) + backfilled,
       historyUpdated: (plan.historyUpdated || 0) + historyUpdates,
     })
+    const first = batch.filter((x) => !x.target.checked && !x.target.gapFill)
+    if (first.length)
+      put('first-visits', String(now), {
+        attempted: first.length,
+        success: first.filter((t) => !!t.page).length,
+      })
+    db.prepare("DELETE FROM docs WHERE collection='first-visits' AND id<?").run(String(now - DAY))
     const issue = batch.find((t) => t.error)?.error ?? ''
     const sample = posts.slice(0, 5).map((p) => p.id)
     db.prepare(
@@ -507,6 +574,20 @@ export function activate(value: boolean) {
     }
     setFeed({ enabled: value })
   })
+}
+
+// Suppress a retired handle for automated rotation only. Do not rewrite
+// saved profiles, explicit requests, old rankings or the personal watchlist.
+export function retiredHandles() {
+  const rows = db
+    .prepare(
+      `SELECT lower(a.handle) AS h FROM feed_authors a
+ WHERE a.active=0 AND a.userId IS NOT NULL AND a.succeeded>0 AND EXISTS(
+   SELECT 1 FROM feed_authors b WHERE b.userId=a.userId AND b.handle<>a.handle
+    AND b.active=1 AND b.succeeded>a.succeeded)`,
+    )
+    .all()
+  return new Set(rows.map((r) => String(r.h)))
 }
 
 // Candidates for the next public profile check, never a source of current metrics.

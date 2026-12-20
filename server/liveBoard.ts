@@ -1,4 +1,4 @@
-import { audience, rankScope } from './audience.ts'
+import { audience, postScope } from './audience.ts'
 import { setImmediate } from 'node:timers/promises'
 import { DAY, HOUR, metrics, windows } from '../shared/types.ts'
 import type { Post, Workshop, Person, Metric } from '../shared/types.ts'
@@ -90,7 +90,7 @@ export function boardPage(at: number, search: string, include?: (p: Post) => boo
   const pool = rollingPosts(surge ? at - 7 * DAY : start)
   const raw = include ? pool.filter(include) : pool
   const group = audience(at)
-  const scope = rankScope(q.get('scope'))
+  const scope = postScope(q.get('scope'), group.mode, surge)
   const data = group.select(raw, scope, !surge)
   const structure = q.get('structure') || ''
   const rows = rankPosts(
@@ -126,13 +126,20 @@ export function boardPage(at: number, search: string, include?: (p: Post) => boo
           {
             kind: group.reason(p, scope),
             hotAt: group.first.get(p.id),
+            lastHit: group.lastHit.get(p.id),
+            searchReading: group.searchReading(p),
+            indexed: group.reason(p, scope) === 'index' ? group.index.get(p.id) : undefined,
             observed: p.history.at(-1)?.at ?? p.fetched,
           },
         ]),
       ),
-      admitted: group.tracked.size,
+      admitted:
+        scope === 'indexed'
+          ? [...group.tracked].filter((h) => group.member(h, 'indexed')).length
+          : group.tracked.size,
       ai: group.core.size,
-      searchOnly: rows.filter((p) => p.hotOnly).length,
+      searchOnly: rows.filter((p) => p.hotOnly && group.reason(p, scope) !== 'index').length,
+      indexedOnly: rows.filter((p) => p.hotOnly && group.reason(p, scope) === 'index').length,
       total: rows.length,
       offset,
       high,

@@ -105,6 +105,32 @@ test('定格后补采及历史导入不改变分数、排名、获奖和外部�
   assert.ok(JSON.stringify(ranking).includes('3000'))
   assert.ok(!JSON.stringify(ranking).includes('99999'))
 })
+test('冠军工具按已定格分榜返回本人，只有全站帖子日榜累计前二十，其他榜按前十期数计', async () => {
+  const result = async (extra: object) =>
+    JSON.parse(JSON.stringify(await queryTool('get_daily_champions', { date: day, ...extra }, state())))
+  const base = await result({})
+  assert.equal(base.champions.length, 1)
+  assert.equal(base.champions[0].champion.metrics.views, 3000)
+  assert.equal(base.appearances.mirage, 1)
+  assert.equal(base.top_ten_editions.gray, 1)
+  for (const [options, board, handle] of [
+    [{ board: 'accounts' }, 'impact', 'gray'],
+    [{ board: 'growth' }, 'growth', 'mirage'],
+    [{ board: 'accounts', period: 'week' }, 'growth', 'mirage'],
+    [{ board: 'articles' }, 'articles', 'blue'],
+    [{ channel: 'tutorial' }, 'tutorial', 'gray'],
+    [{ period: 'week' }, 'all', 'gray'],
+  ] as const) {
+    const rows = await result(options)
+    assert.equal(rows.board, board)
+    assert.deepEqual(rows.appearances, {})
+    assert.equal(rows.top_ten_editions[handle], 1)
+    const c = rows.champions[0].champion
+    assert.equal(c.author?.handle ?? c.handle, handle)
+    if (board === 'growth') assert.equal(c.growth, 'period' in options ? 50 : 10)
+  }
+  assert.deepEqual((await result({ date: '2026-12-03' })).champions, [])
+})
 test('没有当期快照和过长的停机间隔不会制造定格标记', () => {
   const before = revision()
   sealDue(monday + DAY)

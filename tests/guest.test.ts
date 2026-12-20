@@ -84,7 +84,9 @@ test('访客首页不载入作品，公开榜支持深页，账号榜、长文�
   assert.equal(accounts.liveAccounts?.rows[0].value, 133)
   assert.equal(accounts.liveAccounts?.total, 2)
   assert.equal(read('article-view').posts.length, 2)
-  assert.equal(read('creator', handle).posts.length, 133)
+  const visibleAuthor = read('creator', handle)
+  assert.equal(visibleAuthor.posts.length, 133)
+  assert(!visibleAuthor.people[0].history.some((p) => p.source === '数据导入'))
   assert.equal(read('entry', own[0].id).selectedRank?.rank, 1)
   assert.equal(read('entry', '7777888').posts.length, 0)
 })
@@ -155,6 +157,12 @@ test('封榜后新增、改判回复、私有高分和访客查看时间均不�
     accounts.map((p) => p.value),
     [1122, 200],
   )
+  const details = read('creator', first.handle)
+  assert.equal(details.honors?.find((r) => r.name === '帖子日榜')?.best, 1)
+  assert.equal(details.honors?.find((r) => r.name === '影响力日榜')?.best, 1)
+  assert.equal(details.honors?.find((r) => r.name === '图片分类日榜')?.best, 1)
+  assert.equal(details.authorBoards?.day.count, 1)
+  assert.equal(read('creator', 'secretUser').honors?.length, 0)
   assert.equal(read('entry', first.id).selectedRank?.rank, 1)
   assert.equal(get<import('../shared/types.ts').Post>('post', first.id)?.type, '回复')
   put('edition', 'day-' + day, { ...e, state: 'missing', posts: {}, values: {}, growth: [], impact: [] })

@@ -1,4 +1,13 @@
-import { original, byAuthor, lastSnap, inRange, median, multiple, sum } from '../../shared/analytics'
+import {
+  interactionPeers,
+  original,
+  byAuthor,
+  lastSnap,
+  inRange,
+  median,
+  multiple,
+  sum,
+} from '../../shared/analytics'
 import { HOUR, dateKey, dayAt, same, streak } from '../../shared/types'
 import type { Workshop, Post } from '../../shared/types'
 import { diagnostics } from '../../shared/health'
@@ -64,17 +73,7 @@ export function cardModel(w: Workshop, kind: string, opponent = '', postId = '')
     stats = measures(mine, at),
     other = byAuthor(w.posts, opponent).filter(original),
     vs = measures(other, at)
-  const matches = new Map<string, number>()
-  for (const p of all) {
-    const people = [
-      ...(p.mentions || []),
-      ...Array.from(p.text.matchAll(/@([A-Za-z0-9_]{1,15})\b/g), (m) => m[1]),
-    ]
-    for (const h of new Set(people))
-      if (!same(h, me.handle))
-        matches.set(h, (matches.get(h) || 0) + (p.type === '引用' ? 3 : p.type === '回复' ? 2 : 1))
-  }
-  const friends = [...matches.entries()].sort((a, b) => b[1] - a[1]).slice(0, 18)
+  const friends = interactionPeers(all, me.handle).slice(0, 18)
   const high = [...mine].sort((a, b) => (b.views || 0) - (a.views || 0))
   const best = mine.find((p) => p.id === postId) || high[0]
   const hits = [

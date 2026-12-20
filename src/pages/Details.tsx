@@ -379,6 +379,99 @@ export function ArticleView({ p }: { p: Post }) {
     </div>
   )
 }
+function RankingHistory() {
+  const { w } = useApp()
+  const info = w.insight?.ranking
+  if (!info) return null
+  const stamp = (at?: number) => (at ? md(at) + ' ' + clock(at) : '—')
+  const line = (s: typeof info.current) =>
+    s.observed ? t(s.why) + ' · ' + integer(s.views) + ' · ' + stamp(s.observed) : t(s.why)
+  return (
+    <details className="inset">
+      <summary className="link">{t('24 小时入榜依据与历史名次')}</summary>
+      <div className="stack-sm mt">
+        <div>
+          {t('跟踪池与热搜')} · {line(info.current)}
+        </div>
+        {info.experimental && (
+          <div>
+            {t('本地增强榜')} · {line(info.experimental)}
+          </div>
+        )}
+        <p className="small muted">
+          {t('目录佐证')} {stamp(info.directoryAt)} · {t('首次命中热搜')} {stamp(info.firstSearch)} ·{' '}
+          {t('最近命中热搜')} {stamp(info.lastSearch)}
+        </p>
+        {info.interruption && (
+          <p className="small muted">
+            {t('最近一次公开原帖不可用')} · {stamp(info.interruption.at)} · HTTP {info.interruption.code}
+            {info.interruption.resumed && (
+              <>
+                {' '}
+                · {t('重新读到')} {stamp(info.interruption.resumed)}
+              </>
+            )}
+          </p>
+        )}
+        {info.unavailableAt && (
+          <p className="small muted">
+            {stamp(info.unavailableAt)} ·{' '}
+            {t('公开读取时不可用，保留之前的读数。此状态不能证明帖子已删除。')}
+          </p>
+        )}
+        {info.local && (
+          <p className="small muted">
+            {t('本地检索候选')} · {stamp(info.local.observed)} · {integer(info.local.likes)} {t('赞')} ·{' '}
+            {info.local.terms} {t('不同中文词')}
+          </p>
+        )}
+        {info.history.length ? (
+          <>
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    {[
+                      '数据截至',
+                      '跟踪池与热搜',
+                      '本地增强榜',
+                      '扩展库',
+                      '严格对照曝光与观测时间',
+                      '增强榜曝光与观测时间',
+                    ].map((k) => (
+                      <th key={k}>{t(k)}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {info.history.map((r) => (
+                    <tr key={r.at}>
+                      <td>{stamp(r.at)}</td>
+                      <td>{r.rank ?? '—'}</td>
+                      <td>{r.trial === undefined ? t('未记录') : (r.trial ?? '—')}</td>
+                      <td>{r.broad === undefined ? t('未记录') : (r.broad ?? '—')}</td>
+                      <td>{r.views == null ? '—' : integer(r.views) + ' · ' + stamp(r.observed)}</td>
+                      <td>
+                        {r.trialViews == null
+                          ? '—'
+                          : integer(r.trialViews) + ' · ' + stamp(r.trialObserved)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <small className="muted">
+              {t('仅列本机公开榜的历史前百名。横线表示当期不在前百或无相应读数。')}
+            </small>
+          </>
+        ) : (
+          <p className="small muted">{t('暂无这个时间窗口的榜单存档')}</p>
+        )}
+      </div>
+    </details>
+  )
+}
 function Insight({ p }: { p: Post }) {
   const { w } = useApp(),
     [params, patch] = useQuery(),
@@ -429,6 +522,7 @@ function Insight({ p }: { p: Post }) {
               ['收藏', fmt(p.bookmarks)],
             ]}
           />
+          <RankingHistory />
           <div className="inset">
             <b>{t('为什么值得学')}</b>
             <p>
@@ -508,7 +602,8 @@ export function PersonPage({ handle }: { handle: string }) {
     win = params.get('window') || '30',
     sort = params.get('sort') || 'views'
   const profile = w.people.find((p) => same(p.handle, handle)),
-    latest = lastSnap(profile),
+    latest = lastSnap(profile, 'followers', w.dataAt),
+    following = lastSnap(profile, 'following', w.dataAt),
     posts = byAuthor(w.posts, handle).filter(original),
     filtered = posts
       .filter((p) => inRange(p, w.dataAt, +win))
@@ -554,6 +649,24 @@ export function PersonPage({ handle }: { handle: string }) {
               <Avatar src={profile?.avatar} name={profile?.name || handle} size={52} />
               <div>
                 <h2>@{handle}</h2>
+                <p className="line wrap small muted">
+                  <span>
+                    {t('粉丝')} {integer(latest?.followers)}
+                  </span>
+                  <span>
+                    {t('关注')} {integer(following?.following)}
+                  </span>
+                  {latest && (
+                    <span>
+                      {t('粉丝观测')} {md(latest.at)} {clock(latest.at)}
+                    </span>
+                  )}
+                  {following && following.at !== latest?.at && (
+                    <span>
+                      {t('关注观测')} {md(following.at)} {clock(following.at)}
+                    </span>
+                  )}
+                </p>
                 <p className="muted">{profile?.bio || '基于本地收录的公开数据'}</p>
               </div>
             </div>

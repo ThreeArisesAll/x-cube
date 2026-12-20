@@ -178,6 +178,7 @@ function RankedPost({
                     {
                       tracked: '跟踪池',
                       directory: '目录佐证',
+                      index: '本地检索候选',
                       likes: '千赞补充',
                       search: '热门检索',
                       expanded: '扩展库',
@@ -185,19 +186,43 @@ function RankedPost({
                   )}{' '}
                   · {t('观测时间')} {md(w.liveBoard.basis[p.id].observed)}{' '}
                   {clock(w.liveBoard.basis[p.id].observed)} · {p.source}
+                  {w.liveBoard.basis[p.id].indexed && (
+                    <>
+                      <br />
+                      {message(
+                        '本地原帖核验时 {0} 赞，含 {1} 个不同的中文词。没有 X 热门搜索回执。',
+                        integer(w.liveBoard.basis[p.id].indexed!.likes),
+                        integer(w.liveBoard.basis[p.id].indexed!.terms),
+                      )}
+                    </>
+                  )}
                   {w.liveBoard.basis[p.id].hotAt && (
                     <>
                       <br />
                       {t('首次命中热搜')} {md(w.liveBoard.basis[p.id].hotAt!)}{' '}
                       {clock(w.liveBoard.basis[p.id].hotAt!)}
-                    </>
-                  )}
-                  {w.liveBoard.basis[p.id].kind === 'search' && w.liveBoard.scope === 'all' && (
-                    <>
+                      {w.liveBoard.basis[p.id].lastHit !== w.liveBoard.basis[p.id].hotAt && (
+                        <>
+                          {' · '}
+                          {t('最近命中热搜')} {md(w.liveBoard.basis[p.id].lastHit!)}{' '}
+                          {clock(w.liveBoard.basis[p.id].lastHit!)}
+                        </>
+                      )}
                       <br />
-                      {t('仅靠热搜入榜的帖子，发布后 72 小时内约每 6 小时更新一次。')}
+                      {t(
+                        w.liveBoard.basis[p.id].searchReading
+                          ? '本期采用热搜核验时的原帖读数。'
+                          : '这条作品曾命中热搜，本期读数未匹配到同一时刻的检索回执。',
+                      )}
                     </>
                   )}
+                  {w.liveBoard.basis[p.id].kind === 'search' &&
+                    ['all', 'indexed'].includes(w.liveBoard.scope) && (
+                      <>
+                        <br />
+                        {t('仅靠热搜入榜的帖子，发布后 72 小时内约每 6 小时更新一次。')}
+                      </>
+                    )}
                 </>
               )}
             </p>
@@ -818,7 +843,8 @@ export default function Rankings() {
         : '全网热帖'
   const { status: collectionStatus } = useCollection()
   const hotFeed = collectionStatus?.queue.find((feed) => feed.kind === 'hot')
-  const showSearch = w.liveBoard && !surge && ['all', 'likes'].includes(w.liveBoard.scope) && hotFeed
+  const showSearch =
+    w.liveBoard && !surge && ['all', 'likes', 'indexed'].includes(w.liveBoard.scope) && hotFeed
   const warning = collectionStatus?.paused
     ? '补充检索已暂停'
     : collectionStatus?.enabled && hotFeed?.last?.status === 'failed'
@@ -858,7 +884,13 @@ export default function Rankings() {
                 ai: 'AI 赛道',
                 expanded: '扩展库',
               }
-            : { all: '跟踪池与热搜', likes: '跟踪池与千赞', ai: 'AI 赛道', expanded: '扩展库' }
+            : {
+                indexed: '本地增强榜',
+                all: '跟踪池与热搜',
+                likes: '跟踪池与千赞',
+                ai: 'AI 赛道',
+                expanded: '扩展库',
+              }
         }
         onChange={(value) => patch({ scope: value })}
       />
@@ -867,7 +899,7 @@ export default function Rankings() {
           ? t('包含由公开提及和引用发现的作者')
           : t(scope.mode === 'list' ? '按指定名单' : '本机识别的作者范围')}
         {w.liveBoard &&
-          ['all', 'likes'].includes(scope.scope) &&
+          ['all', 'likes', 'indexed'].includes(scope.scope) &&
           !surge &&
           message(' · 池外热门 {0} 条', integer(w.liveBoard.searchOnly))}
         {showSearch && hotFeed.success && (
@@ -897,6 +929,17 @@ export default function Rankings() {
         </div>
         <h1>{t(label)}</h1>
         <p className="muted">{t(intro)}</p>
+        {w.liveBoard?.scope === 'indexed' && (
+          <p className="muted small">
+            {message(
+              '本地增强榜 · {0} 条由本地索引补充，不计入 X 热门搜索命中。',
+              integer(w.liveBoard.indexedOnly),
+            )}{' '}
+            <A className="link" to="/methodology/rankings">
+              {t('怎么算的')}
+            </A>
+          </p>
+        )}
         {showSearch && warning && (
           <div className="line wrap small" role="status">
             <A className="link" to="/settings#supplemental">
@@ -991,11 +1034,21 @@ export default function Rankings() {
                       <span className="line">
                         <SlidersHorizontal size={15} className="accent" />
                         {t('筛选与排序')}
-                        {scope && scope.scope !== 'all' && (
-                          <Tag>
-                            {t({ likes: '跟踪池与千赞', ai: 'AI 赛道', expanded: '扩展库' }[scope.scope])}
-                          </Tag>
-                        )}
+                        {scope &&
+                          scope.scope !==
+                            (w.liveBoard && scope.mode === 'auto' && !surge ? 'indexed' : 'all') && (
+                            <Tag>
+                              {t(
+                                {
+                                  all: '跟踪池与热搜',
+                                  indexed: '本地增强榜',
+                                  likes: '跟踪池与千赞',
+                                  ai: 'AI 赛道',
+                                  expanded: '扩展库',
+                                }[scope.scope],
+                              )}
+                            </Tag>
+                          )}
                         {offset > 0 && <Tag>{integer(offset + 1)}</Tag>}
                         {(q.get('sort') || action || q.get('q')) && <Tag>{action || scores[sort]}</Tag>}
                       </span>

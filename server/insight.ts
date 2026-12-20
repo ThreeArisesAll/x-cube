@@ -1,3 +1,5 @@
+import { publicBio } from './feed/roster.ts'
+import { postHistory } from './postHistory.ts'
 import { audience } from './audience.ts'
 import type { Edition, Person, Post, Workshop } from '../shared/types.ts'
 import { dateKey } from '../shared/types.ts'
@@ -30,6 +32,7 @@ export function authorView(
   const name = handle || w.me.handle
   const authors = new Set([name.toLowerCase(), w.me.handle.toLowerCase()])
   const people = Array.from(authors).flatMap((h) => get<Person>('person', h) ?? [])
+  for (const person of people) person.bio ??= publicBio(person.handle, w.dataAt)
   const posts = enrich(postsFor([name]), w.dataAt)
   const result: Workshop = { ...w, posts, people, editions: [] }
   if (handle) {
@@ -73,6 +76,7 @@ export function insightView(
     posts,
     selectedRank: { id: postId, rank: dailyRank(ref, w.dataAt) },
     insight: {
+      ranking: postHistory(ref, w.dataAt),
       related: related.map(preview),
       quotes: quotes.map(preview),
     },

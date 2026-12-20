@@ -209,6 +209,7 @@ export type FormulaCopy = {
 export type Workshop = {
   honors?: ReturnType<typeof import('./editions').boardHonors>
   badges?: { checked: number; individuals: number; repeated: number; pending: number; latest: number }
+  shares?: { id: string; at: number; title: string }[]
   award?: { day: string; rank: number }
   topic?: {
     name: string
@@ -225,30 +226,38 @@ export type Workshop = {
   authorScope?: 'all' | 'ai' | 'discovery' | 'excluded' | 'expanded'
   authorBoards?: Record<'day' | 'week', ReturnType<typeof import('./analytics').appearances>>
   selectedRank?: { id: string; rank: number }
-  insight?: { related: Post[]; quotes: Post[] }
+  insight?: {
+    related: Post[]
+    quotes: Post[]
+    ranking: ReturnType<typeof import('../server/postHistory.ts').postHistory>
+  }
   research?: import('./research').Research
   collectionView?: { posts: number; authors: number; baselines: number }
   liveAccounts?: {
     mode: 'auto' | 'list' | 'expanded'
-    scope: 'all' | 'ai' | 'expanded' | 'likes'
+    scope: 'all' | 'ai' | 'expanded' | 'likes' | 'indexed'
     search: string
     total: number
     rows: ReturnType<typeof import('./analytics').rankAccounts>
   }
   liveBoard?: {
     mode: 'auto' | 'list' | 'expanded'
-    scope: 'all' | 'ai' | 'expanded' | 'likes'
+    scope: 'all' | 'ai' | 'expanded' | 'likes' | 'indexed'
     basis: Record<
       string,
       {
         kind: import('./coverage.ts').LeaderSnapshot['top'][number]['entry']
         hotAt?: number
+        lastHit?: number
+        searchReading: boolean
+        indexed?: import('./audience.ts').IndexHit
         observed: number
       }
     >
     admitted: number
     ai: number
     searchOnly: number
+    indexedOnly: number
     search: string
     total: number
     offset: number

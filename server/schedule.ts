@@ -1,3 +1,4 @@
+import { retiredHandles } from './feed/roster.ts'
 import { audience } from './audience.ts'
 import { channels, defaultCeiling, defaultQuery } from '../shared/collection.ts'
 import type {
@@ -143,7 +144,10 @@ export function plan(u: UserData, book: Book, feed: FeedState, now: number, pool
   if (kind === 'author') task.handles = [target]
   if (kind === 'refresh') task.targets = revisitSelection(pool, priority, now, book.attempts)
   if (['profile', 'discovery', 'history'].includes(kind)) {
-    const ranked = authorPool(now).ranked.filter((a) => !priority.some((h) => same(a.handle, h)))
+    const retired = retiredHandles()
+    const ranked = authorPool(now).ranked.filter(
+      (a) => !retired.has(a.handle.toLowerCase()) && !priority.some((h) => same(a.handle, h)),
+    )
     const active = ranked.map((p) => p.handle)
     if (kind === 'profile') {
       // Keep a stable subset for hour-over-hour comparisons, plus a rotating set of emerging authors.

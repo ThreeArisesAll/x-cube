@@ -1,3 +1,4 @@
+import { useCollection } from '../collection'
 import { useState, useEffect } from 'react'
 import { useParams, useLocation } from 'react-router-dom'
 import { BarChart2, Crown, Flame, Lightbulb, PenLine, TrendingUp, Users } from 'lucide-react'
@@ -82,10 +83,12 @@ function FormulaBlock({
       <div className="formula-content">
         <div className="stack box-pad">
           <b className="small muted">{t('开头怎么写')}</b>
-          {f.generatedAt && (
+          {f.generatedAt ? (
             <small className="muted">
-              模板提炼于 {md(f.generatedAt)} {clock(f.generatedAt)} · SuperGrok
+              {t('模板提炼于')} {md(f.generatedAt)} {clock(f.generatedAt)} · SuperGrok
             </small>
+          ) : (
+            <small className="muted">{t(f.live ? '按本地样本归纳' : '内置写作模板')}</small>
           )}
           <p>{f.opening}</p>
           <b className="small muted">{t('骨架')}</b>
@@ -383,6 +386,10 @@ function Overview({ loading }: { loading: boolean }) {
     sort = q.get('sort') || 'authors'
   const mine = byAuthor(w.posts, w.me.handle).filter(original)
   const { weekly, compare, topics: rows, topicCount, topicPosts, page, pages, table } = w.research!.radar!
+  const { status } = useCollection()
+  const patterns = status?.queue.find((feed) => feed.kind === 'patterns')
+  const paused = patterns && status?.paused
+  const failed = patterns?.last?.status === 'failed'
   const cards = w.research!.cards
   const live = cards.filter((f) => f.live),
     templates = cards.filter((f) => !f.live),
@@ -477,6 +484,19 @@ function Overview({ loading }: { loading: boolean }) {
             </A>
           )}
         </div>
+        {patterns && (paused || failed) && (
+          <div className="line wrap small" role="status">
+            <A to="/settings#supplemental" className="link">
+              {t(paused ? '写法提炼已暂停' : '本轮写法提炼失败')}
+            </A>
+            {patterns.success && (
+              <span>
+                {t('上次成功提炼')} {md(patterns.success)} {clock(patterns.success)}
+              </span>
+            )}
+            <span className="muted">{t('话题和统计按当前样本计算，模板单独标注来源。')}</span>
+          </div>
+        )}
         {!live.length && (
           <p className="inset muted">
             本周还没有两个不同作者用同一写法跑赢各自基线。可到后台回补作者历史。

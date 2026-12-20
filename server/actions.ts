@@ -337,6 +337,13 @@ export function mutate(id: string, op: string, body: Record<string, unknown>) {
             .parse(body.name || '本机工具'),
         )
         break
+      case 'unshare': {
+        const share = get<{ handle: string; code: string }>('share', key)
+        requireThat(share?.handle === u.me.handle && share.code === u.me.code, '分享链接不存在或无权撤销')
+        remove('share', key)
+        result = true
+        break
+      }
       case 'revoke':
         revoke(id, key)
         break

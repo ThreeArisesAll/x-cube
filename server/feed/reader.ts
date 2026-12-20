@@ -1,3 +1,4 @@
+import { rememberPage } from './pages.ts'
 import { sumExclusions } from '../../shared/coverage.ts'
 
 import { parseTimeline, resolveIdentity, ValidationIssue } from './parse.ts'
@@ -57,12 +58,17 @@ export async function scanAuthor(
       target.cursor && target.scanned && now - target.scanned < (gapFill ? DAY : 2 * HOUR)
         ? target.cursor
         : undefined
-    const options = { history: true, tracked: target.priority >= 1000, active: !!target.active }
+    const sample = !!target.sample && !gapFill && !continuation && target.priority < 1000
+    const options = {
+      history: !sample || !!target.succeeded,
+      tracked: target.priority >= 1000,
+      active: !!target.active,
+    }
     const since =
       !gapFill && !options.tracked && !target.dueIds?.length && target.volume === 0 && target.latest
         ? target.latest
         : undefined
-    const raw = await read(timelinePath(account.id, continuation, since), signal)
+    const raw = await read(timelinePath(account.id, continuation, sample ? from : since), signal)
     const first = parseTimeline(raw, account, Date.now(), from, options)
     if (!continuation && !gapFill && target.userId && first.changedName) {
       // A timeline suggests a new name. Confirm it on the canonical status
@@ -80,6 +86,10 @@ export async function scanAuthor(
       }
     }
     if (first.rows > 0 && first.invalid === first.rows) throw Error('未取得匹配的公开记录')
+    // One status page for discovery. Do not transfer its cursor to
+    // the separate reply-inclusive timeline or report a full historical scan.
+    if (sample) return { target, account, calls, page: first }
+    rememberPage(account.id, continuation, first, Date.now())
     page = first
     const cursors = new Set<string>()
     let repeated = false
@@ -133,6 +143,7 @@ export async function scanAuthor(
         from,
         options,
       )
+      rememberPage(account.id, page.next, next, Date.now())
       pageCount++
       markMeasured(next)
       // Threads mix older context with newer rows. A timestamp alone cannot establish a repeat.

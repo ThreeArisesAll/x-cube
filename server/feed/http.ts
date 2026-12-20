@@ -18,6 +18,13 @@ export class StatusNotFound extends FeedError {
 // Use the published v2 API. No browser session, forwarding, proxies or alternate hosts.
 // All timeline, detail and search tasks share a window below half the public 1,000/minute limit.
 const queue = new PQueue({ concurrency: 12, interval: 1000, intervalCap: 8, strict: true })
+// Only offer unused concurrency once the queued work has actually been dispatched.
+// These slots use the same sliding rate window as every other request.
+export async function idleSlots() {
+  await queue.onEmpty()
+  if (activePause() || queue.size || !queue.pending) return 0
+  return Math.max(0, Math.min(8, queue.concurrency - queue.pending))
+}
 // Allow more in-flight reads when responses are slow. The common sliding rate limit never changes.
 export function setCatchUp(active: boolean) {
   queue.concurrency = active ? 24 : 12

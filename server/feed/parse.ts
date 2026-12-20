@@ -13,6 +13,7 @@ const ref = z.object({ id: identifier, screen_name: username })
 const author = ref.extend({
   name: z.string().optional(),
   avatar_url: z.string().nullish(),
+  description: z.unknown().optional(),
   protected: z.literal(false),
   followers: z.unknown(),
   following: z.unknown(),
@@ -75,6 +76,7 @@ const response = z.object({
 export type Identity = { id: string; handle: string }
 export type Peer = Identity & { strength: number }
 export type Page = {
+  description?: string
   changedName?: { handle: string; proof: string }
   badge?: 'individual' | 'none' | 'other' | 'conflict'
   observedIds: string[]
@@ -271,6 +273,7 @@ export function parseTimeline(
     hasChinese = false
   const posts = new Map<string, Post>(),
     peers = new Map<string, Peer>()
+  let description: string | undefined
   let account: Person | undefined
   let badge: Page['badge']
   const candidate = (id: unknown, handle: unknown, strength: number) => {
@@ -342,6 +345,7 @@ export function parseTimeline(
     latest = Math.max(published, latest)
     const avatar = picture(a.avatar_url)
     const name = clean(a.name || '').slice(0, 100) || a.screen_name
+    if (!account && typeof a.description === 'string') description = clean(a.description).slice(0, 1000)
     account ??= {
       handle: a.screen_name,
       name,
@@ -454,6 +458,7 @@ export function parseTimeline(
     if (options.tracked) for (const p of uncertain) accountPosts.push({ ...p, region: 'overseas' })
   }
   return {
+    description: admitted ? description : undefined,
     changedName: !account && names.size === 1 ? names.values().next().value : undefined,
     observedIds: [...observed],
     badge,

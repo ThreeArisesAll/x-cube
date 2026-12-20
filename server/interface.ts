@@ -1,7 +1,9 @@
-import { audience, rankScope } from './audience.ts'
+import { publicBio } from './feed/roster.ts'
+import { params } from '../shared/toolParams.ts'
+import { audience, postScope, rankScope } from './audience.ts'
 import { withOrigins } from './topics.ts'
 import { coverageFor } from './feed/coverage.ts'
-import { findEdition, boardHonors } from '../shared/editions.ts'
+import { findEdition, boardHonors, boardNames } from '../shared/editions.ts'
 import { boardAccounts, boardRows, periodPosts } from './daily.ts'
 import { articleRows, rankedAccounts } from './liveAccounts.ts'
 import { rollingPosts } from './liveBoard.ts'
@@ -9,7 +11,6 @@ import { authorPool, originals } from './pool.ts'
 import { researchPool } from './research.ts'
 import { statusFor } from './collection.ts'
 import express from 'express'
-import { z } from 'zod'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { tools, isPostTool } from '../shared/interface.ts'
@@ -50,28 +51,6 @@ export async function breakdown(p: Post) {
   put('breakdown', id, result)
   return result
 }
-const params = z.object({
-  scope: z.enum(['expanded', 'ai', 'all', 'likes']).optional(),
-  limit: z.coerce.number().int().min(1).max(100).optional(),
-  q: z.string().max(250).optional(),
-  window: z.enum(['1h', '6h', '24h', '72h', '7d', '30d', 'all']).optional(),
-  axis: z.enum(['structure', 'opening', 'form', 'topic', 'closing', 'type']).optional(),
-  channel: z.string().max(30).optional(),
-  sort: z.string().max(30).optional(),
-  structure: z.string().max(80).optional(),
-  tab: z.string().max(40).optional(),
-  zone: z.string().max(30).optional(),
-  action: z.string().max(30).optional(),
-  board: z.string().max(40).optional(),
-  date: z.iso.date().optional(),
-  period: z.enum(['day', 'week']).optional(),
-  handle: z.string().max(40).optional(),
-  id: z.string().max(24).optional(),
-  text: z.string().max(5000).optional(),
-  language: z.string().max(50).optional(),
-  style: z.string().max(80).optional(),
-  strength: z.string().max(70).optional(),
-})
 type ToolContext = Pick<Workshop, 'dataAt' | 'revision' | 'me' | 'patternCopies' | 'visits'>
 const countDocs = db.prepare('SELECT count(*) n FROM docs WHERE collection=?')
 const searchable =
@@ -132,6 +111,21 @@ export async function queryTool(name: string, input: unknown, w: ToolContext) {
         public_feed: {
           enabled: coverage.plan.enabled,
           ranking_mode: audience(at).mode,
+          local_search: coverage.plan.indexedAt
+            ? {
+                at: new Date(coverage.plan.indexedAt).toISOString(),
+                candidates: coverage.plan.indexedCount,
+                hits: coverage.plan.indexedHits,
+                minimum_terms: coverage.plan.indexedThreshold,
+              }
+            : null,
+          directory_review: coverage.plan.reviewAt
+            ? {
+                at: new Date(coverage.plan.reviewAt).toISOString(),
+                checked: coverage.plan.reviewed,
+                verified: coverage.plan.verified,
+              }
+            : null,
           paused_until:
             (coverage.plan.cooldown ?? 0) > coverage.now
               ? new Date(coverage.plan.cooldown!).toISOString()
@@ -146,6 +140,7 @@ export async function queryTool(name: string, input: unknown, w: ToolContext) {
               : null,
           last_service_pause: coverage.plan.lastPause ?? null,
           authors: coverage.roster,
+          first_visits: coverage.firstVisits,
           ranking_24h: coverage.selected,
           expanded_24h: coverage.ranking,
           last_24h: coverage.lastDay,
@@ -193,13 +188,33 @@ export async function queryTool(name: string, input: unknown, w: ToolContext) {
       const hours = windows[q.window || '24h']
       const since = at - hours * HOUR
       let posts = hours <= 168 ? rollingPosts(q.tab === 'surge' ? at - 7 * DAY : since) : postsSince(since)
-      posts = audience(at).select(posts, rankScope(q.scope), q.tab !== 'surge')
+      const group = audience(at)
+      const scope = postScope(q.scope, group.mode, q.tab === 'surge')
+      posts = group.select(posts, scope, q.tab !== 'surge')
       if (q.structure) posts = posts.map((p) => (p.structure ? p : { ...classify(p), ...p }))
       if (q.sort === 'mult' || q.sort === 'quality') {
         const { baselines } = authorPool(at)
         posts = posts.map((p) => ({ ...p, baseline: baselines.get(p.handle.toLowerCase()) }))
       }
-      return pack(rankPosts(posts, at, q))
+      const ordered = rankPosts(posts, at, q)
+      return {
+        ...paged(ordered),
+        scope,
+        items: ordered.slice(0, limit).map((p, i) => {
+          const basis = group.reason(p, scope)
+          return {
+            ...item(p, i),
+            basis,
+            observed_at: new Date(p.history.at(-1)?.at ?? p.fetched).toISOString(),
+            search_hit: group.hot.has(p.id),
+            search_reading: group.searchReading(p),
+            last_search_at: group.lastHit.has(p.id)
+              ? new Date(group.lastHit.get(p.id)!).toISOString()
+              : null,
+            local_hit: basis === 'index' ? group.index.get(p.id) : undefined,
+          }
+        }),
+      }
     }
     case 'get_article_ranking':
       return pack(rankPosts(longReads(), at, { ...q, articles: true }))
@@ -216,7 +231,7 @@ export async function queryTool(name: string, input: unknown, w: ToolContext) {
       const posts = postsFor([h]).sort((a, b) => b.at - a.at || b.id.localeCompare(a.id))
       const editions = all<Edition>('edition')
       return {
-        profile: person,
+        profile: { ...person, bio: person.bio ?? publicBio(h, at) },
         achievements: appearances(posts, at, h, 'day', editions, periodPosts),
         board_finishes: boardHonors(editions, posts, h),
         ...pack(posts.filter(original).sort((a, b) => (b.views ?? 0) - (a.views ?? 0))),
@@ -268,26 +283,70 @@ export async function queryTool(name: string, input: unknown, w: ToolContext) {
       }
     }
     case 'get_daily_champions': {
-      const weekly = q.period === 'week',
-        end = dailyWindow(date, weekly).from
-      const days = Array.from({ length: limit }, (_, i) => dateKey(end - i * DAY * (weekly ? 7 : 1)))
-      const editions = all<Edition>('edition')
-      const counts = new Map<string, number>()
-      const champions = days.flatMap((key) => {
-        const sealed = !!findEdition(editions, key, weekly)
-        if (!sealed && dailyWindow(key, weekly).freeze > at) return []
-        const rows = boardRows(
-          editions,
-          at,
-          key,
-          weekly,
-          q.channel || 'all',
-          q.board === 'articles' ? longReads() : undefined,
+      const weekly = q.period === 'week'
+      const end = dailyWindow(date, weekly).from
+      const accounts = q.board === 'accounts' || q.board === 'growth'
+      const board = accounts
+        ? weekly || q.board === 'growth'
+          ? 'growth'
+          : 'impact'
+        : q.board === 'articles'
+          ? 'articles'
+          : !weekly && q.channel && Object.hasOwn(boardNames, q.channel)
+            ? q.channel
+            : 'all'
+      const from = end - (limit - 1) * (weekly ? 7 : 1) * DAY
+      const closed = all<Edition>('edition')
+        .filter(
+          (e) =>
+            e.weekly === weekly && e.state !== 'missing' && e.key >= dateKey(from) && e.key <= dateKey(end),
         )
-        for (const p of rows.slice(0, 20)) counts.set(p.handle, (counts.get(p.handle) || 0) + 1)
-        return rows.length ? [{ date: key, sealed, champion: item(rows[0], 0) }] : []
-      })
-      return { champions, appearances: Object.fromEntries(counts) }
+        .sort((a, b) => b.cutoff - a.cutoff)
+      const appearances = new Map<string, number>(),
+        ten = new Map<string, number>()
+      const champions = []
+      for (const edition of closed) {
+        const key = edition.key
+        const winner = board === 'growth' ? edition.growth[0] : edition.impact[0]
+        const ids = edition.posts[board] ?? []
+        const handles = accounts
+          ? (board === 'growth' ? edition.growth : edition.impact).slice(0, 10).map((a) => a.handle)
+          : ids.slice(0, 20).map((id) => get<Post>('post', id)?.handle)
+        for (const h of new Set(handles.slice(0, 10).flatMap((h) => (h ? [h.toLowerCase()] : []))))
+          ten.set(h, (ten.get(h) ?? 0) + 1)
+        if (!weekly && board === 'all')
+          for (const handle of handles) {
+            if (!handle) continue
+            const h = handle.toLowerCase()
+            appearances.set(h, (appearances.get(h) ?? 0) + 1)
+          }
+        if (accounts) {
+          if (winner)
+            champions.push({
+              date: key,
+              sealed: true,
+              state: edition.state,
+              champion: { rank: 1, ...winner },
+            })
+        } else if (ids.length) {
+          const first = boardRows(
+            [edition],
+            at,
+            key,
+            weekly,
+            board,
+            board === 'articles' ? [] : undefined,
+          )[0]
+          if (first?.id === ids[0])
+            champions.push({ date: key, sealed: true, state: edition.state, champion: item(first, 0) })
+        }
+      }
+      return {
+        board,
+        champions,
+        appearances: Object.fromEntries(appearances),
+        top_ten_editions: Object.fromEntries(ten),
+      }
     }
     case 'get_radar_patterns': {
       const { posts, cards } = researchPool(w)

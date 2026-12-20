@@ -149,8 +149,13 @@ api.get(['/public', '/public/:screen', '/public/:screen/:key'], (req, res) => {
 })
 api.get('/preview', (_, res) => {
   const at = get<number>('meta', 'dataAt') || Date.now(),
+    group = audience(at),
     rows = rankPosts(
-      audience(at).select(rollingPosts(at - 7 * DAY).filter(publicSource), 'all', true),
+      group.select(
+        rollingPosts(at - 7 * DAY).filter(publicSource),
+        group.mode === 'auto' ? 'indexed' : 'all',
+        true,
+      ),
       at,
       { window: '7d' },
     )
@@ -216,7 +221,7 @@ api.get('/invitation/:id', (req, res) => {
 })
 api.get('/share/:id', (req, res) => {
   const s = get('share', req.params.id)
-  requireThat(s, '卡片不存在或已取消分享')
+  if (!s) return void res.status(404).json({ error: '卡片不存在或已取消分享' })
   res.json(s)
 })
 api.post('/connect', (_req, res) => {

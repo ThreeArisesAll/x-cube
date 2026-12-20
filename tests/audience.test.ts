@@ -122,7 +122,7 @@ test('定时保存实际先后次序与读数，在下一轮更新、名单切�
     get<import('../shared/coverage.ts').LeaderSnapshot>('ranking-head', String(head.observed))!
   const saved = read()
   assert.equal(head.selected, saved.total)
-  assert.equal(saved.method, 'tracked-search')
+  assert.equal(saved.method, 'public-index')
   assert.deepEqual(saved.comparisons.likes.ids.slice(0, 2), [works[5].id, works[4].id])
   assert.equal(saved.comparisons.expanded.total, 7)
   assert.equal(saved.comparisons.latest.total, saved.total)
@@ -215,4 +215,23 @@ test('热搜用首个核验读数及其六小时复采，双来源用跟踪读�
     0,
   )
   assert.equal(post.history.length, 7)
+})
+test('同一跟踪作者可切换观测来源，检索命中不必然表示本次读数来自该检索', () => {
+  const p = works[6]
+  const proof = { ...receipt, postIds: [p.id], started: at - 2000, searchReadings: { [p.id]: at } }
+  const group = buildAudience(policy, works, [proof], [], at + 1000)
+  assert(group.hot.has(p.id))
+  assert.equal(group.reason(p), 'tracked')
+  assert(group.searchReading(p))
+  const later = {
+    ...p,
+    views: 1111,
+    fetched: at + 1000,
+    history: [...p.history, { at: at + 1000, views: 1111, source: 'FxEmbed' }],
+  }
+  const selected = group.select([later], 'indexed', true)
+  assert.equal(selected[0].views, 1111)
+  assert.equal(group.reason(selected[0], 'indexed'), 'tracked')
+  assert(!group.searchReading(selected[0]))
+  assert(!buildAudience(policy, works, [{ ...proof, searchReadings: undefined }], [], at).searchReading(p))
 })

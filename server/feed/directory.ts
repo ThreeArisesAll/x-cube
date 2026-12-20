@@ -3,7 +3,7 @@ import { directoryAt, rememberDirectory, type DirectoryEntry } from '../director
 import { z } from 'zod'
 import { parseLink, snowflake } from '../ingest.ts'
 import { HOUR, DAY, same } from '../../shared/types.ts'
-import { seedAuthor, setFeed } from './roster.ts'
+import { feedPlan, seedAuthor, setFeed } from './roster.ts'
 import { transaction, db, put, get, recordChanges } from '../store.ts'
 import PQueue from 'p-queue'
 
@@ -124,7 +124,6 @@ export async function refreshDirectory(signal: AbortSignal) {
   const leads = new Map<string, { handle: string; id: string }>()
   const ranked = new Set<string>()
   const members: DirectoryEntry[] = []
-  const checked = new Map<string, number>()
   const read = (path: string) => readDirectory(path, signal, now)
   try {
     for (const track of ['', 'ai', 'finance', 'media', 'crypto']) {
@@ -155,15 +154,8 @@ export async function refreshDirectory(signal: AbortSignal) {
     }
     const known = db.prepare('SELECT userId,proof FROM feed_authors WHERE handle=?')
     let lookups = 0
-    const confirmed = new Set(members.map((m) => m.handle.toLowerCase()))
-    for (const handle of directoryCandidates(now, confirmed).slice(0, 4)) {
-      lookups++
-      const info = await directoryProfile(handle, signal, now)
-      checked.set(handle, Date.now())
-      if (info) members.push({ handle, track: info.track })
-    }
     for (const handle of ranked) {
-      if (leads.has(handle) || known.get(handle) || lookups >= 8) continue
+      if (leads.has(handle) || known.get(handle) || lookups >= 4) continue
       lookups++
       const proof = await publicProof(handle, signal, now)
       if (proof) leads.set(handle, { handle, id: proof })
@@ -173,14 +165,6 @@ export async function refreshDirectory(signal: AbortSignal) {
   }
   if (signal.aborted) return
   transaction(() => {
-    if (checked.size) {
-      const past = get<Record<string, number>>('meta', 'directory-checked') ?? {}
-      put(
-        'meta',
-        'directory-checked',
-        Object.fromEntries([...Object.entries(past).filter(([, t]) => t > now - 7 * DAY), ...checked]),
-      )
-    }
     if (members.length) {
       rememberDirectory(db, members, Date.now())
       recordChanges({ posts: [], people: [] })
@@ -196,4 +180,48 @@ export async function refreshDirectory(signal: AbortSignal) {
       nextDirectory: now + 2 * HOUR,
     })
   })
+}
+
+// Eight profile checks per hour leave room for four ranked leads per two hours
+// and individual watchlist lookups in the shared 280/day account budget.
+export async function reviewCandidates(signal: AbortSignal) {
+  const now = Date.now()
+  const plan = feedPlan()
+  if (!plan.enabled || signal.aborted || (plan.nextReview ?? 0) > now) return
+  const handles = directoryCandidates(now, new Set()).slice(0, 8)
+  const checked = new Map<string, number>()
+  const members: DirectoryEntry[] = []
+  let reviewIssue: string | undefined
+  try {
+    for (const handle of handles) {
+      if (signal.aborted || !feedPlan().enabled) break
+      const info = await directoryProfile(handle, signal, now)
+      checked.set(handle, Date.now())
+      if (info) members.push({ handle, track: info.track })
+    }
+  } catch (e) {
+    reviewIssue = e instanceof Error && e.message.startsWith('目录') ? e.message : '本轮未读完作者资料'
+  }
+  if (signal.aborted || !feedPlan().enabled) return
+  const at = Date.now()
+  transaction(() => {
+    const past = get<Record<string, number>>('meta', 'directory-checked') ?? {}
+    put(
+      'meta',
+      'directory-checked',
+      Object.fromEntries([...Object.entries(past).filter(([, t]) => t > now - 7 * DAY), ...checked]),
+    )
+    if (members.length) {
+      rememberDirectory(db, members, at)
+      recordChanges({ posts: [], people: [] })
+    }
+    setFeed({
+      reviewAt: at,
+      reviewed: checked.size,
+      verified: members.length,
+      nextReview: now + HOUR,
+      reviewIssue,
+    })
+  })
+  return { at, checked: checked.size, members: members.length, reviewIssue }
 }

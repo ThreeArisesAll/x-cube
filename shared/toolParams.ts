@@ -1,0 +1,23 @@
+import { z } from 'zod'
+export const params = z.object({
+  scope: z.enum(['expanded', 'ai', 'all', 'likes', 'indexed']).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  q: z.string().max(250).optional(),
+  window: z.enum(['1h', '6h', '24h', '72h', '7d', '30d', 'all']).optional(),
+  axis: z.enum(['structure', 'opening', 'form', 'topic', 'closing', 'type']).optional(),
+  channel: z.string().max(30).optional(),
+  sort: z.string().max(30).optional(),
+  structure: z.string().max(80).optional(),
+  tab: z.string().max(40).optional(),
+  zone: z.string().max(30).optional(),
+  action: z.string().max(30).optional(),
+  board: z.string().max(40).optional(),
+  date: z.iso.date().optional(),
+  period: z.enum(['day', 'week']).optional(),
+  handle: z.string().max(40).optional(),
+  id: z.string().max(24).optional(),
+  text: z.string().max(5000).optional(),
+  language: z.string().max(50).optional(),
+  style: z.string().max(80).optional(),
+  strength: z.string().max(70).optional(),
+})

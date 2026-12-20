@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { parseArgs } from 'node:util'
+import { params as requestParams } from '../shared/toolParams.ts'
 import { tools, isPostTool } from '../shared/interface.ts'
 const [cmd, ...args] = process.argv.slice(2)
 const tool = tools.find(([, cli]) => cli === cmd)
@@ -16,13 +18,35 @@ if (!token) {
 }
 let [name, , path] = tool
 const post = isPostTool(name)
-const params: Record<string, string> = {}
-for (let i = 0; i < args.length; i++) {
-  const value = args[i]
-  if (value.startsWith('--')) params[value.slice(2)] = args[++i] ?? ''
-  else if (path.includes('{'))
-    path = path.replace(/\{\w+\}/, encodeURIComponent(value.replace(/^@/, ''))) as typeof path
-  else params[cmd === 'search' ? 'q' : 'text'] = value
+function parseCommand() {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: Object.fromEntries(Object.keys(requestParams.shape).map((k) => [k, { type: 'string' }])),
+  })
+  const params = values as Record<string, string>
+  const binding = path.match(/\{(\w+)\}/)?.[1]
+  const input = binding ?? (cmd === 'search' ? 'q' : post ? 'text' : undefined)
+  if (positionals.length) {
+    if (!input || params[input]) throw Error('请只提供一个输入。')
+    params[input] = positionals.join(' ')
+  }
+  if (input && !params[input]?.trim()) throw Error('缺少参数 ' + input)
+  if (binding) {
+    const id = params[binding]
+    if (binding === 'id' ? !/^\d{5,23}$/.test(id) : !/^@?\w{1,15}$/.test(id))
+      throw Error('请提供有效的帖子编号或账号名。')
+    path = path.replace('{' + binding + '}', encodeURIComponent(id.replace(/^@/, ''))) as typeof path
+    delete params[binding]
+  }
+  return params
+}
+let params: Record<string, string>
+try {
+  params = parseCommand()
+} catch (error) {
+  console.error(error instanceof Error ? error.message : '请检查参数。')
+  process.exit(1)
 }
 const port = Number(process.env.PORT || 4173)
 const response = await fetch(
