@@ -1,4 +1,8 @@
 {
+"草稿和观察名单保存在此浏览器对应的本机工作区。需要本人数据时，可选择添加 X 用户名。":"Drafts and the watchlist stay in this browser’s local workspace. You can add an X handle to view your own data.",
+  "仅保存在本机": "Saved locally",
+  "直接使用": "Start now",
+  "本机工作区": "Local workspace",
  "模板提炼于":"Generated on",
  "按本地样本归纳":"Based on local samples",
  "内置写作模板":"Built-in writing template",

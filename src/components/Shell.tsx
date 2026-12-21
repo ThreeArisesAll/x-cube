@@ -27,7 +27,7 @@ import {
   LayoutGrid,
   Database,
 } from 'lucide-react'
-import { A, loginForCurrent, lang, t, useApp, useLocal, integer } from '../core'
+import { A, lang, t, useApp, useLocal, integer } from '../core'
 import { lastSnap, sum } from '../../shared/analytics'
 import { same } from '../../shared/types'
 import { Avatar, Modal } from './ui'
@@ -177,9 +177,9 @@ export function Topbar({ guest = false }: { guest?: boolean }) {
           <>
             {!w && <A to="/tools">{t('运营工具')}</A>}
             {display}
-            <a href={w ? loginForCurrent() : '/' + lang + '/login'} className="btn primary sm">
-              {t('登录')}
-            </a>
+            <A to="/account" className="btn primary sm">
+              {t('直接使用')}
+            </A>
           </>
         ) : (
           <>
@@ -206,7 +206,9 @@ export function Topbar({ guest = false }: { guest?: boolean }) {
                     <Avatar name={w.me.name} src={w.me.avatar} size={36} />
                     <div>
                       <b>{w.me.name}</b>
-                      <div className="small muted">@{w.me.handle}</div>
+                      <div className="small muted">
+                        {w.me.browserOnly ? t('仅保存在本机') : '@' + w.me.handle}
+                      </div>
                       <small>
                         {t('粉丝')} {integer(snap?.followers)} · {w.me.field}
                       </small>
@@ -227,10 +229,16 @@ export function Topbar({ guest = false }: { guest?: boolean }) {
                     </A>
                   ))}
                   <hr />
-                  <button role="menuitem" className="menu-action" onClick={logout}>
-                    <LogOut size={16} />
-                    {t('退出登录')}
-                  </button>
+                  {w.me.browserOnly ? (
+                    <A role="menuitem" className="menu-action" to="/login">
+                      {t('切换或添加账号 →')}
+                    </A>
+                  ) : (
+                    <button role="menuitem" className="menu-action" onClick={logout}>
+                      <LogOut size={16} />
+                      {t('退出登录')}
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -241,7 +249,6 @@ export function Topbar({ guest = false }: { guest?: boolean }) {
   )
 }
 export function Shell() {
-  const { w } = useApp()
   const { pathname } = useLocation(),
     path = pathname.replace(/^\/(?:zh-CN|zh-TW|en)/, '') || '/'
   const [collapsed, collapse] = useLocal('collapsed', false),
@@ -266,7 +273,7 @@ export function Shell() {
   ))
   return (
     <div className={collapsed ? 'shell collapsed' : 'shell'}>
-      <Topbar guest={!w.me.id} />
+      <Topbar />
       <div className="frame">
         <aside className="rail">
           <nav aria-label={t('主导航')}>{links}</nav>

@@ -41,8 +41,8 @@ import { maxZipBytes } from '../../shared/archive'
 function Data() {
   const { w, reload } = useApp(),
     [q, set] = useState(w.prefs.query || defaultQuery),
-    [handle, choose] = useState(w.me.handle),
-    [mode, switchTo] = useState('mine'),
+    [handle, choose] = useState(w.me.browserOnly ? '' : w.me.handle),
+    [mode, switchTo] = useState(w.me.browserOnly ? 'account' : 'mine'),
     [days, range] = useState('7')
   const [message, report] = useState(''),
     [plan, update] = useState<{ used_percent: number; reset: string }>()
@@ -101,7 +101,12 @@ function Data() {
           <div className="between">
             <Segments
               value={mode}
-              items={{ mine: '我的帖子', topic: '赛道热帖', account: '指定账号', watch: '观察名单' }}
+              items={{
+                ...(!w.me.browserOnly ? { mine: '我的帖子' } : {}),
+                topic: '赛道热帖',
+                account: '指定账号',
+                watch: '观察名单',
+              }}
               onChange={switchTo}
             />
             <Segments
@@ -531,7 +536,7 @@ function ProfileSettings() {
         >
           <div className="actions">
             <Avatar name={w.me.name} src={w.me.avatar} size={42} />
-            <b>@{w.me.handle}</b>
+            <b>{w.me.browserOnly ? t('本机工作区') : '@' + w.me.handle}</b>
             <input
               aria-label={t('显示名称')}
               style={{ maxWidth: 300 }}
@@ -543,19 +548,28 @@ function ProfileSettings() {
               {t('保存')}
             </Button>
           </div>
-          <label className="line mt">
-            <input
-              type="checkbox"
-              checked={w.prefs.rankRegistration !== false}
-              onChange={(e) => act('prefs', { rankRegistration: e.target.checked }, '已保存')}
-            />
-            {t('通过本机工作区参与榜单')}
-          </label>
-          <p className="muted small">
-            {t(
-              '关闭后，单靠本机注册取得的跟踪资格会撤销，访客往期榜保留位置并隐去该账号。独立作者池、热门检索和扩展库仍可收录公开作品。',
-            )}
-          </p>
+          {w.me.browserOnly ? (
+            <p className="muted small">
+              {t('草稿和观察名单保存在此浏览器对应的本机工作区。需要本人数据时，可选择添加 X 用户名。')}
+            </p>
+          ) : (
+            <>
+              {' '}
+              <label className="line mt">
+                <input
+                  type="checkbox"
+                  checked={w.prefs.rankRegistration !== false}
+                  onChange={(e) => act('prefs', { rankRegistration: e.target.checked }, '已保存')}
+                />
+                {t('通过本机工作区参与榜单')}
+              </label>
+              <p className="muted small">
+                {t(
+                  '关闭后，单靠本机注册取得的跟踪资格会撤销，访客往期榜保留位置并隐去该账号。独立作者池、热门检索和扩展库仍可收录公开作品。',
+                )}
+              </p>
+            </>
+          )}
         </Box>
         <CollectionPanel />
         <Data />

@@ -244,16 +244,7 @@ export default function Prompts() {
     <div className="prompts">
       <div className="between">
         <span className="prompt-eye">{t('创作者灵感库 · 精选实战提示词')}</span>
-        <button
-          className="link small"
-          onClick={() => {
-            if (!w.me.id) {
-              location.href = '/zh-CN/login?next=/prompts'
-              return
-            }
-            add(true)
-          }}
-        >
+        <button className="link small" onClick={() => add(true)}>
           <Plus size={15} />
           {t('收集提示词')}
         </button>

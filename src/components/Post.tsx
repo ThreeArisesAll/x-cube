@@ -166,11 +166,10 @@ export function PostActions({
   compact?: boolean
   from?: string
 }) {
-  const { w } = useApp()
   const [comment, show] = useState(false)
   return (
     <div className="actions end post-actions">
-      {from !== 'rankings-hot-row' && <Watch handle={p.handle} />}
+      <Watch handle={p.handle} />
       <Original p={p} />
       <A
         className={compact ? 'icon' : 'btn xs'}
@@ -182,7 +181,7 @@ export function PostActions({
         {!compact && (
           <>
             {t('拆解')}
-            {w.me.id && from !== 'rankings-hot-row' && !!p.quotes && (
+            {from !== 'rankings-hot-row' && !!p.quotes && (
               <Tag tone="pink">
                 {fmt(p.quotes)} {t('人在转')}
               </Tag>

@@ -44,7 +44,8 @@ export function keyOf(feed: Feed) {
   return feed.kind + ':' + feed.target.toLowerCase()
 }
 export function handleList(u: UserData) {
-  return [...new Map([u.me.handle, ...u.watched].map((h) => [h.toLowerCase(), h])).values()]
+  const handles = u.me.browserOnly ? u.watched : [u.me.handle, ...u.watched]
+  return [...new Map(handles.map((h) => [h.toLowerCase(), h])).values()]
 }
 export function feedsFor(u: UserData, book: Book, now = Date.now()): FeedState[] {
   const tasks: Feed[] = [
@@ -159,7 +160,7 @@ export function plan(u: UserData, book: Book, feed: FeedState, now: number, pool
         .sort((a, b) => b.history.length - a.history.length || a.handle.localeCompare(b.handle))
         .slice(0, 10)
         .map((p) => p.handle)
-      const fixed = [u.me.handle, ...core]
+      const fixed = u.me.browserOnly ? core : [u.me.handle, ...core]
       const rotate = chooseAuthors(
         [...u.watched, ...active.filter((h) => !core.includes(h))],
         book,

@@ -107,13 +107,16 @@ export function alert(u: UserData, item: Alert) {
     u.alerts = [item, ...u.alerts].sort((a, b) => b.at - a.at).slice(0, 300)
 }
 export function createProfile(
-  handle: string,
+  account: string | null,
   name: string,
   other: Partial<Profile> = {},
   invitation?: string,
 ) {
   const users = all<UserData>('user')
-  requireThat(/^\w{1,15}$/.test(handle), '请输入有效的 X 用户名')
+  const browserOnly = account === null
+  if (!browserOnly) requireThat(/^\w{1,15}$/.test(account), '请输入有效的 X 用户名')
+  // A browser workspace has no X identity. The hyphen cannot occur in a valid X handle.
+  const handle = account ?? 'local-' + uid().slice(0, 8)
   requireThat(!users.some((u) => same(u.me.handle, handle)), '此账号已有本地工作区')
   const id = uid(),
     now = Date.now()
@@ -122,7 +125,8 @@ export function createProfile(
     name: name || handle,
     id,
     code: randomBytes(5).toString('hex').slice(0, 7).toUpperCase(),
-    owner: !users.length,
+    ...(browserOnly ? { browserOnly: true } : {}),
+    owner: !browserOnly && !users.some((u) => u.me.owner),
     created: now,
     field: other.field || 'AI 与大模型',
     bio: other.bio || '',
@@ -132,7 +136,7 @@ export function createProfile(
     me,
     drafts: [],
     alerts: [],
-    prefs: {},
+    prefs: browserOnly ? { rankRegistration: false } : {},
     watched: [],
     ledger: [{ at: now, reason: '欢迎礼', points: 50 }],
     rewards: [],
@@ -146,6 +150,7 @@ export function createProfile(
     u.inviter = referrer.me.id
   }
   save(u)
+  if (browserOnly) return u
   if (revision() > 0) recordChanges({ posts: [], people: [] })
   if (!get('person', handle.toLowerCase()))
     put('person', handle.toLowerCase(), { handle, name: me.name, avatar: me.avatar, history: [] })
@@ -375,6 +380,7 @@ export function workspace(id: string, providers: Workshop['providers'], origin: 
   const users = all<UserData>('user')
   const dataAt = get<number>('meta', 'dataAt') || Date.now()
   const { inviter, ...visible } = u
+  const groups = all<Group>('group').filter((g) => g.members.includes(id))
   return {
     ...visible,
     patternCopies: get<Workshop['patternCopies']>('meta', 'radar-copy') ?? [],
@@ -386,8 +392,10 @@ export function workspace(id: string, providers: Workshop['providers'], origin: 
     visits: db
       .prepare('SELECT at,tool FROM calls WHERE uid=? ORDER BY at DESC LIMIT 2000')
       .all(id) as unknown as Workshop['visits'],
-    groups: all<Group>('group').filter((g) => g.members.includes(id)),
-    members: users.map(({ me: { id, handle, name, avatar } }) => ({ id, handle, name, avatar })),
+    groups,
+    members: users
+      .filter((v) => !v.me.browserOnly || v.me.id === id || groups.some((g) => g.members.includes(v.me.id)))
+      .map(({ me: { id, handle, name, avatar } }) => ({ id, handle, name, avatar })),
     referred: users
       .filter((p) => p.inviter === id)
       .map(({ me: { id, handle, name, created } }) => ({ id, handle, name, created })),

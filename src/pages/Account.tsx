@@ -698,7 +698,7 @@ function Health() {
                 </div>
               </details>
             ))}
-          {i === 2 && (
+          {i === 2 && !w.me.browserOnly && (
             <div className="list-row between">
               <span>{w.prefs.visibility?.note || '搜索结果可自行核对并保留证据。'}</span>
               <Button size="sm" onClick={() => show(true)}>
@@ -820,7 +820,13 @@ function Trends() {
           value={range}
           onChange={(range) => patch({ range })}
         />
-        <Lookup account={w.me.handle} label={t('更新公开帖子')} />
+        {w.me.browserOnly ? (
+          <A className="link" to="/login">
+            {t('切换或添加账号 →')}
+          </A>
+        ) : (
+          <Lookup account={w.me.handle} label={t('更新公开帖子')} />
+        )}
       </div>
       <Measures
         items={fields.map(([key, name]) => [
@@ -935,7 +941,7 @@ export default function Account() {
     <>
       <Header
         title={t('个人账号')}
-        sub={'@' + w.me.handle + ' · ' + t(w.me.field)}
+        sub={w.me.browserOnly ? t('本机工作区') : '@' + w.me.handle + ' · ' + t(w.me.field)}
         side={<Fresh label={t('账号指标更新于')} />}
       />
       <div className="stack-lg">

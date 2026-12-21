@@ -9,7 +9,9 @@ import { parseInput } from './ingest.ts'
 const watchers = new Map<string, FSWatcher>()
 const parent = join(dataDir, 'inbox')
 function directory(id: string) {
-  const handle = user(id)?.me.handle
+  const me = user(id)?.me
+  if (me?.browserOnly && /^[a-f0-9]{20}$/.test(id)) return join(parent, 'local-' + id)
+  const handle = me?.handle
   requireThat(handle && /^\w{1,15}$/.test(handle), '工作区账号无效')
   return join(parent, handle.toLowerCase())
 }

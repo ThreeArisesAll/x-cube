@@ -28,12 +28,6 @@ export function ToolIcon({ item }: { item: Entry }) {
 }
 export function Balance() {
   const { w } = useApp()
-  if (!w.me.id)
-    return (
-      <A className="btn primary sm" to="/login">
-        打开本地工作区
-      </A>
-    )
   return (
     <div className="balance line small">
       <Coins size={15} />

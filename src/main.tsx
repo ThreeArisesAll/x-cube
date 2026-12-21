@@ -6,7 +6,6 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import type { Workshop } from '../shared/types'
 import {
   AppContext,
-  loginForCurrent,
   setWorkspace,
   request,
   notify,
@@ -177,12 +176,9 @@ function App() {
   const loc = useLocation()
   const [signedIn, setSignedIn] = useState<boolean>()
   const screen = pageRequest(loc.pathname, loc.search)
-  const route =
-    signedIn === false
-      ? /^(?:live-board|live-accounts|article-view|entry|creator|daily-board)(?:[/?]|$)/.test(screen)
-        ? 'public/' + screen
-        : 'public'
-      : screen
+  const landing = loc.pathname === '/' || /^\/(zh-CN|zh-TW|en)\/?$/.test(loc.pathname)
+  const open = !landing && !loc.pathname.endsWith('/login') && !/^\/(s|g|i)\//.test(loc.pathname)
+  const route = signedIn === false ? 'public' : screen
   const scope = useRef(route)
   const loaded = useRef('')
   scope.current = route
@@ -204,10 +200,21 @@ function App() {
     set(next)
   }, [])
   useEffect(() => {
-    request<{ loggedIn: boolean }>('connect', {})
-      .then(({ loggedIn }) => setSignedIn(loggedIn))
-      .catch((e) => fail(errText(e)))
-  }, [])
+    let active = true
+    const connect = () => request<{ loggedIn: boolean }>('connect', { open })
+    // Serialize first use in concurrent tabs so both receive the same local session.
+    const ready = open ? navigator.locks.request('workshop-open', connect) : connect()
+    ready
+      .then(({ loggedIn }) => {
+        if (active) setSignedIn(loggedIn)
+      })
+      .catch((e) => {
+        if (active) fail(errText(e))
+      })
+    return () => {
+      active = false
+    }
+  }, [open])
   useEffect(() => {
     if (signedIn === undefined || route === loaded.current) return
     const timer = setTimeout(
@@ -225,10 +232,6 @@ function App() {
   }, [])
   const user = w?.me.id
   async function act<T = unknown>(op: string, body: object = {}, success?: string) {
-    if (!user) {
-      location.href = loginForCurrent()
-      return
-    }
     try {
       const { result } = await request<{ result: T }>('action/' + op, body)
       await reload()
@@ -275,16 +278,7 @@ function App() {
       />
     )
   if (isLogin) return <Login />
-  if (!user) {
-    if (loc.pathname === '/' || /^\/(zh-CN|zh-TW|en)\/?$/.test(loc.pathname)) return <Guest />
-    const part = loc.pathname.replace(/^\/(?:zh-CN|zh-TW|en)/, '')
-    const isPublic =
-      /^\/(?:about|guides|methodology|privacy|terms|ads|changelog|textcard|polyglot|insight|u|rankings|prompts)(?:\/|$)/.test(
-        part,
-      ) || /^\/tools(?:\/textcard)?\/?$/.test(part)
-    if (!isPublic || part.startsWith('/rankings/signals'))
-      return <Navigate replace to={loginForCurrent()} />
-  }
+  if (!user) return landing ? <Guest /> : <Busy />
   return (
     <AppContext.Provider
       value={{

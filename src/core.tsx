@@ -8,11 +8,6 @@ let activeWorkspace = ''
 export function setWorkspace(id: string) {
   activeWorkspace = id
 }
-export const loginForCurrent = () =>
-  local(
-    '/login?next=' +
-      encodeURIComponent(location.pathname.replace(/^\/(?:zh-CN|zh-TW|en)/, '') + location.search),
-  )
 export async function request<T = unknown>(path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {}
   if (body !== undefined) headers['Content-Type'] = 'application/json'

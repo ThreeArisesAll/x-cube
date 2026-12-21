@@ -109,24 +109,23 @@ app.use('/api', (req, res, next) =>
   /^\/(?:v1\/|mcp(?:\/|$))/.test(req.path) ? integrations(req, res, next) : next(),
 )
 const cookie = 'workshop_session_' + port
+const browserCookie = cookie + '_local'
+const sessionOptions = { httpOnly: true, sameSite: 'strict' as const, maxAge: 180 * 86400000, path: '/' }
 const api = express.Router()
 api.use((req, res, next) => {
-  const token = String(req.headers.cookie || '')
-    .split(/;\s*/)
-    .find((s) => s.startsWith(cookie + '='))
-    ?.slice(cookie.length + 1)
-  const id = token && session(token)
+  const cookies = String(req.headers.cookie || '').split(/;\s*/)
+  const read = (name: string) => cookies.find((s) => s.startsWith(name + '='))?.slice(name.length + 1)
+  const token = read(cookie)
+  const device = read(browserCookie)
+  const named = token && session(token)
+  const browserId = !named && device ? session(device) : undefined
+  const id = named || (browserId && user(browserId)?.me.browserOnly ? browserId : undefined)
   res.locals = {
     token,
     id,
     login: (u: UserData) => {
       if (token) signOut(token)
-      res.cookie(cookie, newSession(u.me.id), {
-        httpOnly: true,
-        sameSite: 'strict',
-        maxAge: 180 * 86400000,
-        path: '/',
-      })
+      res.cookie(cookie, newSession(u.me.id), sessionOptions)
       res.locals.id = u.me.id
     },
   }
@@ -173,7 +172,11 @@ api.get('/preview', (_, res) => {
   res.json({ at, count: new Set(rows.map((p) => p.handle)).size, posts })
 })
 api.get('/profiles', (_req, res) => {
-  res.json(all<UserData>('user').map(({ me: { name, handle, avatar } }) => ({ name, handle, avatar })))
+  res.json(
+    all<UserData>('user')
+      .filter((u) => !u.me.browserOnly)
+      .map(({ me: { name, handle, avatar } }) => ({ name, handle, avatar })),
+  )
 })
 api.post('/session', (req, res) => {
   const { action, handle = '', name, invite, group } = req.body
@@ -189,7 +192,7 @@ api.post('/session', (req, res) => {
       all<UserData>('user').some((u) => u.me.code === invite),
       '邀请码无效或已失效',
     )
-  let u = all<UserData>('user').find((p) => same(p.me.handle, h))
+  let u = all<UserData>('user').find((p) => !p.me.browserOnly && same(p.me.handle, h))
   const g = typeof group === 'string' ? get<Group>('group', group) : undefined
   if (!u)
     u = createProfile(
@@ -224,7 +227,12 @@ api.get('/share/:id', (req, res) => {
   if (!s) return void res.status(404).json({ error: '卡片不存在或已取消分享' })
   res.json(s)
 })
-api.post('/connect', (_req, res) => {
+api.post('/connect', (req, res) => {
+  if (req.body?.open === true && !res.locals.id) {
+    const u = createProfile(null, '本机工作区')
+    res.cookie(browserCookie, newSession(u.me.id), sessionOptions)
+    res.locals.id = u.me.id
+  }
   res.json({ loggedIn: !!res.locals.id })
 })
 api.use((req, res, next) => {

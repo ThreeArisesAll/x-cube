@@ -35,7 +35,7 @@ export function Guest() {
               <A to="/rankings" className="btn primary big">
                 {t('看今日选题')} <ArrowRight />
               </A>
-              <A to="/login" className="btn big">
+              <A to="/account" className="btn big">
                 {t('打开本地工作区')}
               </A>
             </div>

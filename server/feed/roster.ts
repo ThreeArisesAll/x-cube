@@ -100,9 +100,13 @@ export function seedAuthor(
   seed.run(handle, id, proof, origin, priority, now)
 }
 export function syncWatchlist(link?: { handle: string; id: string } | null) {
-  const active = all<UserData>('user').filter((u) => u.me.owner || u.prefs.autoRefresh)
+  const active = all<UserData>('user').filter((u) => u.me.browserOnly || u.me.owner || u.prefs.autoRefresh)
   const tracked = [
-    ...new Set(active.flatMap((u) => [u.me.handle, ...u.watched]).map((h) => h.toLowerCase())),
+    ...new Set(
+      active
+        .flatMap((u) => (u.me.browserOnly ? u.watched : [u.me.handle, ...u.watched]))
+        .map((h) => h.toLowerCase()),
+    ),
   ]
   const known = db.prepare('SELECT userId,proof FROM feed_authors WHERE handle=?')
   const owned = db.prepare(`SELECT id FROM docs INDEXED BY post_author WHERE collection='post'

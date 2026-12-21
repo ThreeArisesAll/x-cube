@@ -1,5 +1,5 @@
 import { useCollection } from '../collection'
-import { t, loginForCurrent } from '../core'
+import { t } from '../core'
 import { useEffect, useState } from 'react'
 import Markdown from 'react-markdown'
 import { Sparkles } from 'lucide-react'
@@ -28,12 +28,6 @@ export function Report({
   const [result, set] = useState(''),
     { w } = useApp()
   useEffect(() => set(''), [text, op, postId, style, language])
-  if (!w.me.id)
-    return (
-      <a className="btn primary" href={loginForCurrent()}>
-        {t('登录')} · {label}
-      </a>
-    )
   const start = () =>
     run(async () => {
       const { result } = await request<{ result: string }>('generate', {
@@ -84,12 +78,6 @@ export function Lookup({
   const { w } = useApp(),
     { run, busy, error } = useJob(),
     { control, status } = useCollection()
-  if (!w.me.id)
-    return (
-      <a className="btn sm" href={loginForCurrent()}>
-        {t('登录')}
-      </a>
-    )
   const target = account || query.trim(),
     kind = account ? 'author' : 'lookup'
   const feed = status?.queue.find((f) => f.kind === kind && f.target.toLowerCase() === target.toLowerCase())

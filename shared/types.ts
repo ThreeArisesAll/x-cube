@@ -83,6 +83,7 @@ export type Draft = {
   versions?: string[]
 }
 export type Profile = {
+  browserOnly?: boolean
   id: string
   handle: string
   name: string

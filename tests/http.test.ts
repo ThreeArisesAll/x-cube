@@ -310,3 +310,48 @@ test('逐个运行全部只读命令并与对应 REST 结果比较，参数错�
   assert.equal(state.visits.length, entries.length * 2 + 1)
   await call('action/revoke', { id: state.keys[0].id })
 })
+test('普通浏览器首次打开即可观察、起草和拆解，两个浏览器的草稿和观察名单各自保存', async () => {
+  const open = async () => {
+    const r = await fetch(base + '/api/connect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ open: true }),
+    })
+    assert.equal((await r.json()).loggedIn, true)
+    const label = r.headers.get('set-cookie')!
+    assert.match(label, /HttpOnly/i)
+    assert.match(label, /SameSite=Strict/i)
+    return label.split(';')[0]
+  }
+  const first = await open()
+  cookie = first
+  const a = (await call('state')).v
+  assert(a.me.browserOnly && !a.me.owner)
+  assert.equal(a.drafts.length, 0)
+  assert.equal(a.prefs.rankRegistration, false)
+  assert.equal((await call('collection')).s, 200)
+  assert(!(await call('collection')).v.queue.some((row: { kind: string }) => row.kind === 'author'))
+  assert.deepEqual(a.watched, [])
+  assert.equal((await call('action/watch', { handle: 'tester' })).s, 200)
+  assert.equal((await call('action/draft-new', { text: '这个浏览器的草稿' })).s, 200)
+  assert.equal((await call('entry/200001')).s, 200)
+  assert.equal((await call('research/account')).s, 200)
+  assert.equal((await call('ranking-pool')).s, 400)
+  assert.equal((await call('connect', { open: true })).v.loggedIn, true)
+  assert.equal((await call('state')).v.me.id, a.me.id)
+  const second = await open()
+  cookie = second
+  const b = (await call('state')).v
+  assert.notEqual(a.me.id, b.me.id)
+  assert.deepEqual(b.watched, [])
+  assert.equal(b.drafts.length, 0)
+  assert(!b.members.some((v: { id: string }) => v.id === a.me.id))
+  assert(!JSON.stringify((await call('profiles')).v).includes(a.me.handle))
+  assert.equal((await call('action/watch', { handle: 'tester' }, { 'X-Workspace': a.me.id })).s, 409)
+  cookie = first
+  const back = (await call('state')).v
+  assert.deepEqual(back.watched, ['tester'])
+  assert.equal(back.drafts[0].text, '这个浏览器的草稿')
+  const removed = await call('action/watch', { handle: 'tester', remove: true })
+  assert.equal(removed.s, 200, JSON.stringify(removed.v))
+})

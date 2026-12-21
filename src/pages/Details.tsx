@@ -340,7 +340,6 @@ export function ArticleView({ p }: { p: Post }) {
           p.articleReadAt &&
           p.article &&
           p.article.length >= 200 &&
-          w.me.id &&
           w.providers.grok &&
           !p.unavailableAt && (
             <div className="stack-sm">

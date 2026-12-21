@@ -52,7 +52,7 @@ export function audience(at: number) {
     config,
     config.mode === 'auto' ? rollingPosts(at - 7 * DAY) : [],
     receipts,
-    users.filter((u) => u.prefs.rankRegistration !== false).map((u) => u.me.handle),
+    users.filter((u) => !u.me.browserOnly && u.prefs.rankRegistration !== false).map((u) => u.me.handle),
     at,
     directoryAt(db, at),
     (id) => get('post', id),
