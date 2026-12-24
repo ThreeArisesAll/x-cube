@@ -6,7 +6,7 @@ import { DAY, HOUR, same, dateKey, dayAt } from '../shared/types.ts'
 import { baselines } from '../shared/analytics.ts'
 import { acquire } from './sources.ts'
 import { searchRevisits } from './pool.ts'
-import { profileLinks, seedAuthor, feedPlan } from './feed/roster.ts'
+import { profileLinks, seedAuthor, feedPlan, collectionEnabled } from './feed/roster.ts'
 import { sourceName } from './feed/parse.ts'
 import type { Acquisition, Batch } from './sources.ts'
 import {
@@ -43,12 +43,13 @@ function record(book: Book, id: string, r: CollectionRun) {
   }
   feed.queued = false
   delete feed.days
+  const advance = !book.blocked && !(book.cancelledRun === r.id && r.status === 'interrupted')
   const authors = book.baselines
   if (
     r.kind === 'history' &&
     authors?.remaining[0] &&
     same(authors.remaining[0], r.handles[0]) &&
-    !book.blocked
+    advance
   ) {
     const handle = authors.remaining.shift()!
     authors.added += r.added
@@ -61,7 +62,7 @@ function record(book: Book, id: string, r: CollectionRun) {
   const backlog = book.archive
   const timeline = book.timeline
   if (r.kind === 'timeline' && timeline?.remaining[0]?.from === r.from && same(timeline.handle, r.target)) {
-    if (!book.blocked) {
+    if (advance) {
       const period = timeline.remaining.shift()!
       timeline.added += r.added
       timeline.updated += r.updated
@@ -72,7 +73,7 @@ function record(book: Book, id: string, r: CollectionRun) {
     }
     delete book.feeds[key]
   } else if (r.kind === 'archive' && backlog?.days[0] === r.target) {
-    if (!book.blocked) {
+    if (advance) {
       backlog.days.shift()
       backlog.added += r.added
       if (r.status === 'complete' || r.status === 'partial') backlog.success++
@@ -93,6 +94,7 @@ function record(book: Book, id: string, r: CollectionRun) {
           (['hot', 'recent', 'archive'].includes(x.kind) && x.started >= r.started - 7 * DAY)),
     ),
   ]
+  delete book.cancelledRun
   delete book.running
   put(stores, id, book)
 }
@@ -240,6 +242,7 @@ export function hold(id: string, why: string, now: number, resumeAfter?: number)
 
 export function claim(id: string, now = Date.now()) {
   return transaction(() => {
+    if (!collectionEnabled()) return
     const book = bookFor(id),
       u = user(id)
     if (book.running) {
@@ -346,9 +349,13 @@ export async function collectNext(id: string, provider: Provider = live, clock =
       throw Error(msg)
     }
     const current = user(id)
+    const latest = bookFor(id)
     if (
+      !collectionEnabled() ||
+      latest.running?.id !== run.id ||
+      latest.cancelledRun === run.id ||
       (run.reason === 'auto' && !current.prefs.autoRefresh) ||
-      !feedsFor(current, bookFor(id)).some((f) => f.key === keyOf(job))
+      !feedsFor(current, latest).some((f) => f.key === keyOf(job))
     ) {
       endWithoutBatch(id, run, 'interrupted', '任务已取消，未发起检索。', clock())
       return
@@ -389,7 +396,7 @@ export async function collectNext(id: string, provider: Provider = live, clock =
   } catch (err) {
     const message = String((err as Error).message || '采集未完成').slice(0, 280)
     if (
-      /订阅周期信息无效|订阅额度不足|无法读取账户用量|未取得有效的只读任务回执|额外扣费|非预期工具|执行环境不符合|未使用 grok.com|未确认使用 SuperGrok|未安装 grok|外部登录|未隔离/.test(
+      /订阅内额度证明|自动充值|预付余额|账务|订阅周期|订阅额度不足|无法读取账户用量|未取得有效的只读任务回执|额外扣费|非预期工具|执行环境不符合|未使用 grok.com|未确认使用 SuperGrok|未安装 grok|外部登录|未隔离/.test(
         message,
       ) &&
       !bookFor(id).blocked
@@ -408,7 +415,7 @@ export function startCollector() {
   let working = false,
     stopped = false
   async function tick() {
-    if (working || stopped) return
+    if (working || stopped || !collectionEnabled()) return
     working = true
     try {
       for (const { me } of all<UserData>('user')) {

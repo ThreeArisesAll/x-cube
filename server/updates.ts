@@ -1,3 +1,4 @@
+import { remindContacts } from './engagement.ts'
 import nodemailer from 'nodemailer'
 import { sealDue } from './editions.ts'
 import { DAY, HOUR, dateKey, dayAt, same } from '../shared/types.ts'
@@ -94,7 +95,7 @@ export function stateUpdates(context: (id: string, kind: DigestKind) => Workshop
     sealDue(timestamp)
     for (const u of all<UserData>('user')) {
       const id = u.me.id
-      let changed = false
+      let changed = remindContacts(u, timestamp)
       for (const row of u.drafts) {
         if (row.scheduled && row.scheduled <= timestamp && row.status === '草稿') {
           alert(u, {

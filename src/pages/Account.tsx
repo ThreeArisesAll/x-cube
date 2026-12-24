@@ -1,21 +1,17 @@
+import { useCollection } from '../collection'
 import { BoardHonors } from '../components/BoardHonors'
-import { useState, useEffect, lazy } from 'react'
+import { useState, lazy } from 'react'
+import { useLocation } from 'react-router-dom'
+import { activePage } from '../navigation'
 import {
-  LayoutDashboard,
-  ListOrdered,
   Compass,
   Stethoscope,
   ChartLine,
-  BookOpen,
-  BadgeDollarSign,
-  GalleryHorizontalEnd,
-  Bell,
   PartyPopper,
   Sparkles,
   X,
   Share2,
   TrendingUp,
-  ArrowRight,
   ShieldCheck,
   Flame,
   Eye,
@@ -61,19 +57,9 @@ import { PostProgress, MiniPost } from '../components/Post'
 import { Trend } from '../components/Trends'
 import { Report, Lookup } from '../components/AI'
 import { PostDetail, Measures } from './Details'
-import { Alerts } from './Home'
+import Brief, { Alerts } from './Brief'
 import { Articles, Revenue } from './AccountWriting'
 import './account.css'
-const tabs = [
-  ['', '总览', LayoutDashboard],
-  ['posts', '我的帖子', ListOrdered],
-  ['profile', '定位与写法', Compass],
-  ['health', '健康与风险', Stethoscope],
-  ['trend', '账号走势', ChartLine],
-  ['articles', '我的长文', BookOpen],
-  ['revenue', '创作者收益', BadgeDollarSign],
-  ['cards', '我的卡片', GalleryHorizontalEnd],
-] as const
 function useMine() {
   const { w } = useApp(),
     mine = byAuthor(w.posts, w.me.handle).filter(original),
@@ -120,7 +106,6 @@ function Overview() {
         }
         className="summary-box"
       >
-        <div className="small muted">{t('现在先做这三件事')}</div>
         <div className="overview-tips">
           <A to="/account?tab=health" className="inset stack-xs">
             <Tag tone="warn">{t('体检优先')}</Tag>
@@ -185,7 +170,7 @@ function Overview() {
               ))}
             </span>
           </A>
-          <A to="/account#alerts">
+          <A to="/account?tab=alerts">
             <small>{t('提醒')}</small>
             <strong>
               {alerts} {t('条未读')}
@@ -325,22 +310,7 @@ function Overview() {
           ))}
         </div>
       </Box>
-      <div className="cols-4">
-        {tabs
-          .slice(1, 7)
-          .filter(([key]) => ['revenue', 'profile', 'trend', 'articles'].includes(key))
-          .map(([key, label, I]) => (
-            <A className="box box-pad between" key={key} to={'/account?tab=' + key}>
-              <span className="line">
-                <I size={16} />
-                {t(label)}
-              </span>
-              <ArrowRight size={15} />
-            </A>
-          ))}
-      </div>
       <BoardHonors />
-      <Alerts />
     </div>
   )
 }
@@ -585,6 +555,7 @@ function Positioning() {
   )
 }
 function Health() {
+  const { status } = useCollection()
   const { w, act } = useApp(),
     goal = w.prefs.healthGoal || '垂直粉丝',
     all = diagnostics(w, goal),
@@ -714,7 +685,7 @@ function Health() {
             <p>
               {t('点击项目在 X 中核对，建议同时在另一账号或未登录窗口验证。搜索结果会因账号不同而变化。')}
             </p>
-            <Button busy={busy} onClick={verifyX}>
+            <Button busy={busy} disabled={!status?.masterEnabled} onClick={verifyX}>
               {busy ? t('正在检索公开帖子…') : t('用 X 搜索核对原帖与回复')}
             </Button>
             <p className="small muted">
@@ -926,26 +897,19 @@ function Trends() {
   )
 }
 export default function Account() {
+  const { id: tab, label } = activePage('account', useLocation())
   const { w, act } = useApp(),
-    [q] = useQuery(),
-    tab = q.get('tab') || '',
     { week, at } = useMine(),
-    best = bestOf(week),
-    unread = w.alerts.filter((a) => !a.read).length
-  useEffect(() => {
-    const nav = document.querySelector<HTMLElement>('.account-tabs')
-    const current = nav?.querySelector<HTMLElement>('[aria-current]')
-    if (nav && current) nav.scrollLeft = current.offsetLeft - nav.offsetLeft - 12
-  }, [tab])
+    best = bestOf(week)
   return (
     <>
       <Header
-        title={t('个人账号')}
+        title={tab === 'overview' ? '账号总览' : label}
         sub={w.me.browserOnly ? t('本机工作区') : '@' + w.me.handle + ' · ' + t(w.me.field)}
-        side={<Fresh label={t('账号指标更新于')} />}
+        side={tab === 'alerts' ? null : tab === 'brief' ? <Fresh /> : <Fresh label={t('账号指标更新于')} />}
       />
       <div className="stack-lg">
-        {!tab && best && !w.prefs.hideShare && (
+        {tab === 'overview' && best && !w.prefs.hideShare && (
           <div className="share-note between">
             <span className="line">
               <PartyPopper size={18} /> {t('这条帖子跑到了平时的')} {times(multiple(best, at))}{' '}
@@ -966,25 +930,11 @@ export default function Account() {
             </div>
           </div>
         )}
-        <nav className="account-tabs" aria-label={t('个人账号')}>
-          {tabs.map(([key, name, I]) => (
-            <A
-              key={key}
-              to={'/account' + (key ? '?tab=' + key : '')}
-              aria-current={tab === key ? 'page' : undefined}
-            >
-              <I size={16} />
-              {t(name)}
-              {!key && unread > 0 && (
-                <Tag>
-                  <Bell />
-                  {unread}
-                </Tag>
-              )}
-            </A>
-          ))}
-        </nav>
-        {tab === 'posts' ? (
+        {tab === 'alerts' ? (
+          <Alerts />
+        ) : tab === 'brief' ? (
+          <Brief />
+        ) : tab === 'posts' ? (
           <Posts />
         ) : tab === 'profile' ? (
           <Positioning />

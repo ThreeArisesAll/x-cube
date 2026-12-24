@@ -233,6 +233,8 @@ test('并发请求与重复点击只会取得一份跨进程租约，同请求�
   configure(second, { enabled: false })
 })
 test('没有成功检索回执、解析错误、失败写入都不推进数据时间或版本', async () => {
+  // An empty workspace displays Date.now() until the first persisted observation.
+  if (get<number>('meta', 'dataAt') == null) put('meta', 'dataAt', now)
   for (const mode of ['receipt', 'timeout', 'invalid']) {
     const id = make()
     configure(id, { enabled: true })
@@ -887,7 +889,17 @@ test('有检索回执但没有有效行时保留实际调用数和失败状态�
   const feed = statusFor(id, now).queue.find((f) => f.kind === 'hot')!
   queueCollection(id, feed.key)
   const before = revision()
-  const receipt = { ...(await good()), result: '没有可解析的行', x_search_calls: 11 }
+  const receipt = {
+    ...(await good()),
+    plan: 'SuperGrok',
+    usage_scope: 'included_only',
+    prepaid_balance_cents: 0,
+    auto_topup: false,
+    auto_topup_rule: 'absent',
+    on_demand_enabled: null,
+    result: '没有可解析的行',
+    x_search_calls: 11,
+  } as const
   const r = await collectNext(
     id,
     { check: good, collect: (j) => readSearchReceipt({ ...j, verifyLinks: true }, receipt) },
@@ -906,4 +918,56 @@ test('有检索回执但没有有效行时保留实际调用数和失败状态�
   )
   assert.equal(empty.rejected, 0)
   assert.equal(empty.calls, 11)
+})
+
+test('手动检查只刷新订阅回执，不解除既有保护，不启动后台检索', async () => {
+  const { recordUsage } = await import('../server/collection.ts')
+  const { hold } = await import('../server/collector.ts')
+  const id = make()
+  configure(id, { enabled: true, limit: 90 })
+  hold(id, '登录与订阅校验未通过，未发起付费调用。旧脚本缺失', Date.now())
+  const reset = Date.now() + DAY
+  recordUsage(id, { used_percent: 1, reset: new Date(reset).toISOString() })
+  const checked = statusFor(id)
+  assert.equal(checked.used, 1)
+  assert.equal(checked.reset, reset)
+  assert.equal(checked.limit, 90)
+  assert.match(checked.paused!, /仍|已暂停/)
+  assert.equal(claim(id), undefined)
+  assert.throws(() => recordUsage(id, { used_percent: 0, reset: new Date(Date.now() - 1).toISOString() }))
+  assert.equal(statusFor(id).used, 1)
+  assert.equal(statusFor(id, reset + 1).used, undefined)
+  configure(id, { enabled: false })
+})
+test('工坊拒绝缺失费用证明、额外余额、无效周期和非预期搜索，保留明确的零', async () => {
+  const { readGrokReceipt } = await import('../server/grok.ts')
+  const receipt = {
+    plan: 'SuperGrok',
+    usage_scope: 'included_only',
+    used_percent: 0,
+    reset: new Date(Date.now() + DAY).toISOString(),
+    auto_topup: false,
+    auto_topup_rule: 'absent',
+    prepaid_balance_cents: 0,
+    on_demand_enabled: null,
+  }
+  assert.equal(readGrokReceipt('check', receipt).used_percent, 0)
+  for (const key of Object.keys(receipt))
+    assert.throws(() => readGrokReceipt('check', { ...receipt, [key]: undefined }))
+  for (const change of [
+    { auto_topup: true },
+    { on_demand_enabled: true },
+    { prepaid_balance_cents: 1 },
+    { used_percent: 100 },
+    { reset: new Date(0).toISOString() },
+    { auto_topup_rule: 'unverified' },
+    { plan: 'other' },
+    { usage_scope: 'api' },
+  ])
+    assert.throws(() => readGrokReceipt('check', { ...receipt, ...change }))
+  const draft = { ...receipt, result: '已完成', x_search_calls: 0 }
+  assert.equal(readGrokReceipt('draft', draft).result, '已完成')
+  assert.throws(() => readGrokReceipt('search', draft))
+  assert.throws(() => readGrokReceipt('draft', { ...draft, x_search_calls: 1 }))
+  assert.equal(readGrokReceipt('search', { ...draft, x_search_calls: 1 }).x_search_calls, 1)
 })

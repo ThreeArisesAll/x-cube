@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>收进创作库 · X 创意工坊</title>
+    <link rel="stylesheet" href="settings.css" />
+    <style>
+      body {
+        width: min(100%, 770px);
+        margin: 3vh auto;
+        padding: 24px;
+      }
+      main {
+        background: white;
+        border: 1px solid #ddd6ef;
+        border-radius: 16px;
+        padding: 24px;
+      }
+      h1 {
+        font-size: 23px;
+      }
+      h2 {
+        font-size: 16px;
+      }
+      textarea {
+        font: inherit;
+        max-width: 100%;
+        resize: vertical;
+        border: 1px solid #b8b2c7;
+        border-radius: 6px;
+        padding: 10px;
+      }
+      textarea:focus-visible {
+        border-color: #701fe6;
+      }
+      button:disabled {
+        opacity: 0.6;
+      }
+      button:focus-visible {
+        background: #491391;
+      }
+      a:focus-visible {
+        color: #34214d;
+      }
+      img {
+        max-width: 100%;
+        max-height: 280px;
+      }
+      #status {
+        font-size: 14px;
+        font-weight: 600;
+        color: #6113cb;
+      }
+      #refs a,
+      #past a {
+        display: block;
+        overflow-wrap: anywhere;
+        margin-bottom: 9px;
+      }
+      #refs {
+        max-height: 150px;
+        overflow: auto;
+      }
+      #past {
+        padding: 0 20px;
+      }
+      #open {
+        font-size: 16px;
+      }
+      #warning {
+        color: #86400a;
+      }
+      #file {
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>收进创作库</h1>
+      <p id="account">正在核对本机工作区…</p>
+      <form hidden>
+        <label
+          >保存方式<select id="mode">
+            <option value="material">存为素材</option>
+            <option value="idea">存为选题</option>
+            <option value="evidence">保留为参考证据</option>
+            <option value="append">追加到现有草稿</option>
+            <option value="draft">存为摘录草稿</option>
+            <option value="write">建立选题并打开写作台</option>
+            <option value="watch">加入本机观察名单</option>
+          </select></label
+        >
+        <div id="target" hidden>
+          <label>目标草稿<select id="draft"></select></label>
+        </div>
+        <label>标题<input id="title" maxlength="180" /></label>
+        <label>摘录正文<textarea id="copy" rows="7" maxlength="30000"></textarea></label>
+        <img hidden alt="将保存的图片" id="preview" />
+        <div id="file">
+          <label
+            >附上或更换图片（JPEG / PNG，最多 4 MB）<input
+              type="file"
+              accept="image/jpeg,image/png"
+              id="image"
+          /></label>
+        </div>
+        <p id="warning"></p>
+        <details open>
+          <summary>来源链接</summary>
+          <div id="refs"></div>
+        </details>
+        <p>请核实版权与引用范围。网页收藏和原文只会写入本机，AI 起草需要在写作台另行点击。</p>
+        <button type="submit">确认保存</button>
+      </form>
+      <p role="status" id="status"></p>
+      <a hidden id="open" rel="noreferrer">打开写作台 →</a>
+    </main>
+    <section id="past" hidden>
+      <h2>本人相关旧作</h2>
+      <div></div>
+    </section>
+    <script src="capture.js"></script>
+  </body>
+</html>

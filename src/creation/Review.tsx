@@ -1,0 +1,355 @@
+import { useCollection } from '../collection'
+import { TrackingPanel, ThreadReport, Results } from './Tracking'
+import { measurementGap } from '../../shared/tracking'
+import { ReadPublication } from './ReadPublication'
+import { useMemo, useState } from 'react'
+import { ChartNoAxesCombined, NotebookPen, RefreshCw } from 'lucide-react'
+import { performanceReview, nextExperiment, scorecard } from '../../shared/feedback'
+import { authorOf, goalFor, goals } from '../../shared/creator'
+import { clock, fmt, useApp, useQuery, A, t, request, useJob } from '../core'
+import { dateKey, type Draft } from '../../shared/types'
+import { Box, Button, Tag, Segments } from '../components/ui'
+import { Diff } from '../components/Diff'
+const stamp = (at: number) => dateKey(at) + ' ' + clock(at)
+const fixed = (n: number) => Number(n.toFixed(2)).toLocaleString()
+
+function SingleReview({ d }: { d: Draft }) {
+  const { w, reload, toast } = useApp()
+  const { post, goal, milestones } = scorecard(d, w.posts, Date.now())
+  const [note, change] = useState(d.review?.note || '')
+  const [lesson, learn] = useState(d.review?.lesson || '')
+  const [leads, count] = useState(d.review?.leads?.toString() || '')
+  const { busy, error, run } = useJob()
+  const status = w.followup?.checks[d.id]
+  const save = (remove = false) =>
+    run(async () => {
+      await request('action/draft', {
+        id: d.id,
+        expected: d.updated,
+        review: remove ? null : { note, lesson, leads: leads === '' ? undefined : Number(leads) },
+      })
+      await reload()
+      toast(remove ? '已移除复盘记录' : '复盘已保存')
+    })
+  return (
+    <Box
+      title={d.brief?.topic || d.text.slice(0, 45)}
+      icon={NotebookPen}
+      extra={
+        <A className="link" to={'/drafts?draft=' + d.id}>
+          打开稿件
+        </A>
+      }
+    >
+      <div className="stack">
+        <div className="line wrap">
+          <Tag>{goals[goal]}</Tag>
+          {d.review && <Tag tone="good">已复盘</Tag>}
+          <a className="link" href={d.url} target="_blank" rel="noreferrer">
+            @{d.url?.split('/')[3]} ↗
+          </a>
+          <span className="small muted">
+            {post ? stamp(post.at) + ' · ' + post.source : t('等待同作者同编号的公开读数')}
+          </span>
+        </div>
+        <div className="between">
+          {post && (
+            <div className="stack-xs">
+              <small className="muted">
+                {t('最近收录')} · {stamp(post.fetched)}
+              </small>
+              <span>
+                {fmt(post.views)} {t('曝光')} · {fmt(post.likes)} {t('赞')} · {fmt(post.bookmarks)}{' '}
+                {t('收藏')} · {fmt(post.replies)} {t('回复')}
+              </span>
+            </div>
+          )}
+          <ReadPublication id={d.id} />
+        </div>
+        <p className="pre">{d.publication?.text || d.text}</p>
+        {post && <Results post={post} />}
+        <ThreadReport draft={d} />
+        {d.brief?.experiment && (
+          <p className="inset">
+            {t('本次验证')} · {d.brief.experiment}
+          </p>
+        )}
+        {d.publication?.observed &&
+          (d.publication.firstSection || d.publication.text) !== d.publication.observed.text && (
+            <details>
+              <summary className="link">{t('核对登记稿与收录正文的差异')}</summary>
+              <Diff
+                before={d.publication.firstSection || d.publication.text}
+                after={d.publication.observed.text}
+                mode="diff"
+              />
+            </details>
+          )}
+        {status && (
+          <p className="warn">
+            {status.message} · {t('最早重试')} {stamp(status.next)}
+          </p>
+        )}
+        {post?.unavailableAt && <p className="warn">{t('最近一次未读到原帖，下面保留历史观测。')}</p>}
+        {post && (
+          <div className="observations">
+            {milestones.map(({ window: win, sample, pending, actual, comparison }) => (
+              <div key={win.hours} className="stack-xs inset">
+                <b>{t(win.label)}</b>
+                {sample ? (
+                  <>
+                    <small className="muted">
+                      {stamp(sample.at)} · {sample.source || t('历史样本')}
+                    </small>
+                    <strong className="reading-value">
+                      {fmt(sample.views)} <small>{t('曝光')}</small>
+                    </strong>
+                    <small>
+                      {fmt(sample.likes)} {t('赞')} · {fmt(sample.bookmarks)} {t('收藏')} ·{' '}
+                      {fmt(sample.replies)} {t('回复')}
+                    </small>
+                    {goal !== 'leads' && (
+                      <small>
+                        {t('每千次曝光')}
+                        {t(goals[goal])} {actual == null ? '—' : fixed(actual)}
+                      </small>
+                    )}
+                    {comparison && (
+                      <small className="muted">
+                        {t(comparison.sameTopic ? '同题' : '同形式')} · {comparison.n} {t('条')}
+                        {comparison.median == null
+                          ? ' · ' + t('样本不足')
+                          : ' · ' + t('中位数') + ' ' + fixed(comparison.median)}
+                        {actual != null && comparison.median != null && (
+                          <b className={actual >= comparison.median ? 'good' : 'warn'}>
+                            {' '}
+                            {actual > comparison.median ? '+' : ''}
+                            {fixed(actual - comparison.median)}
+                          </b>
+                        )}
+                      </small>
+                    )}
+                  </>
+                ) : (
+                  <span className="muted">
+                    {t(
+                      post
+                        ? measurementGap(post, win, Date.now(), w.tracking)
+                        : pending
+                          ? '等待观测'
+                          : '窗口内缺测',
+                    )}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+        <details className="small muted">
+          <summary>{t('如何比较')}</summary>
+          <p>
+            {t(
+              '各窗口取距离目标最近的一次真实曝光观测，允许前后 15 分钟、45 分钟、2 小时、12 小时的偏差。基准使用同作者、同形式、同类型、发布前 90 天已有的同窗口样本，优先同题，少于 3 条不计算。没有读数时不补零。串推按首条计算。',
+            )}
+          </p>
+        </details>
+        {goal === 'leads' && (
+          <label className="field">
+            {t('实际咨询数（手动记录，未知留空）')}
+            <input
+              type="number"
+              step="1"
+              min="0"
+              max="10000000"
+              value={leads}
+              onChange={(e) => count(e.target.value)}
+            />
+          </label>
+        )}
+        <div className="cols-2">
+          <label className="field">
+            {t('本次观察')}
+            <textarea
+              value={note}
+              maxLength={2000}
+              placeholder={t('结合实际反馈，哪些假设得到支持？哪些还要再试？')}
+              onChange={(e) => change(e.target.value)}
+            />
+          </label>
+          <label className="field">
+            {t('下次要验证的写法（选填）')}
+            <textarea
+              value={lesson}
+              maxLength={500}
+              placeholder={t('保存后可在相同目标的起草页选用，不会覆盖个人规则。')}
+              onChange={(e) => learn(e.target.value)}
+            />
+          </label>
+        </div>
+        <div className="actions">
+          <Button tone="primary" busy={busy} disabled={!note.trim()} onClick={() => save()}>
+            保存复盘
+          </Button>
+          {d.review && (
+            <Button tone="danger" onClick={() => window.confirm(t('删除这次复盘和建议？')) && save(true)}>
+              移除复盘
+            </Button>
+          )}
+          {error && <span className="bad">{error}</span>}
+        </div>
+      </div>
+    </Box>
+  )
+}
+export function Review() {
+  const { status } = useCollection()
+  const { w, reload } = useApp()
+  const [q, patch] = useQuery()
+  const rows = w.drafts
+    .filter((d) => d.status === '已发布' && d.url)
+    .sort((a, b) => (b.publication?.registered || b.updated) - (a.publication?.registered || a.updated))
+  const focus = rows.find((d) => d.id === q.get('draft')) || rows[0]
+  const goal = goalFor(q.get('goal') || focus?.brief?.goal || w.prefs.goal)
+  const report = useMemo(() => performanceReview(w, goal, Date.now()), [w, goal])
+  const [axis, set] = useState('')
+  const { busy, run } = useJob()
+  const entries = report.findings.filter((f) => !axis || f.axis === axis).slice(0, 6)
+  return (
+    <>
+      <div className="between">
+        <p className="small muted">
+          {t(
+            (status?.publicFeed ?? w.followup?.enabled)
+              ? '公开采集已开启，已登记的近期作品会自动复查。'
+              : '公开采集已关闭。可导入历史数据，或开启后自动复查。',
+          )}{' '}
+          <A className="link" to="/settings#collection">
+            采集设置
+          </A>
+        </p>
+        <Button size="sm" busy={busy} onClick={() => run(reload)}>
+          <RefreshCw />
+          {t('刷新本地读数')}
+        </Button>
+      </div>
+      <TrackingPanel />
+      {focus ? (
+        <div className="stack-sm">
+          <label className="field">
+            {t('已登记作品')}
+            <select value={focus.id} onChange={(e) => patch({ draft: e.target.value, goal: null })}>
+              {rows.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.review ? '✓ ' : ''}
+                  {d.brief?.topic || ''} {d.text.slice(0, 52)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <SingleReview key={focus.id + ':' + focus.updated} d={focus} />
+        </div>
+      ) : (
+        <Box title="从已发布作品开始" sub="在草稿箱登记原帖链接，回来查看各时间窗口的真实表现。">
+          <A to="/drafts" className="btn">
+            打开草稿箱
+          </A>
+        </Box>
+      )}
+      <Box
+        title="哪些写法值得再试"
+        icon={ChartNoAxesCombined}
+        extra={<Segments items={goals} value={goal} onChange={(v) => patch({ goal: v })} />}
+        sub={
+          goal === 'leads'
+            ? '近 90 天本人作品，按导入或手工记录的咨询数比较。'
+            : '近 90 天本人原创与引用，按发布 24 小时后每千次曝光的目标互动数比较。'
+        }
+      >
+        <div className="stack">
+          <div className="between">
+            <div className="line wrap">
+              <Tag>{authorOf(w) ? '@' + authorOf(w) : '未关联账号'}</Tag>
+              {t('可用样本')} {report.measured} / {report.eligible}
+            </div>
+            <select
+              className="dim-select"
+              aria-label={t('对比维度')}
+              value={axis}
+              onChange={(e) => set(e.target.value)}
+            >
+              {['', '开头', '结构', '选题', '形式', '时段', '角度'].map((s) => (
+                <option key={s} value={s}>
+                  {t(s || '所有维度')}
+                </option>
+              ))}
+            </select>
+          </div>
+          {!authorOf(w) ? (
+            <A className="link" to="/studio?tab=voice">
+              在创作者档案关联公开账号，启用同作者比较
+            </A>
+          ) : !entries.length ? (
+            <p className="muted">{t('没有满足条件的比较组。每组和对照组至少各需 3 条有效读数。')}</p>
+          ) : (
+            <div className="cols-2">
+              {entries.map((f) => (
+                <div className="stack-sm inset" key={f.axis + f.label}>
+                  <div className="line wrap">
+                    <Tag>{f.axis}</Tag>
+                    <b>{t(f.label)}</b>
+                  </div>
+                  <div className="comparison-bar">
+                    {[
+                      [f.median, f.n],
+                      [f.other, f.otherN],
+                    ].map(([value, n], i) => (
+                      <div key={i}>
+                        <small>
+                          {t(i ? '其他' : '本组')} · {n}
+                        </small>
+                        <span style={{ width: (100 * value) / Math.max(0.001, f.median, f.other) + '%' }} />
+                        <b>{fixed(value)}</b>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="line wrap small">
+                    {f.examples.map((s, i) => (
+                      <a className="link" key={s.id} target="_blank" rel="noreferrer" href={s.url}>
+                        {t('样本')} {i + 1} ↗
+                      </a>
+                    ))}
+                  </div>
+                  <A
+                    className="link small"
+                    to="/studio?tab=trials&trial=new"
+                    state={{
+                      title: '验证' + f.axis + '「' + f.label + '」的效果',
+                      A: f.label,
+                      metric: goal,
+                    }}
+                  >
+                    创建对照实验 →
+                  </A>
+                  {f.median > f.other && (
+                    <A
+                      className="link"
+                      to={'/studio?goal=' + goal + '&start=experiment'}
+                      state={{ experiment: nextExperiment(f) }}
+                    >
+                      {nextExperiment(f)} →
+                    </A>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          <small className="muted">
+            {t(
+              '两行均为中位数。对照组是同维度其他有效作品。观察到的差异只用于提出假设，不能证明某个写法导致增长。时间为北京时间。',
+            )}
+          </small>
+        </div>
+      </Box>
+    </>
+  )
+}

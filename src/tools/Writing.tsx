@@ -1,7 +1,8 @@
+import { WriterSelect } from '../components/WriterSelect'
 import { t } from '../core'
-import { useState, useMemo } from 'react'
+import { useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { diffChars } from 'diff'
+import { Diff } from '../components/Diff'
 import { A, useApp, useLocal, useGo, useQuery, request, fmt, useJob } from '../core'
 import { Button, Box, Tag, CopyButton, Segments, Modal, Fold } from '../components/ui'
 import { ToolIntro, ToolFooter } from './Tools'
@@ -48,26 +49,6 @@ const samples = [
   '原定于本周五下午两点召开的项目推进会议，因团队安排调整，现变更为下周一上午十点。请大家提前整理好本周的进展和遇到的问题，会上一起讨论。',
   '在当今快速发展的数字化时代，人工智能技术的不断发展为内容创作者带来了前所未有的机遇。值得一提的是，提升效率并不仅仅是节约时间，更是重塑创作流程的关键。综上所述，我们应该积极拥抱变化，持续学习。',
 ]
-export function Diff({ before, after, mode }: { before: string; after: string; mode: string }) {
-  const changes = useMemo(() => diffChars(before, after), [before, after])
-  return (
-    <div className="pre writing-output">
-      {mode === 'plain'
-        ? after
-        : changes.map((i, k) =>
-            i.removed ? (
-              mode === 'diff' ? (
-                <del key={k}>{i.value}</del>
-              ) : null
-            ) : i.added ? (
-              <ins key={k}>{i.value}</ins>
-            ) : (
-              <span key={k}>{i.value}</span>
-            ),
-          )}
-    </div>
-  )
-}
 function TextTool({ id }: { id: string }) {
   const de = id === 'de-ai',
     index = Number(de),
@@ -139,6 +120,7 @@ function TextTool({ id }: { id: string }) {
           </A>
         </nav>
         <Box>
+          <WriterSelect />
           {de ? (
             <>
               <Controls label={t('去 AI 力度')} choices={human} value={strength} choose={set} />
@@ -273,7 +255,7 @@ function TextTool({ id }: { id: string }) {
         </div>
         <p className="small muted">
           {t(
-            '提交时仅将原文和选项发送给本机 SuperGrok 订阅助手。请核对事实、专名与数字，改写结果不保证通过任何检测。',
+            '提交时仅将原文和选项发送给所选订阅服务。请核对事实、专名与数字，改写结果不保证通过任何检测。',
           )}
         </p>
         {de && value && (
@@ -383,7 +365,7 @@ function Playbook() {
                 {text.length} {t('/ 4,000 字')}
               </span>
               <Button tone="primary" disabled={!text.trim()} onClick={() => show(text)}>
-                {t('免费预览')}
+                {t('查看样本')}
               </Button>
             </div>
           </div>

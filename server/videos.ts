@@ -1,15 +1,17 @@
-import { mkdirSync, rmSync, existsSync } from 'node:fs'
-import { fork } from 'node:child_process'
+import { clipDir as dir, retained, attached } from './footage.ts'
+import { mkdirSync, rmSync, existsSync, statSync } from 'node:fs'
+import { promisify } from 'node:util'
+import { writeFile } from 'node:fs/promises'
+import { execFile, fork } from 'node:child_process'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { Router } from 'express'
+import { Router, raw } from 'express'
 import { z } from 'zod'
-import { all, user, uid, save, alert, dataDir, requireThat, put, remove } from './store.ts'
+import { all, user, uid, save, alert, requireThat, put, remove } from './store.ts'
 import type { UserData } from './store.ts'
 import { generate } from './grok.ts'
 import type { Clip, Scene } from './animate.ts'
 import type { VideoInfo } from '../shared/types.ts'
-import { DAY } from '../shared/types.ts'
 type Job = { uid: string; id: string; text: string; title: string; ratio: string; scenes?: Scene[] }
 const scenes = z
   .array(
@@ -25,7 +27,7 @@ const params = z.object({
   ratio: z.enum(['3:4', '9:16', '1:1']),
   scenes: scenes.optional(),
 })
-const dir = (id: string) => join(dataDir, 'videos', id)
+
 const queue: Job[] = []
 let running = false
 function update(job: Job, patch: Partial<VideoInfo>) {
@@ -70,7 +72,7 @@ async function build(job: Job) {
     })
     worker.send(clip)
   })
-  update(job, { state: 'done', progress: 100 })
+  update(job, { state: 'done', progress: 100, bytes: statSync(join(dir(job.id), 'video.mp4')).size })
 }
 async function processQueue() {
   if (running) return
@@ -90,13 +92,13 @@ async function processQueue() {
 }
 export function prune() {
   for (const u of all<UserData>('user')) {
-    const expired = u.videos.filter((v) => Date.now() - v.at >= DAY)
+    const expired = u.videos.filter((v) => !retained(v, u))
     if (!expired.length) continue
     for (const v of expired) {
       rmSync(dir(v.id), { recursive: true, force: true })
       remove('video-job', v.id)
     }
-    u.videos = u.videos.filter((v) => Date.now() - v.at < DAY)
+    u.videos = u.videos.filter((v) => retained(v, u))
     save(u)
   }
 }
@@ -113,6 +115,75 @@ export function videoRoutes() {
     }
   }
   void processQueue()
+  router.post('/import', raw({ type: 'video/mp4', limit: '128mb' }), async (req, res) => {
+    const bytes = req.body
+    const u = user(res.locals.id)
+    requireThat(req.headers['x-workspace'] === u.me.id, '请先核对工作区')
+    requireThat(
+      Buffer.isBuffer(bytes) && bytes.length > 32 && bytes.toString('ascii', 4, 8) === 'ftyp',
+      '请选择有效的 MP4 文件',
+    )
+    const id = uid()
+    const video: VideoInfo = {
+      id,
+      title: '导入短片 ' + new Date().toLocaleString('zh-CN'),
+      state: 'done',
+      at: Date.now(),
+      imported: true,
+      progress: 100,
+      ratio: 'MP4',
+      bytes: bytes.length,
+      chapters: [],
+    }
+    mkdirSync(dir(id), { recursive: true, mode: 0o700 })
+    try {
+      const file = join(dir(id), 'video.mp4')
+      await writeFile(file, bytes, { flag: 'wx', mode: 0o600 })
+      const probe = await promisify(execFile)(
+        'ffprobe',
+        [
+          '-v',
+          'error',
+          '-protocol_whitelist',
+          'file',
+          '-f',
+          'mov',
+          '-select_streams',
+          'v:0',
+          '-show_entries',
+          'stream=codec_type,width,height',
+          '-of',
+          'json',
+          file,
+        ],
+        { timeout: 15000, maxBuffer: 65536 },
+      ).catch(() => null)
+      const stream = probe && JSON.parse(probe.stdout).streams?.[0]
+      requireThat(
+        stream?.codec_type === 'video' && stream.width > 0 && stream.height > 0,
+        '无法确认 MP4 视频轨道，请检查文件和本机 ffprobe',
+      )
+      const current = user(res.locals.id)
+      current.videos.unshift(video)
+      save(current)
+    } catch (e) {
+      rmSync(dir(id), { recursive: true, force: true })
+      throw e
+    }
+    res.json(video)
+  })
+  router.post('/remove', (req, res) => {
+    const u = user(res.locals.id)
+    const video = u.videos.find((v) => v.id === req.body.id)
+    requireThat(
+      video && video.state === 'done' && !attached(u.drafts, video.id),
+      '请先解除视频与草稿的关联',
+    )
+    u.videos = u.videos.filter((v) => v !== video)
+    save(u)
+    rmSync(dir(video.id), { recursive: true, force: true })
+    res.json({ ok: true })
+  })
   router.post('/', (req, res) => {
     const { text, ratio, scenes } = params.parse(req.body),
       id = uid(),
@@ -123,23 +194,42 @@ export function videoRoutes() {
     )
     const title = text.split(/[\n，。；]/)[0].slice(0, 20) || '状态图'
     const job = { uid: u.me.id, id, text, ratio, title, scenes }
+    const fromDraft = z.string().optional().parse(req.body.fromDraft)
+    if (fromDraft)
+      requireThat(
+        u.drafts.some((d) => d.id === fromDraft),
+        '来源草稿不存在',
+      )
     put('video-job', id, job)
-    u.videos.unshift({ id, title, ratio, state: 'queued', progress: 0, at: Date.now(), chapters: [] })
+    u.videos.unshift({
+      id,
+      title,
+      ratio,
+      state: 'queued',
+      progress: 0,
+      at: Date.now(),
+      chapters: [],
+      fromDraft,
+      script: fromDraft && scenes ? JSON.stringify(scenes) : undefined,
+    })
     save(u)
     queue.push(job)
     void processQueue()
     res.status(202).json({ id })
   })
-  router.get('/', (_req, res) =>
-    res.json(user(res.locals.id).videos.filter((v) => Date.now() - v.at < DAY)),
-  )
+  router.get('/', (_req, res) => {
+    const u = user(res.locals.id)
+    res.json(u.videos.filter((v) => retained(v, u)))
+  })
   router.get('/:id/:file', (req, res) => {
     const { id, file } = req.params
-    const item = user(res.locals.id).videos.find((v) => v.id === id)
+    const u = user(res.locals.id)
+    const item = u.videos.find((v) => v.id === id)
     requireThat(
       item &&
-        Date.now() - item.at < DAY &&
+        retained(item, u) &&
         item.state === 'done' &&
+        (!item.imported || file === 'video.mp4') &&
         /^(?:[1-5]\.png|video\.mp4)$/.test(file),
       '短片不存在、尚未生成或已到期',
     )

@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
-import { Copy, Download, Share2, Lock, Palette, Check, Image, Send } from 'lucide-react'
+import { Copy, Download, Share2, Info, Palette, Check, Image, Send } from 'lucide-react'
 import { clock, md, useApp, useQuery, t, copy, request, download, useJob, intent } from '../core'
-import { Box, Button, Modal, Tag, Segments } from '../components/ui'
+import { Box, Button, Modal, Tag, Segments, CopyButton } from '../components/ui'
 import { cardNames, cardModel } from './cardData'
 import type { CardModel } from './cardData'
 import { drawCard, palettes } from './drawCard'
@@ -115,7 +115,7 @@ export function CardMaker({
       <div className="cols-2 start">
         {model.lock ? (
           <div className="empty">
-            <Lock />
+            <Info />
             {model.lock}
           </div>
         ) : (
@@ -144,6 +144,9 @@ export function CardMaker({
           )}
           <h2>{model.desc}</h2>
           <small className="muted">{model.note}</small>
+          {kind === 'invite' && (
+            <CopyButton label={t('复制邀请链接')} value={w.origin + '/i/' + w.me.code} />
+          )}
           <div className="line">
             <Palette size={16} />
             {t('选择配色')}
@@ -252,7 +255,7 @@ export default function Cards() {
           >
             {model.lock ? (
               <div className="empty">
-                <Lock />
+                <Info />
                 {t('还不能生成')}
               </div>
             ) : (

@@ -19,7 +19,8 @@ function attach(node, composer, skip) {
   const old = processed.get(node)
   if (old?.box.isConnected && (composer || text === old.text)) return
   old?.box.remove()
-  if (!composer && (!text || (skip && /\p{Script=Han}/u.test(text) && !/[a-zA-Z]{15,}/.test(text)))) return
+  if (!composer && !text) return
+  const skipTranslation = !composer && skip && /\p{Script=Han}/u.test(text) && !/[a-zA-Z]{15,}/.test(text)
   const box = document.createElement('section')
   box.className = 'xwm-local-polyglot'
   const result = document.createElement('div')
@@ -73,7 +74,57 @@ function attach(node, composer, skip) {
       actions.querySelectorAll('button').forEach((b) => (b.disabled = false))
     }
   }
-  actions.append(button('双语翻译', () => ask('translate')))
+  if (!skipTranslation) actions.append(button('双语翻译', () => ask('translate')))
+  if (!composer) {
+    const entry = (n) => {
+      const a = n.closest('article')?.querySelector('a[href*="/status/"] time')?.closest('a')
+      const post = a?.href.match(/^https:\/\/x\.com\/(\w{1,15})\/status\/(\d+)/)
+      return post && { url: post[0], author: post[1], text: n.innerText.trim() }
+    }
+    const collect = async (mode) => {
+      const row = entry(node)
+      if (!row) {
+        result.textContent = '请在帖子详情页选取正文。'
+        return
+      }
+      const rows = [row]
+      if (mode === 'thread') {
+        if (!location.pathname.includes('/status/')) {
+          result.textContent = '请先打开串推详情并加载需要收藏的段落。'
+          return
+        }
+        const visible = [...document.querySelectorAll('article [data-testid="tweetText"]')]
+          .map(entry)
+          .filter(Boolean)
+        const start = visible.findIndex((p) => p.url === row.url)
+        if (start >= 0) {
+          for (let i = start - 1; i >= 0 && visible[i].author === row.author; i--) rows.unshift(visible[i])
+          for (let i = start + 1; i < visible.length && visible[i].author === row.author; i++)
+            rows.push(visible[i])
+        }
+      }
+      const entries = [...new Map(rows.map((r) => [r.url, r])).values()]
+      const reply = await chrome.runtime
+        .sendMessage({
+          mode: 'clip',
+          watch: mode === 'watch',
+          links: entries.map((r) => r.url),
+          text: entries.map((r) => r.text + (entries.length > 1 ? '\n' + r.url : '')).join('\n\n'),
+          title:
+            '@' +
+            row.author +
+            ' · ' +
+            (mode === 'thread' ? '可见串推 ' + entries.length + ' 段' : '帖子摘录'),
+        })
+        .catch(() => null)
+      result.textContent = reply?.ok ? '请在新标签页核对并保存。' : reply?.error || '请刷新页面后重试'
+    }
+    actions.append(
+      button('收藏与找旧作', () => collect('post')),
+      button('收集可见串推', () => collect('thread')),
+      button('观察作者', () => collect('watch')),
+    )
+  }
   if (composer) {
     actions.append(
       button('改写', () => ask('rewrite')),

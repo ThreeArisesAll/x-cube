@@ -1,23 +1,14 @@
 .writing-grid textarea,
-.writing-output {
+.writing-grid .writing-output {
   min-height: 280px;
   line-height: 1.9;
 }
 .writing-grid textarea {
   border-color: var(--border) !important;
 }
-.writing-output ins {
-  background: var(--mint);
-  color: var(--good);
-  text-decoration: none;
-}
-.writing-output del {
-  color: var(--bad);
-  background: var(--pop);
-}
 @media (max-width: 767px) {
   .writing-grid textarea,
-  .writing-output {
+  .writing-grid .writing-output {
     min-height: 175px;
   }
 }

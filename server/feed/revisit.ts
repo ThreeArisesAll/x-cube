@@ -51,8 +51,6 @@ function priorityAt(p: Post, now: number, next: number) {
   const hourly = next === observed + HOUR && now - p.at < DAY
   return (hourly ? 100 : 0) + Math.min(99, Math.round(Math.log1p(p.views || 0) * 4))
 }
-// A fresh timeline measurement can disprove a prior status 404. Leave the next
-// normal sweep its existing grace, and avoid racing it with an early detail check.
 function recoveredFromMissing(p: Post, now: number) {
   const receipt = get<{ at: number; code: number }>('post-absence', p.id)
   return receipt?.code === 404 && receipt.at > now - DAY && p.fetched > receipt.at && !p.unavailableAt
@@ -63,7 +61,6 @@ function register(p: Post, now: number) {
     remove.run(p.id)
     return
   }
-  // Leave time for the batched author sweep. Per-post lookups fill gaps in that sweep.
   const grace =
     now - p.at < DAY && !p.hotOnly && (now - p.at < 6 * HOUR || !growing(p) || recoveredFromMissing(p, now))
       ? 9 * minute
@@ -78,8 +75,6 @@ export function trackObserved(ids: Iterable<string>, now: number) {
     else if (p && pendingReference(p, now)) enqueueReference.run(p.id, now, expiresAt(p))
   }
 }
-// A discovery outside the roster is normally measured on its author's public page.
-// Only consolidate the *next* visit after verifying the current ticket's own reading.
 export function scheduleReadings(incoming: Post[], now: number, discovery?: (handle: string) => boolean) {
   const actor = db.prepare(
     'SELECT 1 FROM feed_authors WHERE handle=? AND userId IS NOT NULL AND succeeded>0 AND failures=0 AND priority<1000',
@@ -117,7 +112,6 @@ export function planChecks(now: number) {
       now - 7 * DAY,
     )
     db.prepare('DELETE FROM check_errors WHERE at<?').run(now - 7 * DAY)
-    // A busy post can already be scheduled for a four-hour visit. Never lift a retry hold.
     const delayed = db
       .prepare(
         `SELECT c.id FROM docs INDEXED BY post_activity JOIN post_checks c ON c.id=docs.id
@@ -134,7 +128,6 @@ export function planChecks(now: number) {
     } else if (
       db.prepare('SELECT 1 FROM post_checks WHERE due<=? AND failures=0 LIMIT 1').get(now - 10 * minute)
     ) {
-      // Re-evaluate age boundaries locally without moving explicit failure retry times.
       const overdue = db
         .prepare('SELECT id,priority FROM post_checks WHERE due<=? AND expires>? AND failures=0')
         .all(now, now)
@@ -149,7 +142,6 @@ export function planChecks(now: number) {
         if (next > now || priorityAt(row, now, next) !== job.priority) register(row, now)
       }
     }
-    // Search may have run with this feed disabled. Only add missing checks, preserving retry times.
     const references = db.prepare(`SELECT value FROM docs INDEXED BY post_external WHERE ${outsideTimeline}
       AND json_extract(value,'$.source')='X Search' AND json_extract(value,'$.at')>?
       AND NOT EXISTS(SELECT 1 FROM post_checks WHERE post_checks.id=docs.id)`)
@@ -178,7 +170,6 @@ export function canAlign(p: Post, now: number, slot: number) {
 }
 let candidates: { slot: number; ids: string[] } | undefined
 const scheduled = db.prepare('SELECT failures FROM post_checks WHERE id=? AND expires>?')
-// Reserve part of the ordinary detail budget near the hour. No separate network lane.
 export function alignedChecks(now: number, limit: number, onTimeline?: ReadonlySet<string>) {
   const slot = Math.floor(now / HOUR) * HOUR + 3 * minute
   if (now < slot || now >= slot + 9 * minute || limit < 5) return []
@@ -217,8 +208,6 @@ const hourly = db.prepare(
 export function dueChecks(now: number, limit: number, waiting = 0) {
   return due.all(now - waiting, now, limit) as unknown as Job[]
 }
-// An hour-old ticket can cross the 6-hour or one-day threshold before dispatch.
-// Move those tickets to their new due time without using the network budget.
 export function claimChecks(now: number, limit: number, onTimeline?: ReadonlySet<string>, align = false) {
   if (!limit) return []
   const extra = align ? alignedChecks(now, limit, onTimeline) : []
@@ -227,7 +216,6 @@ export function claimChecks(now: number, limit: number, onTimeline?: ReadonlySet
     limit > 1 && dueChecks(now, 1, 5 * minute).length
       ? (hourly.all(now, now, Math.floor(limit / 2)) as unknown as Job[])
       : []
-  // During catch-up, reserve half of each batch for hourly checks without starving old records.
   const candidates = urgent.length
     ? [...new Map([...urgent, ...oldest].map((job) => [job.id, job])).values()]
     : oldest

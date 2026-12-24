@@ -1,10 +1,20 @@
+import { threadOptions } from './feed/replies.ts'
+import { readerHistory, clipped } from './readers.ts'
+import { reviewOriginality, similarity, similarPublications } from '../shared/originality.ts'
+import { summary } from './spending.ts'
+import { canPublish, accessState } from './publishing.ts'
+import { interactions } from '../shared/engagement.ts'
+import { feedPlan } from './feed/roster.ts'
+import { publicationStatus, trackingLog } from './feed/publications.ts'
+import { recommend } from '../shared/ideas.ts'
+import { authorOf, goalFor } from '../shared/creator.ts'
 import { discussion } from './topics.ts'
 import { same, DAY } from '../shared/types.ts'
 import type { Person, Post, Workshop } from '../shared/types.ts'
 import { enrich, sum } from '../shared/analytics.ts'
 import { examplesByAuthor, promotional, topics } from '../shared/radar.ts'
 import { parseLink } from './ingest.ts'
-import { get, postsFor, workspace } from './store.ts'
+import { get, postsFor, workspace, user, requireThat } from './store.ts'
 import { authorPool } from './pool.ts'
 import { researchPool } from './research.ts'
 import { rollingPosts } from './liveBoard.ts'
@@ -84,21 +94,137 @@ export function writingView(
   const ref = q.get('ref') || undefined
   const formula = q.get('formula')
   const topic = q.get('topic')
+  const chosen = w.ideas?.find((i) => i.id === q.get('idea'))
+  const links = (chosen?.links || []).flatMap((l) => {
+    const link = parseLink(l)
+    const post = link && get<Post>('post', link.id)
+    return post && same(post.handle, link!.handle) ? [post.id] : []
+  })
   const sources = w.drafts.map((d) => (d.url ? parseLink(d.url)?.id : undefined))
-  const posts = writingMaterials(w.me.handle, [ref, ...sources], w.dataAt, filter !== undefined)
-  const base = { ...w, people: person ? [person] : [], posts, editions: [] }
-  if (filter === undefined) return base
+  const handle = authorOf(w)
+  const tab = q.get('tab')
+  const includeMine =
+    filter !== undefined &&
+    !!handle &&
+    !['board', 'calendar', 'engage', 'ops', 'versions'].includes(tab || '')
+  const posts = writingMaterials(handle, [ref, ...sources, ...links], w.dataAt, includeMine)
+  const publishing =
+    tab === 'ops' || filter === undefined
+      ? { access: accessState(w), ...summary(w, Date.now(), tab === 'ops') }
+      : undefined
+  const base = {
+    ...w,
+    publishing,
+    canPublish: canPublish(w),
+    people: person ? [person] : [],
+    posts,
+    editions: [],
+  }
+  if (q.get('tab') === 'engage') {
+    if (q.get('view') === 'readers')
+      return { ...base, posts: [], readerLines: readerHistory(w, w.dataAt), replyOptions: threadOptions(w) }
+    const older = (w.conversations || []).flatMap((r) => get<Post>('post', r.id) ?? clipped(w, r.id) ?? [])
+    const post = q.get('post')
+    const target = post && (get<Post>('post', post) || clipped(w, post))
+    if (target) older.unshift(target)
+    const opportunities = interactions(w, rollingPosts(w.dataAt - 3 * DAY), older)
+    const replies = (w.conversations || []).flatMap((c) => (c.reply ? (parseLink(c.reply)?.id ?? []) : []))
+    return { ...base, posts: writingMaterials('', replies, w.dataAt, false), opportunities }
+  }
+  if (q.get('tab') === 'review') {
+    const checks: NonNullable<Workshop['followup']>['checks'] = {}
+    for (const draft of w.drafts) {
+      const key = draft.url?.split('/').at(-1)
+      const status = key && publicationStatus(key)
+      if (status) checks[draft.id] = status
+    }
+    const log = trackingLog()
+    const enabled = feedPlan().enabled
+    const issues: Record<string, import('../shared/tracking').PollIssue[]> = {}
+    const errors: Record<string, string> = {}
+    for (const p of posts) {
+      if (p.at < Date.now() - 90 * DAY) continue
+      const rows = get<import('../shared/tracking').PollIssue[]>('publication-issues', p.id)
+      if (rows?.length) issues[p.id] = rows
+      const check = publicationStatus(p.id)
+      if (check) errors[p.id] = check.message
+    }
+    return {
+      ...base,
+      tracking: { enabled, since: log?.since, gaps: log?.gaps || [], issues, errors },
+      followup: { enabled, checks },
+    }
+  }
+  if (q.get('tab') === 'ideas') {
+    const rows = rollingPosts(w.dataAt - 2 * DAY)
+    return {
+      ...base,
+      posts: ref ? posts.filter((p) => p.id === ref) : [],
+      suggestions: recommend(w, rows, posts, goalFor(q.get('goal') || w.prefs.goal)),
+    }
+  }
+  if (tab === 'voice')
+    return { ...base, posts: posts.map((p) => ({ ...p, history: [], article: undefined })) }
+  if (
+    filter === undefined ||
+    tab === 'board' ||
+    tab === 'calendar' ||
+    tab === 'ops' ||
+    tab === 'trials' ||
+    tab === 'versions'
+  )
+    return base
   const cards = formula ? researchPool(w).cards.filter((c) => c.id === formula) : []
-  const related = topic ? discussion(w, topic, 30, true)?.rows.slice(0, 3) || [] : []
-  const ideas =
-    topic || posts.some((p) => p.id === ref)
-      ? []
-      : topics(
-          rollingPosts(w.dataAt - 2 * DAY).filter((p) => !same(p.handle, w.me.handle)),
-          w.dataAt,
-          1,
-        )
-          .slice(0, 2)
-          .map(({ id, name, authors }) => ({ id, name, authors }))
-  return { ...base, research: { cards, writing: { ideas, related } } }
+  const related = chosen
+    ? links.flatMap((id) => posts.find((p) => p.id === id) ?? [])
+    : topic
+      ? discussion(w, topic, 30, true)
+          ?.rows.filter((p) => !same(p.handle, handle))
+          .slice(0, 3) || []
+      : []
+  return { ...base, research: { cards, writing: { related } } }
+}
+
+export function writingTopics(id: string) {
+  const at = get<number>('meta', 'dataAt') || Date.now()
+  const handle = authorOf(user(id))
+  return topics(
+    rollingPosts(at - 2 * DAY).filter((p) => !same(p.handle, handle)),
+    at,
+    1,
+  )
+    .slice(0, 2)
+    .map(({ id, name, authors }) => ({ id, name, authors }))
+}
+
+export function draftChecks(
+  id: string,
+  key: string,
+  kind: 'match' | 'original',
+  alternatives: string[] = [],
+) {
+  const u = user(id)
+  const draft = u.drafts.find((d) => d.id === key)
+  requireThat(draft, '找不到指定草稿')
+  const handle = authorOf(u)
+  const posts = writingMaterials(
+    handle,
+    [draft.source, ...(draft.brief?.references || [])],
+    Date.now(),
+    !!handle,
+  )
+  if (kind === 'match') {
+    const matches = similarPublications(draft, posts, handle)
+      .filter((row) => !u.drafts.some((other) => other.url?.endsWith('/' + row.p.id)))
+      .map(({ p, coverage }) => ({ id: p.id, text: p.text.slice(0, 360), url: p.url, coverage }))
+    return { matches }
+  }
+  const scope = { ...u, posts }
+  const check = reviewOriginality(draft, scope)
+  const candidate = alternatives.find(
+    (text) =>
+      !similarity(text, draft.text).high &&
+      !reviewOriginality({ ...draft, text }, scope).hits.some((m) => m.high),
+  )
+  return { check, candidate }
 }

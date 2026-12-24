@@ -1,3 +1,4 @@
+import { McpSettings } from '../components/McpSettings'
 import { CollectionPanel } from '../components/CollectionPanel'
 import { useCollection, jobTime } from '../collection'
 import { defaultQuery } from '../../shared/collection'
@@ -7,6 +8,7 @@ import {
   A,
   t,
   useApp,
+  useQuery,
   request,
   useJob,
   notify,
@@ -52,7 +54,7 @@ function Data() {
     [bundle, chooseBundle] = useState<File>(),
     [exportRange, chooseRange] = useState('24')
   const input = useRef<HTMLInputElement>(null)
-  const { control, status } = useCollection()
+  const { control, status, refresh } = useCollection()
   const inbox = status?.inbox
   async function fetchData() {
     await control('search', {
@@ -139,7 +141,12 @@ function Data() {
             <Button
               busy={busy}
               tone="primary"
-              disabled={!w.providers.grok || (mode === 'account' && !slug(handle))}
+              disabled={
+                !status?.masterEnabled ||
+                !!status.paused ||
+                !w.providers.grok ||
+                (mode === 'account' && !slug(handle))
+              }
               onClick={() => run(fetchData)}
             >
               <RefreshCw />
@@ -147,15 +154,34 @@ function Data() {
             </Button>
             <Button
               disabled={busy || !w.providers.grok}
-              onClick={() => run(async () => update(await request('usage')))}
+              onClick={() =>
+                run(async () => {
+                  update(undefined)
+                  const usage = await request<{
+                    used_percent: number
+                    reset: string
+                    usage_scope?: string
+                    auto_topup?: boolean
+                    prepaid_balance_cents?: number
+                  }>('usage')
+                  if (
+                    usage.usage_scope !== 'included_only' ||
+                    usage.auto_topup !== false ||
+                    usage.prepaid_balance_cents !== 0
+                  )
+                    throw Error('未确认仅用订阅内额度，请检查本机助手版本。')
+                  update(usage)
+                  await refresh()
+                })
+              }
             >
               <ShieldCheck />
               {t('检查订阅额度')}
             </Button>
             {plan && (
               <Tag tone="good">
-                {t('SuperGrok 已使用')} {plan.used_percent}% · {new Date(plan.reset).toLocaleDateString()}{' '}
-                {t('重置')}
+                {t('SuperGrok 已使用')} {plan.used_percent}% · {new Date(plan.reset).toLocaleString()}{' '}
+                {t('重置')} · {t('仅用订阅内额度 · 自动充值未启用 · 预付余额为零')}
               </Tag>
             )}
             {!w.providers.grok && <Tag tone="warn">{t('本机技能不可用，请使用文件导入')}</Tag>}
@@ -408,13 +434,15 @@ function Watchlist() {
         )}
         <div className="between">
           <span className="small muted">
-            {status?.publicFeed
-              ? '已核对的账号优先检查公开时间线。订阅检索与公开作者池独立运行。'
-              : status?.enabled
-                ? status.balanced
-                  ? '观察名单中的账号按当前均衡间隔分批更新。'
-                  : '观察名单中的每个账号都会按小时排入后台采集。'
-                : '自动采集未开启。'}
+            {status?.masterEnabled === false
+              ? t('采集已关闭')
+              : status?.publicFeed
+                ? '已核对的账号优先检查公开时间线。订阅检索与公开作者池独立运行。'
+                : status?.enabled && !status.paused
+                  ? status.balanced
+                    ? '观察名单中的账号按当前均衡间隔分批更新。'
+                    : '观察名单中的每个账号都会按小时排入后台采集。'
+                  : '自动采集未开启。'}
           </span>
           <Next to="/settings#collection">{t('查看后台采集')}</Next>
         </div>
@@ -463,12 +491,12 @@ function Watchlist() {
                       (tracked.due > status.now ? '下次检查 ' + clock(tracked.due) : '等待核对')}
                   </p>
                 )}
-                {status && feed && status.enabled && (
+                {status?.masterEnabled && feed && status.enabled && (
                   <p className="small muted">
                     {feed.success ? '上次成功 ' + md(feed.success) + ' ' + clock(feed.success) + ' · ' : ''}
                     {status.running?.kind === 'author' && same(status.running.target, h)
                       ? '正在更新公开数据'
-                      : status.enabled && feed.due > status.now
+                      : !status.paused && feed.due > status.now
                         ? '下次 ' + jobTime(status, feed)
                         : jobTime(status, feed)}
                   </p>
@@ -522,142 +550,163 @@ function ProfileSettings() {
     [name, edit] = useState(w.me.name)
   const [preview, show] = useState('')
   return (
-    <>
-      <Header title={t('设置')} sub={t('邮箱、数据和工作区。主题、语言与密度在右上角的显示设置里。')} />
-      <div className="stack-lg">
-        <Box
-          title={t('本地工作区')}
-          icon={UserRound}
-          extra={
-            <A className="link" to="/login">
-              {t('切换或添加账号 →')}
-            </A>
-          }
-        >
-          <div className="actions">
-            <Avatar name={w.me.name} src={w.me.avatar} size={42} />
-            <b>{w.me.browserOnly ? t('本机工作区') : '@' + w.me.handle}</b>
-            <input
-              aria-label={t('显示名称')}
-              style={{ maxWidth: 300 }}
-              maxLength={60}
-              value={name}
-              onChange={(e) => edit(e.target.value)}
-            />
-            <Button disabled={!name.trim()} onClick={() => act('profile', { name }, '已保存')}>
-              {t('保存')}
-            </Button>
-          </div>
-          {w.me.browserOnly ? (
+    <div className="stack-lg">
+      <Box
+        title={t('本地工作区')}
+        icon={UserRound}
+        extra={
+          <A className="link" to="/login">
+            {t('切换或添加账号 →')}
+          </A>
+        }
+      >
+        <div className="actions">
+          <Avatar name={w.me.name} src={w.me.avatar} size={42} />
+          <b>{w.me.browserOnly ? t('本机工作区') : '@' + w.me.handle}</b>
+          <input
+            aria-label={t('显示名称')}
+            style={{ maxWidth: 300 }}
+            maxLength={60}
+            value={name}
+            onChange={(e) => edit(e.target.value)}
+          />
+          <Button disabled={!name.trim()} onClick={() => act('profile', { name }, '已保存')}>
+            {t('保存')}
+          </Button>
+        </div>
+        {w.me.browserOnly ? (
+          <p className="muted small">
+            {t('草稿和观察名单保存在此浏览器对应的本机工作区。需要本人数据时，可选择添加 X 用户名。')}
+          </p>
+        ) : (
+          <>
+            {' '}
+            <label className="line mt">
+              <input
+                type="checkbox"
+                checked={w.prefs.rankRegistration !== false}
+                onChange={(e) => act('prefs', { rankRegistration: e.target.checked }, '已保存')}
+              />
+              {t('通过本机工作区参与榜单')}
+            </label>
             <p className="muted small">
-              {t('草稿和观察名单保存在此浏览器对应的本机工作区。需要本人数据时，可选择添加 X 用户名。')}
+              {t(
+                '关闭后，单靠本机注册取得的跟踪资格会撤销，访客往期榜保留位置并隐去该账号。独立作者池、热门检索和扩展库仍可收录公开作品。',
+              )}
             </p>
-          ) : (
-            <>
-              {' '}
-              <label className="line mt">
+          </>
+        )}
+      </Box>
+      <CollectionPanel />
+      <Data />
+      <Box
+        title={t('邮件')}
+        icon={Mail}
+        sub={t('接收自己工作区的周报、每日摘要和重要通知。')}
+        extra={
+          <Tag tone={w.providers.email ? 'good' : 'plain'}>
+            {w.providers.email ? t('已配置 SMTP') : t('尚未配置 SMTP')}
+          </Tag>
+        }
+      >
+        <div className="stack">
+          <form
+            className="actions"
+            onSubmit={(e) => {
+              e.preventDefault()
+              act('prefs', { email }, '邮箱已保存')
+            }}
+          >
+            <input
+              type="email"
+              maxLength={254}
+              placeholder={t('你的邮箱')}
+              value={email}
+              onChange={(e) => set(e.target.value)}
+              style={{ maxWidth: 420 }}
+            />
+            <Button type="submit">{t('保存邮箱')}</Button>
+          </form>
+          {(
+            [
+              ['weekly', '周报（每周一封）', '本周表现和最值得复盘的帖子'],
+              ['daily', '每日摘要（每天早上）', '昨天的发帖、热帖和观察名单'],
+              ['news', '产品通知', '工作区的重要变更和账号提醒'],
+            ] as const
+          ).map(([key, title, sub]) => (
+            <div key={key} className="between">
+              <label className="line">
                 <input
                   type="checkbox"
-                  checked={w.prefs.rankRegistration !== false}
-                  onChange={(e) => act('prefs', { rankRegistration: e.target.checked }, '已保存')}
+                  checked={!!w.prefs[key]}
+                  disabled={!w.providers.email || !w.prefs.email}
+                  onChange={(e) => act('prefs', { [key]: e.target.checked }, '已保存邮件偏好')}
                 />
-                {t('通过本机工作区参与榜单')}
+                <span>
+                  <b>{t(title)}</b>
+                  <br />
+                  <small className="muted">{t(sub)}</small>
+                </span>
               </label>
-              <p className="muted small">
-                {t(
-                  '关闭后，单靠本机注册取得的跟踪资格会撤销，访客往期榜保留位置并隐去该账号。独立作者池、热门检索和扩展库仍可收录公开作品。',
-                )}
-              </p>
-            </>
-          )}
-        </Box>
-        <CollectionPanel />
-        <Data />
-        <Box
-          title={t('邮件')}
-          icon={Mail}
-          sub={t('接收自己工作区的周报、每日摘要和重要通知。')}
-          extra={
-            <Tag tone={w.providers.email ? 'good' : 'plain'}>
-              {w.providers.email ? t('已配置 SMTP') : t('尚未配置 SMTP')}
-            </Tag>
-          }
-        >
-          <div className="stack">
-            <form
-              className="actions"
-              onSubmit={(e) => {
-                e.preventDefault()
-                act('prefs', { email }, '邮箱已保存')
-              }}
-            >
-              <input
-                type="email"
-                maxLength={254}
-                placeholder={t('你的邮箱')}
-                value={email}
-                onChange={(e) => set(e.target.value)}
-                style={{ maxWidth: 420 }}
-              />
-              <Button type="submit">{t('保存邮箱')}</Button>
-            </form>
-            {(
-              [
-                ['weekly', '周报（每周一封）', '本周表现和最值得复盘的帖子'],
-                ['daily', '每日摘要（每天早上）', '昨天的发帖、热帖和观察名单'],
-                ['news', '产品通知', '工作区的重要变更和账号提醒'],
-              ] as const
-            ).map(([key, title, sub]) => (
-              <div key={key} className="between">
-                <label className="line">
-                  <input
-                    type="checkbox"
-                    checked={!!w.prefs[key]}
-                    disabled={!w.providers.email || !w.prefs.email}
-                    onChange={(e) => act('prefs', { [key]: e.target.checked }, '已保存邮件偏好')}
-                  />
-                  <span>
-                    <b>{t(title)}</b>
-                    <br />
-                    <small className="muted">{t(sub)}</small>
-                  </span>
-                </label>
-                <Button
-                  size="sm"
-                  onClick={async () => {
-                    const { body } = await request<{ body: string }>('digest/' + key)
-                    show(body)
-                  }}
-                >
-                  {t('预览')}
-                </Button>
-              </div>
-            ))}
-            {preview && <pre>{preview}</pre>}
-            <small className="muted">
-              {t('需在本地服务配置投递渠道和收件地址后再开启。预览不会发送邮件。')}
-            </small>
-            <div>
               <Button
                 size="sm"
-                onClick={() => act('prefs', { weekly: false, daily: false, news: false }, '已关闭邮件订阅')}
+                onClick={async () => {
+                  const { body } = await request<{ body: string }>('digest/' + key)
+                  show(body)
+                }}
               >
-                {t('不再接收邮件')}
+                {t('预览')}
               </Button>
             </div>
+          ))}
+          {preview && <pre>{preview}</pre>}
+          <small className="muted">
+            {t('需在本地服务配置投递渠道和收件地址后再开启。预览不会发送邮件。')}
+          </small>
+          <div>
+            <Button
+              size="sm"
+              onClick={() => act('prefs', { weekly: false, daily: false, news: false }, '已关闭邮件订阅')}
+            >
+              {t('不再接收邮件')}
+            </Button>
           </div>
-        </Box>
-        <div className="actions">
-          <Next to="/watchlist">{t('观察名单')}</Next>
-          <Next to="/wallet">{t('去钱包')}</Next>
-          <Next to="/about">{t('关于')}</Next>
-          <Next to="/privacy">{t('隐私说明')}</Next>
-          <Next to="/guides">{t('运营指南')}</Next>
         </div>
+      </Box>
+      <div className="actions">
+        <Next to="/watchlist">{t('观察名单')}</Next>
+        <Next to="/privacy">{t('隐私说明')}</Next>
+        <Next to="/guides">{t('运营指南')}</Next>
       </div>
-    </>
+    </div>
   )
 }
 export default function Settings() {
-  return useLocation().pathname.endsWith('/watchlist') ? <Watchlist /> : <ProfileSettings />
+  const { pathname } = useLocation()
+  const [query] = useQuery()
+  if (pathname.endsWith('/watchlist')) return <Watchlist />
+  const mcp = query.get('tab') === 'mcp'
+  return (
+    <>
+      <Header
+        title="设置"
+        sub={
+          mcp
+            ? '管理本地密钥，查看 MCP、CLI 和 REST 接入方式与调用记录。'
+            : '邮箱、数据和工作区。主题、语言与密度在右上角的显示设置里。'
+        }
+      />
+      <div className="stack-lg">
+        <nav className="segments" aria-label={t('设置分类')}>
+          <A to="/settings" aria-current={!mcp ? 'page' : undefined}>
+            {t('常规')}
+          </A>
+          <A to="/settings?tab=mcp" aria-current={mcp ? 'page' : undefined}>
+            MCP / CLI
+          </A>
+        </nav>
+        {mcp ? <McpSettings /> : <ProfileSettings />}
+      </div>
+    </>
+  )
 }

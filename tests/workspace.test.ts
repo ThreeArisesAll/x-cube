@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DAY, dateKey } from '../shared/types.ts'
-import type { Group, Post } from '../shared/types.ts'
+import { DAY } from '../shared/types.ts'
+import type { Post } from '../shared/types.ts'
 const dir = mkdtempSync(join(tmpdir(), 'xw-tests-'))
 process.env.WORKSHOP_DATA = dir
-const { ingest, user, all, snapshotFor, createProfile, byKey, signOut, newSession, session } =
+const { ingest, user, all, snapshotFor, createProfile, byKey, signOut, newSession, session, put } =
   await import('../server/store.ts')
 const { mutate, addDrafts } = await import('../server/actions.ts')
 const { queryTool: query } = await import('../server/interface.ts')
@@ -24,7 +24,7 @@ const make = (handle: string, i: number): Partial<Post> => ({
 })
 const me = createProfile('test_alice', 'Alice'),
   a = me.me.id,
-  other = createProfile('test_bob', 'Bob', {}, me.me.code),
+  other = createProfile('test_bob', 'Bob'),
   b = other.me.id
 const state = (id = a) =>
   snapshotFor(id, { grok: false, email: false, video: false }, 'http://localhost:4173')
@@ -39,25 +39,40 @@ test('失败批次整笔回滚', () => {
     ingest({ posts: [make('test_alice', 1), { ...make('test_alice', 2), id: 'invalid' }] }, 'test'),
   )
   assert.equal(all('post').length, 0)
-  assert.equal(user(a).ledger.length, 1)
+  assert.equal(state().posts.length, 0)
 })
-test('受邀人首次接入后双方得分，再次接入不重复', () => {
+test('重复导入更新作品，工作区和快照不创建点数记录', () => {
   const posts = [make('test_bob', 1), ...Array.from({ length: 12 }, (_, i) => make('test_alice', i + 2))]
   assert.equal(ingest({ posts }, 'test').added, 13)
   assert.equal(ingest({ posts }, 'test').updates, 13)
-  for (const who of [a, b])
-    assert.deepEqual(
-      user(who).ledger.map((x) => x.points),
-      [20, 50],
-    )
-  assert.equal(state().referred.length, 1)
+  for (const who of [a, b]) {
+    const snapshot = state(who)
+    assert.equal(snapshot.posts.length, 13)
+    for (const key of ['ledger', 'rewards', 'checkins', 'inviter', 'referred']) {
+      assert.equal(key in user(who), false)
+      assert.equal(key in snapshot, false)
+    }
+  }
   assert.throws(() => ingest({ posts: [make('test_eve', 1)] }, 'test'))
 })
-test('签到重复请求与观察名单大小写归一化', () => {
-  mutate(a, 'checkin', {})
-  assert.throws(() => mutate(a, 'checkin', {}))
-  assert.equal(user(a).checkins.length, 1)
-  assert.equal(user(a).ledger[0].points, 2)
+test('已有资料只返回并保存现用字段，不影响创作记录和采集设置', () => {
+  const original = user(b)
+  const prefs = { ...original.prefs, autoRefresh: false, writer: 'codex' }
+  put('user', b, {
+    ...original,
+    prefs,
+    ledger: [{ points: 50 }],
+    checkins: ['2026-12-01'],
+    rewards: [],
+    prompts: [{ id: 'sample', text: '旧记录' }],
+    inviter: a,
+  })
+  const view = state(b)
+  for (const field of ['ledger', 'checkins', 'rewards', 'inviter', 'prompts']) assert(!(field in view))
+  mutate(b, 'prefs', { notifications: true })
+  assert.deepEqual(user(b), { ...original, prefs: { ...prefs, notifications: true } })
+})
+test('观察名单按工作区隔离且忽略大小写', () => {
   mutate(a, 'watch', { handle: '@Test_Bob' })
   mutate(a, 'watch', { handle: 'https://x.com/test_bob' })
   assert.deepEqual(user(a).watched, ['Test_Bob'])
@@ -88,53 +103,14 @@ test('手写草稿、编辑历史、排期、登记、归档隔离', () => {
   mutate(a, 'draft', { id: draft.id, delete: true })
   assert.equal(user(a).drafts.length, 0)
 })
-test('小组加入幂等、成员权限、转让与解散', () => {
-  const g = mutate(a, 'group-new', { name: '试验组' }) as Group
-  assert.throws(() => mutate(a, 'group-new', { name: 'ab', link: 'javascript:alert(1)' }))
-  for (let i = 0; i < 2; i++) mutate(b, 'group', { id: g.id, action: 'join' })
-  assert.equal(state().groups[0].members.length, 2)
-  assert.throws(() => mutate(b, 'group', { id: g.id, action: 'dissolve' }))
-  assert.throws(() => mutate(a, 'group', { id: g.id, action: 'leave' }))
-  mutate(a, 'group', { id: g.id, action: 'update', name: '新组名' })
-  mutate(a, 'group', { id: g.id, action: 'transfer', member: b })
-  mutate(b, 'group', { id: g.id, action: 'remove', member: a })
-  assert.equal(state().groups.length, 0)
-  assert.equal(state(b).groups[0].name, '新组名')
-  mutate(b, 'group', { id: g.id, action: 'dissolve' })
-  assert.equal(state(b).groups.length, 0)
-})
-test('投稿检查、退回重投与月上限', () => {
-  const input = {
-    url: 'https://www.youtube.com/watch?v=test1',
-    author: 'Bob',
-    date: dateKey(),
-    disclosed: true,
-    original: true,
-  }
-  for (const changes of [
-    { url: 'https://x.com/a/status/123456' },
-    { url: 'https://www.twitter.com/' },
-    { date: dateKey(Date.now() - 31 * DAY) },
-    { disclosed: false },
-    { original: false },
-  ])
-    assert.throws(() => mutate(b, 'reward', { ...input, ...changes }))
-  mutate(b, 'reward', input)
-  const id = user(b).rewards[0].id
-  assert.throws(() => mutate(b, 'reward', input))
-  assert.throws(() => mutate(b, 'review', { user: b, id, ratio: 1 }))
-  mutate(a, 'review', { user: b, id, ratio: 0, feedback: '请补充证据' })
-  assert.equal(user(b).rewards[0].status, '已退回')
-  for (let i = 0; i < 2; i++) {
-    mutate(b, 'reward', { ...input, url: i ? input.url + '2' : input.url })
-    const item = user(b).rewards[0]
-    mutate(a, 'review', { user: b, id: item.id, ratio: 1.5 })
-    assert.equal(user(b).rewards[0].points, i ? 500 : 1500)
-    assert.throws(() => mutate(a, 'review', { user: b, id: item.id, ratio: 1.5 }))
-  }
-  assert.equal(user(b).alerts.filter((x) => x.title === '投稿审核').length, 3)
-  mutate(b, 'alert', { id: 'all' })
-  assert.ok(user(b).alerts.every((x) => x.read))
+test('移除协作操作后仍能区分同批与不同批草稿', () => {
+  const id = createProfile('draft_batches', '版本测试').me.id
+  const [first, second] = addDrafts(id, ['初稿一', '初稿二'], '起草')
+  const [third] = addDrafts(id, ['另起一稿'], '起草')
+  assert.ok(first.group)
+  assert.equal(first.group, second.group)
+  assert.notEqual(first.group, third.group)
+  assert.equal(state(id).drafts.length, 3)
 })
 test('本机密钥只展示一次，可撤销，数据接口无私有稿件', async () => {
   const key = mutate(a, 'key', { name: 'qa' }) as string
@@ -159,24 +135,12 @@ test('摘要按现有帖子生成，邮件预览不发信', () => {
   assert.ok(message.body.includes('https://x.com/test_alice/status'))
   assert.equal(message.body.includes('xw_local_'), false)
 })
-test('提示词库按工作区隔离，不接收脚本 URL', () => {
-  const item = { name: '写作参考', category: '其他作品', author: 'A', text: '编辑正文', images: [] }
-  assert.throws(() => mutate(a, 'prompt', { ...item, url: 'javascript:document.cookie' }))
-  mutate(a, 'prompt', item)
-  assert.equal(user(a).prompts.length, 1)
-  assert.equal(user(b).prompts.length, 0)
-  mutate(a, 'prompt', { id: user(a).prompts[0].id, remove: true })
-  assert.equal(user(a).prompts.length, 0)
-})
-
-test('可见性记录和关闭横幅使用毫秒时间戳', () => {
+test('可见性记录使用毫秒时间戳', () => {
   const at = Date.now()
   mutate(a, 'prefs', {
     visibility: { at, checks: { 搜索可见性: '可见' }, note: '已确认' },
-    hidePromo: at + 30 * DAY,
   })
   assert.equal(user(a).prefs.visibility?.at, at)
-  assert.equal(user(a).prefs.hidePromo, at + 30 * DAY)
 })
 
 test('补录历史作品不触发新帖快报，长文再推按发出七天计时', () => {

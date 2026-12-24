@@ -388,7 +388,7 @@ function Overview({ loading }: { loading: boolean }) {
   const { weekly, compare, topics: rows, topicCount, topicPosts, page, pages, table } = w.research!.radar!
   const { status } = useCollection()
   const patterns = status?.queue.find((feed) => feed.kind === 'patterns')
-  const paused = patterns && status?.paused
+  const paused = patterns && (!status?.masterEnabled || status.paused)
   const failed = patterns?.last?.status === 'failed'
   const cards = w.research!.cards
   const live = cards.filter((f) => f.live),
@@ -418,15 +418,29 @@ function Overview({ loading }: { loading: boolean }) {
     if (hash.startsWith('#f-') && cards.findIndex((f) => '#f-' + f.id === hash) > 2) set(true)
   }, [hash])
   useEffect(() => {
+    const bar = document.querySelector('.radar-nav')
     const update = () => {
+      const start = (bar?.getBoundingClientRect().bottom ?? 0) + 48
       const m = anchors.findLast(
-        ([key]) => (document.getElementById(key)?.getBoundingClientRect().top ?? 1000) < 200,
+        ([key]) => (document.getElementById(key)?.getBoundingClientRect().top ?? Infinity) < start,
       )
-      active(m?.[0] || 'radar-formulas')
+      const end = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1
+      const target =
+        end &&
+        anchors.find(
+          ([key]) =>
+            '#' + key === hash && (document.getElementById(key)?.getBoundingClientRect().top ?? -1) >= 0,
+        )
+      active(target ? target[0] : m?.[0] || 'radar-formulas')
     }
+    update()
     window.addEventListener('scroll', update, { passive: true })
-    return () => window.removeEventListener('scroll', update)
-  }, [])
+    window.addEventListener('resize', update)
+    return () => {
+      window.removeEventListener('scroll', update)
+      window.removeEventListener('resize', update)
+    }
+  }, [hash])
   const section = (i: number, title: string, sub: string) => (
     <header className="radar-h">
       <div className="line gap12">
@@ -453,11 +467,12 @@ function Overview({ loading }: { loading: boolean }) {
         }
         side={<Fresh />}
       />
-      <nav className="radar-nav">
+      <nav className="radar-nav" aria-label={t('雷达分区')}>
         {anchors.map(([key, name, sub], i) => (
           <a key={key} href={'#' + key} aria-current={current === key ? 'location' : undefined}>
             <b>
-              0{i + 1}　{t(name)}
+              <span aria-hidden="true">0{i + 1}　</span>
+              {t(name)}
             </b>
             <small>{sub}</small>
           </a>

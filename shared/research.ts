@@ -13,7 +13,7 @@ export type EvidenceRow = Omit<Pattern, 'rows'> &
     examples: ReturnType<typeof cardExamples>
   }
 export type Research = {
-  writing?: { ideas: Pick<Topic, 'id' | 'name' | 'authors'>[]; related: Post[] }
+  writing?: { related: Post[] }
   cards: ReturnType<typeof formulas>
   brief?: {
     authors: number

@@ -1,3 +1,5 @@
+import { refreshDiscussions } from './replies.ts'
+import { checkPublications, trackingPulse } from './publications.ts'
 import { audience } from '../audience.ts'
 import { gapJobs } from './gaps.ts'
 import { activePause, setCatchUp, idleSlots } from './http.ts'
@@ -39,7 +41,6 @@ export function releaseLease(holder: string) {
     if (get<Lease>('meta', leaseKey)?.holder === holder) put('meta', leaseKey, { holder: '', until: 0 })
   })
 }
-// Upstream holds are shared. A burst of ordinary request failures affects just that route.
 export function backoff(results: Scanned[], now: number, recovering = false): Partial<FeedPlan> {
   const until = results.reduce((latest, r) => Math.max(latest, r.retryAt || 0), 0)
   if (until > now) return { cooldown: until, warning: '上游要求限流或暂停，请按冷却时间恢复。' }
@@ -65,20 +66,13 @@ export function detailBackoff(
   return { detailsUntil: down ? now + 5 * minute : undefined }
 }
 export function roomForHistory(authors: number, checks: number, behind = false) {
-  // One light batch may finish before the next one arrives without ever being completely empty.
   return !behind && authors < 18 && authors + checks <= 26
 }
-// A live author sweep typically consumes two reads. With a healthy upstream,
-// use unoccupied slots for already-due posts, without increasing the network rate.
 export function revisitBudget(targets: Pick<Target, 'sample'>[], healthyCatchUp: boolean) {
   if (!healthyCatchUp) return 60
-  // A discovery page does not follow the cursor. Charge one read for it,
-  // leaving the unused part of the normal two-page reservation for overdue posts.
   const cost = targets.reduce((sum, t) => sum + (t.sample ? 1 : 2), 0)
   return 60 + Math.max(0, 72 - cost)
 }
-// Continuously arriving live work must not starve old cursors. On busy batches
-// with a healthy source, charge a small share against the existing detail budget.
 export function backfillBatch(
   now: number,
   targets: Target[],
@@ -108,6 +102,8 @@ export function startPublicFeed() {
   let stopped = false,
     busy = false,
     lastBatchHealthy = false,
+    publicationAt = 0,
+    discussionAt = 0,
     seedAt = 0,
     gapAt = 0,
     historyAt = 0
@@ -126,6 +122,7 @@ export function startPublicFeed() {
     const start = Date.now(),
       state = feedPlan()
     if (!state.enabled) return schedule(15000)
+    trackingPulse(state, start)
     if (state.cooldown && state.cooldown > start) return schedule(Math.min(60000, state.cooldown - start))
     const hold = activePause(start)
     if (hold) {
@@ -154,6 +151,15 @@ export function startPublicFeed() {
       if (start >= (state.nextDirectory || 0)) await refreshDirectory(abort.signal)
       else if (start >= (state.nextReview || 0)) await reviewCandidates(abort.signal)
       if (abort.signal.aborted || !feedPlan().enabled) return
+      if (start >= publicationAt && (state.detailsUntil ?? 0) <= start && !state.cooldown) {
+        publicationAt = start + minute
+        await checkPublications(abort.signal)
+        if (start >= discussionAt && !abort.signal.aborted && feedPlan().enabled && !activePause()) {
+          discussionAt = start + 5 * minute
+          await refreshDiscussions(abort.signal, start)
+        }
+        if (abort.signal.aborted || !feedPlan().enabled || activePause()) return
+      }
       const now = Date.now()
       const timelines = (state.timelineUntil ?? 0) <= now
       const recovering = !!state.cooldown || (timelines && !!state.timelineUntil)
@@ -182,8 +188,6 @@ export function startPublicFeed() {
             state.detailsUntil!,
           )
         const size = recovering ? 3 : authorBatchSize(now)
-        // When details are paused the query above already defers anyone
-        // needing a status proof. Known numeric IDs can still be visited.
         const batch = dueAuthors(now, size, 0)
         const sampleBudget =
           recovering || resumeDetails
@@ -194,7 +198,6 @@ export function startPublicFeed() {
         const first = reserveFirstReads(now, sampleBudget)
         return prepare([...batch, ...first])
       })
-      // A deeper queue keeps the same rate limiter busy even if one detail request is slow.
       const healthyCatchUp =
         lastBatchHealthy &&
         !recovering &&
@@ -256,8 +259,6 @@ export function startPublicFeed() {
         ),
         readEarlier(historical, abort.signal),
       ])
-      // One discovery slice may use the gap left by slow, already running details.
-      // Never reserve ahead during recovery, a hold, or a degraded timeline batch.
       let additional: Promise<Scanned[]> = Promise.resolve([])
       if (healthyCatchUp && timelines && behindDetails && targets.length) {
         const slots = await Promise.race([
@@ -325,8 +326,6 @@ export function startPublicFeed() {
       stopped = true
       clearTimeout(timer)
       abort?.abort()
-      // All asynchronous readers stop on abort and every commit rechecks the signal.
-      // A process may exit before the pending promises reach finally.
       releaseLease(holder)
     },
   }

@@ -132,6 +132,9 @@ export function useQuery() {
 }
 export function OnRoute() {
   const loc = useLocation()
+  const tab = /\/(studio|account)\/?$/.test(loc.pathname)
+    ? new URLSearchParams(loc.search).get('tab')
+    : null
   useEffect(() => {
     if (!loc.hash) {
       window.scrollTo(0, 0)
@@ -152,7 +155,7 @@ export function OnRoute() {
     }
     let timer = window.setTimeout(jump, 50)
     return () => clearTimeout(timer)
-  }, [loc.pathname, loc.hash])
+  }, [loc.pathname, loc.hash, tab])
   return null
 }
 export const fmt = (n?: number | null) =>

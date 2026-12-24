@@ -324,6 +324,22 @@ test('雷达详情在全时段汇总，按排序翻页，保留窗口外首发�
   assert.ok(s.posts.every((p) => p.handle === id.me.handle))
 })
 
+test('写作台首次打开不附加热门话题，展开时按近两天原口径选出其他作者的两个话题', async () => {
+  const { writingTopics, writingView } = await import('../server/writing.ts')
+  const { topics } = await import('../shared/radar.ts')
+  const editor = writingView(id.me.id, providers, 'local', '')
+  assert.deepEqual(editor.research?.writing, { related: [] })
+  const all = snapshotFor(id.me.id, providers, 'local')
+  const candidates = all.posts.filter(
+    (p) => p.at >= all.dataAt - 2 * DAY && p.handle.toLowerCase() !== all.me.handle.toLowerCase(),
+  )
+  const expected = topics(candidates, all.dataAt, 1)
+    .slice(0, 2)
+    .map(({ id, name, authors }) => ({ id, name, authors }))
+  assert.ok(expected.length > 0)
+  assert.deepEqual(writingTopics(id.me.id), expected)
+})
+
 test('写作台按链接取参考和指定模板，草稿箱只加载已登记记录，生成材料不会夹带无关账号', async () => {
   const { writingView, writingMaterials } = await import('../server/writing.ts')
   const { formulas } = await import('../shared/formulas.ts')
@@ -380,24 +396,18 @@ test('证书采用封榜时的真实名次，第 10 名可用，第 11 名和缺
   )
   assert.deepEqual(seal(3, 'delayed').award, { day, rank: 3 })
 })
-test('小组排行榜只读取当前小组成员，未加入时不返回组内作品', async () => {
+test('个人视图仅含本人的资料，不附加其他工作区的帖子或成员名单', async () => {
   const { personalView } = await import('../server/personal.ts')
-  const { mutate } = await import('../server/actions.ts')
-  const uid = id.me.id
   const peer = createProfile('OtherName', '另一份测试资料').me.id
-  const group = mutate(uid, 'group-new', { name: '同题对比' }) as { id: string }
-  assert.equal(personalView(uid, providers, 'local').posts.length, 0)
-  assert.equal(personalView(peer, providers, 'local', group.id).posts.length, 0)
-  mutate(peer, 'group', { action: 'join', id: group.id })
-  assert.deepEqual(
-    personalView(uid, providers, 'local', group.id).posts.map((p) => p.handle),
-    ['ViewMine', 'OtherName'],
-  )
-  mutate(peer, 'group', { action: 'leave', id: group.id })
-  assert.deepEqual(
-    personalView(uid, providers, 'local', group.id).posts.map((p) => p.handle),
-    ['ViewMine'],
-  )
+  for (const uid of [id.me.id, peer]) {
+    const view = personalView(uid, providers, 'local')
+    assert.deepEqual(view.posts, [])
+    assert.deepEqual(
+      view.people.map((person) => person.handle),
+      [view.me.handle],
+    )
+    assert(!('members' in view || 'groups' in view))
+  }
 })
 
 test('最热写法、早上选题、同类写法和周报的候选及统计与整库一致', async () => {

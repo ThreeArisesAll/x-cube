@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "X Polyglot · 本机工坊",
-  "version": "1.0.0",
-  "description": "在 X 的公开时间线按需翻译正文，编辑区可手动改写并预览。只连接本机工作区。",
-  "permissions": ["storage"],
+  "version": "1.2.0",
+  "description": "选中文字或图片后保存到本机创作库，在 X 查看相关作品、翻译或改写。",
+  "permissions": ["storage", "contextMenus", "activeTab", "scripting"],
   "host_permissions": ["http://127.0.0.1/*"],
   "action": { "default_title": "X Polyglot", "default_popup": "settings.html" },
   "background": { "service_worker": "worker.js" },

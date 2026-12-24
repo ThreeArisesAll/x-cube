@@ -29,6 +29,46 @@
   color: var(--accent-text);
   background: var(--accent);
 }
+.archive-date input {
+  width: 160px;
+}
+.archive-date .btn.sm {
+  margin-left: auto;
+}
+@media (max-width: 940px) {
+  .archive-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .archive-tabs .btn {
+    padding-inline: 4px;
+    white-space: normal;
+    text-align: center;
+    height: 100%;
+  }
+}
+@media (max-width: 560px) {
+  .archive-tabs .btn {
+    font-size: 13px;
+  }
+  .archive-date {
+    gap: 6px;
+  }
+  .archive-date .btn {
+    min-width: 38px;
+    padding-inline: 6px;
+    min-height: 38px;
+  }
+  .archive-date input {
+    flex: 1;
+    max-width: 160px;
+    padding-inline: 5px;
+  }
+  .archive-date .btn span {
+    display: none;
+  }
+}
 .rank-controls {
   border-bottom: 1px solid var(--border);
   padding: 10px 0 9px;
@@ -127,34 +167,8 @@
 .num-0,
 .num-1,
 .num-2 {
-  font-family: Georgia, serif;
-  border: 3px double;
-  font-size: 21px;
-  border-radius: 50%;
-}
-.num-0 {
-  color: #8a5918;
-  border-color: #e7c467;
-  background: linear-gradient(120deg, #fef1be, #fff9dc, #efd188);
-}
-.num-1 {
-  color: #464d63;
-  border-color: #a4aabe;
-  background: linear-gradient(120deg, #f0f2ff, #f3f6f9, #c4c9d4);
-}
-.num-2 {
-  color: #89492e;
-  border-color: #ce9877;
-  background: linear-gradient(110deg, #f9d3be, #fff1d9, #e7b998);
-}
-.podium-0 {
-  border-color: #dfc47d !important;
-}
-.podium-1 {
-  border-color: #c5c6d2 !important;
-}
-.podium-2 {
-  border-color: #dfb497 !important;
+  background: var(--soft);
+  border-radius: var(--btn-rad);
 }
 .rank-meta {
   gap: 4px 6px;
@@ -292,11 +306,8 @@
     font-size: 13px;
     gap: 4px;
     justify-content: center;
-    flex: 1;
+    flex: 1 0 auto;
     white-space: nowrap;
-  }
-  .rank-tabs a:last-child {
-    flex: 1.36;
   }
   .rank-tabs svg {
     width: 15px;
@@ -370,13 +381,31 @@
     padding: 3px 5px;
   }
 }
-@media (max-width: 450px) {
+@media (max-width: 580px) {
+  :root[lang='en'] .rank-tabs {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  :root[lang='en'] .rank-tabs a {
+    grid-column: span 2;
+    white-space: normal;
+    text-align: center;
+    line-height: 18px;
+    min-height: 38px;
+  }
+  :root[lang='en'] .rank-tabs a:nth-last-child(-n + 2) {
+    grid-column: span 3;
+  }
   .rank-tabs svg {
     display: none;
   }
   .rank-tabs a {
     font-weight: 500;
+    padding-inline: 2px;
+    font-size: clamp(12px, 3.6vw, 13px);
   }
+}
+@media (max-width: 450px) {
   .rank-value > i {
     width: 38px;
   }

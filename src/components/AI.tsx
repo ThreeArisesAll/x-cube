@@ -48,7 +48,11 @@ export function Report({
           {busy ? t('正在生成…') : label}
         </Button>
         <span className="small muted">
-          {w.providers.grok ? t('SuperGrok · 仅使用订阅内额度') : t('本机尚未连接只读助手')}
+          {w.prefs.writer === 'codex'
+            ? t('Codex · 本机 ChatGPT 登录')
+            : w.providers.grok
+              ? t('SuperGrok · 仅使用订阅内额度')
+              : t('本机尚未连接只读助手')}
         </span>
       </div>
       {error && <div className="inset bad">{error}</div>}
@@ -87,7 +91,9 @@ export function Lookup({
       <Button
         size="sm"
         busy={busy || active}
-        disabled={!!feed?.queued || !target || !w.providers.grok}
+        disabled={
+          !status?.masterEnabled || !!status.paused || !!feed?.queued || !target || !w.providers.grok
+        }
         title={t('通过 SuperGrok 搜索公开帖子')}
         onClick={() => run(() => control('search', account ? { account, days: 30 } : { query, days: 7 }))}
       >
@@ -99,6 +105,7 @@ export function Lookup({
 }
 
 export function UpdatePost({ url }: { url: string }) {
+  const { status } = useCollection()
   const { run, busy, error } = useJob(),
     { reload, toast } = useApp()
   return (
@@ -106,7 +113,8 @@ export function UpdatePost({ url }: { url: string }) {
       <Button
         size="sm"
         busy={busy}
-        title="通过只读 X 搜索核对这条帖子的最新公开数据"
+        disabled={!status?.masterEnabled}
+        title={t(status?.masterEnabled ? '通过只读 X 搜索核对这条帖子的最新公开数据' : '采集已关闭')}
         onClick={() =>
           run(async () => {
             await request('update-post', { url })

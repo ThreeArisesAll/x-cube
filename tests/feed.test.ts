@@ -2085,3 +2085,36 @@ test('数字账号不变而用户名变更，需要时间线和原帖双重核�
   assert.equal(job.get('TakenAccount')?.userId, '330011')
   assert.match(String(job.get(before)?.reason), /不合并/)
 })
+
+test('跟踪时间线仅在首屏临时故障时按用户名重取，并保持原数字账号校验', async () => {
+  const tracked = { ...target, priority: 1000 }
+  const row = post(8800)
+  const paths: string[] = []
+  const result = await scanAuthor(tracked, async (path) => {
+    paths.push(path)
+    if (paths.length === 1) throw new FeedError(500, '暂不可用')
+    return { code: 200, results: [row] }
+  })
+  assert.equal(paths.length, 2)
+  assert(paths[1].startsWith('/2/profile/' + who.handle + '/statuses?'))
+  assert.equal(result.page?.posts[0].id, row.id)
+  const bad = await scanAuthor(tracked, async (path) => {
+    if (path.includes('id:')) throw new FeedError(502, '不可用')
+    return { code: 200, results: [{ ...row, author: { ...row.author, id: '5588' } }] }
+  })
+  assert(!bad.page)
+  for (const code of [401, 403, 404, 429, 503]) {
+    const r = await scanAuthor(tracked, async () => {
+      throw new FeedError(code, '暂停', code === 503 ? Date.now() + 60000 : undefined)
+    })
+    assert.equal(r.calls, 1)
+  }
+  assert.equal(
+    (
+      await scanAuthor(target, async () => {
+        throw new FeedError(500, '暂不可用')
+      })
+    ).calls,
+    1,
+  )
+})

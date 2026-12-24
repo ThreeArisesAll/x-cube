@@ -1,7 +1,6 @@
-import { t } from '../core'
-import { A, useTitle, intent } from '../core'
+import { studioToolsUrl } from './catalog'
+import { A, t, useTitle, intent } from '../core'
 import { ToolIcon, ToolFooter } from './Tools'
-import { catalog } from './catalog'
 import { Check, LayoutGrid, ChevronRight } from 'lucide-react'
 import { Sample } from './Paper'
 import { templates } from './templates'
@@ -13,12 +12,12 @@ export default function TextCard() {
       <section className="text-hero">
         <div className="stack">
           <div className="line small muted">
-            <A to="/tools">{t('运营工具')}</A>
+            <A to={studioToolsUrl}>{t('运营工具')}</A>
             <ChevronRight size={14} />
-            {t('文字卡片 · 免费')}
+            {t('文字卡片')}
           </div>
           <div className="line gap12">
-            <ToolIcon item={catalog[8]} />
+            <ToolIcon id="textcard" />
             <h1>
               {t('一个字一个字地排，做')}
               <br />
@@ -43,7 +42,7 @@ export default function TextCard() {
         <section className="stack">
           <b className="line good">
             <Check size={16} />
-            {t('免费 · 本机保存')}
+            {t('本机保存')}
           </b>
           {[
             '字符级字体、字号、颜色、加粗、下划线、高亮和字间距',

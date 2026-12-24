@@ -12,9 +12,19 @@ export const themes = [
 ]
 const md = new MarkdownIt({ html: false, breaks: true, linkify: true, typographer: false })
 const escape = (s: string) => md.utils.escapeHtml(s)
-export function markdownHTML(text: string, title: string, author: string, theme: string, wechat = false) {
+export function markdownHTML(
+  text: string,
+  title: string,
+  author: string,
+  theme: string,
+  wechat = false,
+  localOnly = false,
+) {
   const [, bg, fg, color, soft, font] = themes.find((t) => t[0] === theme) || themes[0]
-  const clean = DOMPurify.sanitize(md.render(text), {
+  const renderer = localOnly
+    ? new MarkdownIt({ html: false, breaks: true, linkify: true }).disable('image')
+    : md
+  const clean = DOMPurify.sanitize(renderer.render(text), {
     FORBID_TAGS: ['style', 'script', 'iframe', 'svg', 'input', 'object', 'video'],
     FORBID_ATTR: ['style', 'class', 'id'],
   })

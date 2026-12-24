@@ -1,9 +1,9 @@
 import { CoveragePanel } from './CoveragePanel'
+import { MasterSwitch, CollectionSwitch } from './CollectionSwitch'
 import { useState } from 'react'
 import {
   Activity,
   RefreshCw,
-  Pause,
   Play,
   Database,
   ChevronRight,
@@ -33,7 +33,16 @@ export function CollectionPanel() {
         {disconnected ? <Button onClick={refresh}>{t('重连本机服务')}</Button> : <Busy />}
       </Box>
     )
-  const { running, enabled, totals, paused } = status
+  const { running, enabled, totals, paused, masterEnabled } = status
+  const resume = () =>
+    run(() =>
+      control('settings', {
+        enabled: true,
+        balanced,
+        limit: Number(limit),
+        query: query.trim() || defaultQuery,
+      }),
+    )
   const counts = [
     ['新增帖子', totals.added],
     ['复采帖子', totals.updated],
@@ -41,6 +50,7 @@ export function CollectionPanel() {
     ['检索回执', totals.calls],
   ]
   const note =
+    (!masterEnabled && '在线采集已关闭。现有数据仍可查看和导入。') ||
     paused ||
     (!w.providers.grok
       ? '本机没有可用的订阅助手。公开作者池和文件接收仍可独立运行。'
@@ -49,6 +59,44 @@ export function CollectionPanel() {
         : '')
   return (
     <>
+      <Box id="collection">
+        <div className="collection-switches">
+          <div className="between">
+            <div className="grow">
+              <h2>{t('采集总开关')}</h2>
+              <p className="small muted">
+                {t(
+                  '关闭后，所有工作区停止在线采集，取消排队的检索。已发出的请求可能完成。重新开启时沿用原设置。',
+                )}
+              </p>
+            </div>
+            <MasterSwitch />
+          </div>
+          <div className="between">
+            <div className="grow">
+              <b>{t('SuperGrok 自动采集')}</b>
+              <p className="small muted">
+                {t('只想节省 Token，关掉此项即可。公开作者池不消耗模型额度，手动检索仍会使用订阅额度。')}
+              </p>
+            </div>
+            <div className="actions">
+              {enabled && !masterEnabled ? (
+                <Tag>{t('总开关已关闭')}</Tag>
+              ) : enabled && paused ? (
+                <Tag tone="warn">{t('保护暂停')}</Tag>
+              ) : null}
+              <CollectionSwitch
+                name="SuperGrok 自动采集"
+                label={enabled ? '已开启' : '已关闭'}
+                checked={enabled}
+                disabled={busy || (!enabled && (!masterEnabled || !w.providers.grok))}
+                title={enabled ? '关闭当前工作区的自动检索' : '开启自动检索会使用 SuperGrok 订阅额度'}
+                onChange={() => (enabled ? run(() => control('settings', { enabled: false })) : resume())}
+              />
+            </div>
+          </div>
+        </div>
+      </Box>
       <CoveragePanel />
       <Box
         title="SuperGrok 补充检索"
@@ -57,26 +105,18 @@ export function CollectionPanel() {
         sub="按关键词补充检索，核对观察名单，分析写法。独立于上方公开作者池，使用 SuperGrok 订阅内额度。"
         extra={
           <div className="actions">
-            <Tag tone={note ? 'warn' : enabled ? 'good' : 'plain'}>
-              {t(note ? '需检查' : enabled ? '运行中' : '已暂停')}
+            <Tag tone={!masterEnabled || !enabled ? 'plain' : note ? 'warn' : 'good'}>
+              {t(!masterEnabled || !enabled ? '已暂停' : paused ? '保护暂停' : note ? '需检查' : '运行中')}
             </Tag>
-            <Button
-              size="sm"
-              disabled={busy || (!enabled && !w.providers.grok)}
-              onClick={() =>
-                run(() =>
-                  control('settings', {
-                    enabled: !enabled || !!paused,
-                    balanced,
-                    limit: Number(limit),
-                    query: query.trim() || defaultQuery,
-                  }),
-                )
-              }
-            >
-              {enabled && !paused ? <Pause /> : <Play />}
-              {enabled && !paused ? t('暂停补充检索') : paused ? t('重新校验并恢复') : t('开启补充检索')}
-            </Button>
+            {enabled && paused && masterEnabled && (
+              <Button size="sm" busy={busy} disabled={!w.providers.grok} onClick={resume}>
+                <Play />
+                {t('重新校验并恢复')}
+              </Button>
+            )}
+            <A className="link small" to="/settings#collection">
+              {t('采集设置')}
+            </A>
           </div>
         }
       >
@@ -87,7 +127,7 @@ export function CollectionPanel() {
               {t(note)}
             </div>
           )}
-          {enabled && status.balanced && (
+          {masterEnabled && enabled && !note && status.balanced && (
             <p className="small muted">{t('已启用均衡更新，间隔随周期剩余额度调整。')}</p>
           )}
           <div className="between">

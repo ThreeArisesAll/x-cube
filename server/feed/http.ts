@@ -15,17 +15,12 @@ export class StatusNotFound extends FeedError {
   }
 }
 
-// Use the published v2 API. No browser session, forwarding, proxies or alternate hosts.
-// All timeline, detail and search tasks share a window below half the public 1,000/minute limit.
 const queue = new PQueue({ concurrency: 12, interval: 1000, intervalCap: 8, strict: true })
-// Only offer unused concurrency once the queued work has actually been dispatched.
-// These slots use the same sliding rate window as every other request.
 export async function idleSlots() {
   await queue.onEmpty()
   if (activePause() || queue.size || !queue.pending) return 0
   return Math.max(0, Math.min(8, queue.concurrency - queue.pending))
 }
-// Allow more in-flight reads when responses are slow. The common sliding rate limit never changes.
 export function setCatchUp(active: boolean) {
   queue.concurrency = active ? 24 : 12
 }
@@ -34,10 +29,15 @@ let blocked: Pause | undefined
 export function activePause(now = Date.now()) {
   return blocked && blocked.until > now ? blocked : undefined
 }
+let beforeRead: (() => void) | undefined
+export function guardPublicReads(check?: () => void) {
+  beforeRead = check
+}
 export async function readPublic(path: string, signal?: AbortSignal): Promise<unknown> {
   if (!path.startsWith('/2/')) throw Error('未识别的公开数据路径')
   return queue.add(
     async () => {
+      beforeRead?.()
       const hold = activePause()
       if (hold) throw new FeedError(hold.code, '公开数据服务暂停中（HTTP ' + hold.code + '）', hold.until)
       const timeout = AbortSignal.timeout(22_000)
@@ -67,8 +67,6 @@ export async function readPublic(path: string, signal?: AbortSignal): Promise<un
         !res.headers.has('retry-after')
       )
         throw new StatusNotFound()
-      // The documented 401 payload for a single status means a private or unavailable post.
-      // It says nothing about unrelated public items. A gateway challenge or Retry-After is different.
       if (
         status === 401 &&
         path.startsWith('/2/status/') &&
@@ -118,10 +116,11 @@ export function postPath(id: string) {
   if (!/^\d{16,20}$/.test(id)) throw Error('原帖编号格式不正确')
   return '/2/status/' + id
 }
-export function timelinePath(id: string, cursor?: string, since?: number) {
+export function timelinePath(id: string, cursor?: string, since?: number, handle?: string) {
   if (!/^\d{1,20}$/.test(id)) throw Error('作者编号格式不正确')
   const params = new URLSearchParams({ count: '60', with_replies: '1' })
   if (cursor) params.set('cursor', cursor)
   else if (since) params.set('since', String(Math.floor(since / 1000)))
-  return '/2/profile/id:' + id + '/statuses?' + params
+  if (handle !== undefined && !/^\w{1,15}$/.test(handle)) throw Error('作者用户名格式不正确')
+  return '/2/profile/' + (handle || 'id:' + id) + '/statuses?' + params
 }

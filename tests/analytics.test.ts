@@ -19,7 +19,7 @@ import {
   eligibleArticle,
   articleActions,
 } from '../shared/analytics.ts'
-import { dateKey, DAY, weekKey, streak, HOUR } from '../shared/types.ts'
+import { dateKey, DAY, weekKey, HOUR } from '../shared/types.ts'
 import type { Post, Person } from '../shared/types.ts'
 import { matchedSample, matchedEffect, related, topics } from '../shared/radar.ts'
 import { normalized, mergePost, parseCSV, parseInput, snowflake, parseLink } from '../server/ingest.ts'
@@ -60,13 +60,6 @@ test('北京时间分日、周一分周、日榜次日上午八点定格', () =>
     ],
   })
   assert.equal(dailyPosts([p], at, '2026-12-16')[0].views, 38)
-})
-test('连续签到轮换、当天重复和中断', () => {
-  assert.deepEqual(streak([], at), { done: false, n: 0, idx: 0 })
-  const days = Array.from({ length: 7 }, (_, i) => dateKey(at - i * DAY))
-  assert.deepEqual(streak(days, at), { done: true, n: 7, idx: 6 })
-  assert.deepEqual(streak(days, at + DAY), { done: false, n: 7, idx: 0 })
-  assert.deepEqual(streak(days, at + 2 * DAY), { done: false, n: 0, idx: 0 })
 })
 test('基线只用成熟原创和引用，忽略回复、过期和缺值', () => {
   const nine = Array.from({ length: 9 }, (_, i) => post(i))

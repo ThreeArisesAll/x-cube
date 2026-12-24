@@ -15,8 +15,6 @@ type BadgeState = {
 const confirmation = 15 * 60_000
 const gap = 6 * HOUR
 
-// Each fresh first page counts once. Missing fields, old cursors and failed
-// requests never imply anything about the owner's subscription or identity.
 export function observeBadge({ account, target, page, error }: Scanned) {
   if (target.cursor || target.gapFill || !account) return
   const handle = account.handle.toLowerCase()

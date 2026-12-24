@@ -1,0 +1,220 @@
+.section-nav {
+  --nav-gap: clamp(16px, 1.9vw, 30px);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--nav-gap);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: var(--gap);
+}
+.section-nav a,
+.nav-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: var(--muted);
+  white-space: nowrap;
+  min-height: 44px;
+}
+.section-nav > a,
+.nav-toggle {
+  position: relative;
+  padding: 8px 2px;
+  border-bottom: 2px solid transparent;
+}
+@media (min-height: 600px) {
+  :root:has(.section-nav) {
+    --section-height: 45px;
+    scroll-padding-top: calc(var(--top) + var(--section-height) + 16px);
+  }
+  .section-nav {
+    position: sticky;
+    top: var(--top);
+    z-index: 24;
+    height: var(--section-height);
+    background: var(--bg);
+  }
+}
+@media (min-width: 920px) {
+  .section-nav > a:nth-child(3),
+  .section-nav > a + .nav-disclosure {
+    margin-left: var(--nav-gap);
+  }
+  .section-nav > a:nth-child(3)::before,
+  .section-nav > a + .nav-disclosure .nav-toggle::before {
+    content: '';
+    position: absolute;
+    left: calc(-1 * var(--nav-gap));
+    width: 1px;
+    height: 16px;
+    background: var(--border);
+  }
+}
+.section-nav a:hover,
+.nav-toggle:hover,
+.nav-toggle[aria-expanded='true'] {
+  color: var(--accent-ink);
+}
+.section-nav > a[aria-current],
+.nav-toggle[data-current] {
+  color: var(--accent-ink);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+.section-nav .short-label {
+  display: none;
+}
+.nav-disclosure {
+  position: relative;
+}
+.nav-toggle {
+  gap: 4px;
+}
+.nav-toggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.nav-panel {
+  position: absolute;
+  z-index: 24;
+  top: calc(100% + 5px);
+  left: -10px;
+  width: max-content;
+  min-width: 184px;
+  max-height: calc(100dvh - var(--top) - 92px);
+  overflow: auto;
+  padding: 6px;
+  border-radius: var(--rad);
+  border: 1px solid var(--control);
+  background: var(--paper);
+}
+.nav-disclosure:last-child .nav-panel {
+  left: auto;
+  right: -6px;
+}
+.nav-panel [role='group'] {
+  display: grid;
+}
+.nav-panel a {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 8px 12px;
+  gap: 10px;
+  color: var(--ink);
+  border-radius: var(--btn-rad);
+  min-height: 40px;
+}
+.nav-panel a:hover {
+  background: var(--bg);
+}
+.nav-panel a[aria-current] {
+  color: var(--accent-ink);
+  background: var(--soft);
+  font-weight: 600;
+}
+.nav-panel a svg {
+  flex: none;
+  color: var(--muted);
+}
+.nav-panel a[aria-current] svg {
+  color: inherit;
+}
+.nav-count {
+  margin-left: auto;
+  border-radius: var(--btn-rad);
+  padding: 0 6px;
+  color: var(--accent-text);
+  background: var(--accent);
+  font-size: 12px;
+}
+@media (min-width: 920px) and (max-width: 1080px) {
+  .section-nav {
+    --nav-gap: 14px;
+  }
+  :root[lang='en'] .section-nav > a svg {
+    display: none;
+  }
+}
+@media (max-width: 919px) {
+  .section-nav {
+    --nav-gap: 18px;
+  }
+  .nav-disclosure {
+    position: static;
+    margin-left: auto;
+  }
+  .nav-disclosure:last-child .nav-panel {
+    inset-inline: 0;
+    width: auto;
+    padding: 8px 14px;
+  }
+  .nav-panel [role='group'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-block: 6px;
+  }
+  .nav-panel [role='group'] + [role='group'] {
+    border-top: 1px solid var(--faint);
+  }
+  .nav-caption {
+    grid-column: 1/-1;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .nav-panel a {
+    padding: 6px 10px;
+    min-height: 44px;
+    white-space: normal;
+  }
+}
+@media (max-width: 767px) {
+  .section-nav {
+    gap: 0;
+    justify-content: space-between;
+    margin-bottom: 18px;
+  }
+  .section-nav > a,
+  .nav-toggle {
+    font-size: 13px;
+    padding-inline: 3px;
+    min-width: 40px;
+  }
+  .nav-disclosure {
+    margin-left: 0;
+  }
+  .section-nav > a svg {
+    display: none;
+  }
+}
+@media (max-width: 580px) {
+  .section-nav .full-label {
+    display: none;
+  }
+  .section-nav .short-label {
+    display: inline;
+  }
+}
+@media (max-width: 389px) {
+  .nav-disclosure:last-child .nav-panel {
+    padding-inline: 6px;
+  }
+  .nav-panel a {
+    font-size: 13px;
+    padding-inline: 6px;
+    gap: 6px;
+  }
+  :root[lang='en'] .section-nav > a,
+  :root[lang='en'] .nav-toggle {
+    padding-inline: 0;
+    font-size: 12px;
+  }
+  :root[lang='en'] .nav-toggle svg {
+    display: none;
+  }
+}
+@media print {
+  .section-nav {
+    display: none;
+  }
+}

@@ -7,7 +7,6 @@ import { rememberPage } from './pages.ts'
 import { trackObserved } from './revisit.ts'
 import type { Scanned } from './roster.ts'
 
-// Only use public cursors returned by a successful author sweep. At most eight older pages per author.
 db.exec(`CREATE TABLE IF NOT EXISTS feed_history(
  handle TEXT PRIMARY KEY COLLATE NOCASE, userId TEXT, cursor TEXT, oldest INTEGER, due INTEGER,
  pages INTEGER DEFAULT 0, added INTEGER DEFAULT 0, failures INTEGER DEFAULT 0, reason TEXT);
@@ -26,7 +25,6 @@ const completed = 'SET due=0,cursor=NULL,failures=0,reason=NULL'
 const settled = db.prepare(
   `UPDATE feed_history ${completed} WHERE due>0 AND EXISTS (${baselineQuery('feed_history.handle')})`,
 )
-// Ordinary timeline reads and the moving 24-hour boundary can finish this job without a history request.
 export function settleHistory(now: number) {
   return settled.run(now - 30 * DAY, now - DAY).changes
 }

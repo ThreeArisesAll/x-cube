@@ -22,4 +22,49 @@ export const tools = [
   ['translate_text', 'translate', '/translate', '翻译正文。'],
 ] as const
 export const isPostTool = (name: string) =>
-  ['breakdown_post', 'rewrite_text', 'humanize_text', 'translate_text'].includes(name)
+  ['breakdown_post', 'rewrite_text', 'humanize_text', 'translate_text'].includes(name) || writesStudio(name)
+
+export const keyRights = {
+  standard: '公开研究与写作辅助',
+  read: '增加私有创作读取',
+  write: '增加私有读取与创作写入',
+} as const
+export type KeyRight = keyof typeof keyRights
+export const studioTools = [
+  ['list_ideas', 'ideas', '/studio/ideas', '浏览当前工作区选题和素材，按 q 筛选。'],
+  ['list_drafts', 'drafts', '/studio/drafts', '查询本地草稿、版本组和更新时间。'],
+  ['compare_drafts', 'compare', '/studio/compare', '按草稿 id 比较同组稿件、版本、选用理由。'],
+  ['check_originality', 'originality', '/studio/originality', '核对草稿 id 的参考来源及重合片段。'],
+  ['get_creator_profile', 'profile', '/studio/profile', '获取当前创作者档案及已采纳的个人策略。'],
+  ['get_content_calendar', 'calendar', '/studio/calendar', '查询选题、发布计划和待复盘项。'],
+  [
+    'get_post_review',
+    'review',
+    '/studio/review',
+    '按已登记稿件 id 或本人原帖编号查询分时表现、结论与转化。',
+  ],
+  ['get_reader_demands', 'demands', '/studio/demands', '读者需求、去重人数与原始讨论依据。'],
+  ['get_experiments', 'experiments', '/studio/experiments', '查询实验设计、分组读数和已保存的决定。'],
+  [
+    'save_material',
+    'material',
+    '/studio/material',
+    '将 text 保存为素材或选题，附 title、url，支持 requestId 去重。',
+  ],
+  [
+    'create_draft',
+    'draft',
+    '/studio/draft',
+    '用 text 创建草稿，可指定 ideaId 或多版 variants。只存入草稿箱。',
+  ],
+  [
+    'create_experiment',
+    'experiment',
+    '/studio/experiment',
+    '用 title、A、B、metric 建立实验，不改变已采纳的策略。',
+  ],
+] as const
+export const writesStudio = (name: string) =>
+  ['save_material', 'create_draft', 'create_experiment'].includes(name)
+export const studioAllowed = (right: KeyRight, name: string) =>
+  right === 'write' || (right === 'read' && !writesStudio(name))

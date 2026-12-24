@@ -15,7 +15,6 @@ const textInputs = [
   'source',
 ] as const
 
-// Recounting likes or views leaves segmentation and writing labels unchanged.
 export function annotate(p: Post, previous?: Post): Post {
   if (previous?.analysis && textInputs.every((k) => p[k] === previous[k]))
     return { ...p, analysis: previous.analysis }

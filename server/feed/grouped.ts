@@ -50,7 +50,6 @@ export function groupDue(ids: string[], now: number, occupied: ReadonlySet<strin
   }
   return groups
 }
-// An absent post is not a new reading and a timeline error never invalidates an individual post.
 export async function measureGroup(g: Group, signal: AbortSignal, read = readPublic) {
   const result: Post[] = []
   try {
@@ -69,9 +68,7 @@ export async function measureGroup(g: Group, signal: AbortSignal, read = readPub
         const post = measurePost({ code: 200, status: row }, stored, Date.now())
         result.push(post)
         seen.add(row.id)
-      } catch {
-        /* Leave the original ticket for independent verification. */
-      }
+      } catch {}
     }
     return { result }
   } catch (e) {

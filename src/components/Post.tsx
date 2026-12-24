@@ -248,11 +248,11 @@ export function MiniPost({ p, index, detail = true }: { p: Post; index?: number;
 }
 export function PostProgress({
   p,
-  home = false,
+  brief = false,
   detailUrl,
 }: {
   p: Post
-  home?: boolean
+  brief?: boolean
   detailUrl?: string
 }) {
   const { w } = useApp(),
@@ -278,7 +278,7 @@ export function PostProgress({
         <div className="grow stack-sm">
           <div className="line small muted wrap">
             <span>{relative(p.at, at)}</span>
-            {!home && (
+            {!brief && (
               <span>
                 · {t(p.structure || '')} · {t(p.form)} · {t(p.closing || '')}
                 {p.type === '引用' ? t('· 引用帖') : ''}
@@ -298,7 +298,7 @@ export function PostProgress({
               {fmt(views)}
             </span>
           </div>
-          <Expand text={p.text} lines={home ? 3 : 2} />
+          <Expand text={p.text} lines={brief ? 3 : 2} />
         </div>
         <div className="right">
           <strong
@@ -310,7 +310,7 @@ export function PostProgress({
           <div className="muted small">{running ? t('倍 · 同龄') : t('倍于平时')}</div>
           <div className="actions end">
             <Original p={p} />
-            {!home && (
+            {!brief && (
               <A to={'/insight/' + p.id} className="icon" aria-label={t('拆解')}>
                 <ScanSearch size={14} />
               </A>

@@ -10,7 +10,7 @@ mkdirSync('public/downloads', { recursive: true })
 for (const target of ['chrome', 'firefox']) {
   if (target === 'firefox') {
     manifest.background = { scripts: ['worker.js'] }
-    for (const file of ['content.js', 'settings.js', 'worker.js']) {
+    for (const file of ['content.js', 'settings.js', 'worker.js', 'capture.js']) {
       files[file] = strToU8(readFileSync('extension/' + file, 'utf8').replaceAll('chrome.', 'browser.'))
     }
     manifest.browser_specific_settings = {

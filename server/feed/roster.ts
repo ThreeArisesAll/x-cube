@@ -100,11 +100,20 @@ export function seedAuthor(
   seed.run(handle, id, proof, origin, priority, now)
 }
 export function syncWatchlist(link?: { handle: string; id: string } | null) {
-  const active = all<UserData>('user').filter((u) => u.me.browserOnly || u.me.owner || u.prefs.autoRefresh)
+  const active = all<UserData>('user').filter(
+    (u) => u.me.browserOnly || u.me.owner || u.prefs.autoRefresh || u.prefs.trackWorks,
+  )
   const tracked = [
     ...new Set(
       active
-        .flatMap((u) => (u.me.browserOnly ? u.watched : [u.me.handle, ...u.watched]))
+        .flatMap((u) =>
+          u.me.browserOnly
+            ? [
+                ...(u.prefs.trackWorks && u.creator?.publicHandle ? [u.creator.publicHandle] : []),
+                ...u.watched,
+              ]
+            : [u.me.handle, ...u.watched],
+        )
         .map((h) => h.toLowerCase()),
     ),
   ]
@@ -133,7 +142,6 @@ export function syncWatchlist(link?: { handle: string; id: string } | null) {
     }
   })
 }
-// Public profile observations are kept separate from imported or self-authored biographies.
 type Bio = { userId: string; at: number; text: string }
 export function publicBio(handle: string, at: number) {
   const ref = get<Bio>('public-bio', handle.toLowerCase())
@@ -193,12 +201,9 @@ export function seedFromPosts() {
 }
 const delayedAuthors = db.prepare('SELECT 1 FROM feed_authors WHERE due>0 AND due<=? LIMIT 1 OFFSET 17')
 export function authorBatchSize(now: number) {
-  // Reassign four discovery slots to returning readers on sustained delay.
   if (delayedAuthors.get(now - 5 * 60000)) return 40
   return delayedAuthors.get(now - 60000) ? 36 : 18
 }
-// Reserve half of each independent discovery batch in arrival order.
-// This also bounds waiting when high-scoring new mentions keep arriving.
 function firstReads(now: number, size: number) {
   if (!size) return []
   const oldest =
@@ -261,8 +266,6 @@ export function dueAuthors(now: number, n: number, newSlots = n) {
   for (const t of targets) {
     if (t.succeeded && !t.cursor && t.latest >= now - DAY) {
       t.dueIds = recentWindow.all(t.handle, now - 6 * HOUR, now - 55 * 60000, now).map((r) => String(r.id))
-      // Three extra pages are the maximum cost of extending a regular sweep.
-      // Continue for older posts only if that can replace at least four direct checks.
       const older = dueToday.all(t.handle, now - DAY, now - 6 * HOUR, now + 14 * 60000)
       if (older.length >= 4) t.dueIds.push(...older.map((r) => String(r.id)))
     }
@@ -312,7 +315,6 @@ export function commitPages(batch: Scanned[], start: number, now = Date.now()) {
         } else {
           result.error = '新用户名已有不同数字账号，暂不合并'
         }
-        // Leave previous posts, editions, owner identity and personal watchlists intact.
         update.run(
           t.userId,
           now,
@@ -359,7 +361,6 @@ export function commitPages(batch: Scanned[], start: number, now = Date.now()) {
       const depth = result.depth
       if (!t.gapFill) {
         if (!t.sample) saveTail(result, now)
-        // A 204 response has no new range. It cannot close an unfinished older window.
         if (depth && (Number.isFinite(depth.oldest) || depth.cursor || !t.oldest))
           db.prepare(
             `INSERT INTO feed_windows(handle,oldest,newest,scanned,cursor,pages,incomplete,repeated)
@@ -375,8 +376,6 @@ export function commitPages(batch: Scanned[], start: number, now = Date.now()) {
             Number(depth.incomplete),
             Number(depth.repeated),
           )
-        // High-interest posts already carry their own hourly or four-hour checks.
-        // Keep scanning for new posts separately; the first active sample gets a second look.
         const relevant = recent.some((p) => (p.views ?? 0) >= 1800 || (p.likes ?? 0) >= 200)
         const every = t.sample
           ? relevant || (!t.succeeded && volume > 0)
@@ -479,8 +478,6 @@ export function commitPages(batch: Scanned[], start: number, now = Date.now()) {
       }
       for (const p of page.people)
         if (volume || t.active || t.priority >= 60) profiles.set(p.handle.toLowerCase(), p)
-      // Discover from tracked authors and substantiated, recent contexts only.
-      // A one-page candidate cannot recursively enqueue its mentions.
       if (t.sample) continue
       for (const peer of page.peers) {
         if (
@@ -563,11 +560,19 @@ export function commitPages(batch: Scanned[], start: number, now = Date.now()) {
     }
   })
 }
-export function feedPlan(): FeedPlan {
+export const collectionEnabled = () => get<boolean>('meta', 'collection-enabled') ?? true
+export function requireCollection() {
+  requireThat(collectionEnabled(), '采集总开关已关闭，请先在顶栏开启。')
+}
+export function configuredFeed(): FeedPlan {
   return get<FeedPlan>('meta', 'feed-status') ?? { enabled: false }
 }
+export function feedPlan(): FeedPlan {
+  const plan = configuredFeed()
+  return plan.enabled && !collectionEnabled() ? { ...plan, enabled: false } : plan
+}
 export function setFeed(change: Partial<FeedPlan>) {
-  const state = feedPlan()
+  const state = configuredFeed()
   put('meta', 'feed-status', { ...state, ...change })
 }
 export function activate(value: boolean) {
@@ -580,8 +585,6 @@ export function activate(value: boolean) {
   })
 }
 
-// Suppress a retired handle for automated rotation only. Do not rewrite
-// saved profiles, explicit requests, old rankings or the personal watchlist.
 export function retiredHandles() {
   const rows = db
     .prepare(
@@ -594,7 +597,6 @@ export function retiredHandles() {
   return new Set(rows.map((r) => String(r.h)))
 }
 
-// Candidates for the next public profile check, never a source of current metrics.
 export function profileLinks(handles: string[], from: number, to: number) {
   const recent = db.prepare(`SELECT value FROM docs INDEXED BY post_author WHERE collection='post'
  AND lower(json_extract(value,'$.handle'))=? AND json_extract(value,'$.source')='FxEmbed'

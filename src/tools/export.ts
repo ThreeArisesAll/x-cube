@@ -60,7 +60,7 @@ export async function savePages(
     download(asBlob(zipSync(files, { level: 0 }), 'application/zip'), name + '.zip')
   }
 }
-export async function copyHTML(html: string) {
+export async function copyHTML(html: string, message = '富文本已复制，可粘贴到公众号编辑器') {
   await navigator.clipboard.write([
     new ClipboardItem({
       'text/html': new Blob([html], { type: 'text/html' }),
@@ -69,5 +69,5 @@ export async function copyHTML(html: string) {
       }),
     }),
   ])
-  notify('富文本已复制，可粘贴到公众号编辑器')
+  notify(message)
 }

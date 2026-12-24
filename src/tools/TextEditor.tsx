@@ -35,6 +35,7 @@ import {
 } from 'lucide-react'
 import { A, useApp, useTitle, useQuery, useLocal, notify, useJob } from '../core'
 import { Button, Segments, Modal } from '../components/ui'
+import { studioToolsUrl } from './catalog'
 import { templates, colors, ratios, paperSize, newPage, welcome } from './templates'
 import type { PaperData } from './templates'
 import { Paper, PreviewPaper, Sample } from './Paper'
@@ -723,7 +724,7 @@ export default function TextEditor() {
                 <A className="tc-action" to="/textcard/templates/">
                   {t('查看模板墙')}
                 </A>
-                <A className="tc-action" to="/tools">
+                <A className="tc-action" to={studioToolsUrl}>
                   {t('回到运营工具')}
                 </A>
               </>

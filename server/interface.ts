@@ -1,3 +1,4 @@
+import { capture, captureTargets } from './capture.ts'
 import { publicBio } from './feed/roster.ts'
 import { params } from '../shared/toolParams.ts'
 import { audience, postScope, rankScope } from './audience.ts'
@@ -13,7 +14,9 @@ import { statusFor } from './collection.ts'
 import express from 'express'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
-import { tools, isPostTool } from '../shared/interface.ts'
+import { studioInputs, studioTool } from './studioTools.ts'
+import { keyRight } from './store.ts'
+import { tools, isPostTool, studioTools, studioAllowed, type KeyRight } from '../shared/interface.ts'
 import {
   appearances,
   classify,
@@ -31,13 +34,15 @@ import { patternStats, trendingTopics, coverage } from '../shared/radar.ts'
 import { DAY, HOUR, windows, dateKey, slug } from '../shared/types.ts'
 import type { Person, Edition, Post, Workshop } from '../shared/types.ts'
 import { byKey, hash, get, put, requireThat, logCall, db, all, postsSince, postsFor } from './store.ts'
+import { codexReady } from './codex.ts'
 import { generate, aiRequest } from './grok.ts'
-export async function breakdown(p: Post) {
-  const id = hash(p.id + '|' + (p.article || p.text))
+export async function breakdown(p: Post, provider: 'codex' | 'grok' = 'grok') {
+  const id = hash((provider === 'codex' ? 'codex:' : '') + p.id + '|' + (p.article || p.text))
   const cached = get<string>('breakdown', id)
   if (cached) return cached
   const result = await generate({
     op: 'breakdown',
+    provider,
     text: JSON.stringify({
       title: p.title,
       text: (p.article || p.text).slice(0, 22000),
@@ -254,7 +259,7 @@ export async function queryTool(name: string, input: unknown, w: ToolContext) {
               periodPosts,
             ).items.filter((x) => x.postId === p.id),
           }
-        : { id: p.id, report: await breakdown(p) }
+        : { id: p.id, report: await breakdown(p, q.provider) }
     }
     case 'get_daily_board': {
       const weekly = q.period === 'week'
@@ -397,6 +402,7 @@ export async function queryTool(name: string, input: unknown, w: ToolContext) {
     case 'humanize_text':
     case 'translate_text':
       return {
+        provider: q.provider || 'grok',
         text: await generate(
           aiRequest.parse({
             ...q,
@@ -417,40 +423,75 @@ export function apiRouter(context: (id: string) => ToolContext) {
       res.status(401).json({ ok: false, error: '需要有效的本地 API Key' })
       return
     }
+    res.locals.right = keyRight(token!)
     res.locals.uid = id
     next()
   })
-  const run = async (uid: string, tool: string, params: unknown) => {
+  router.all('/v1/studio/capture', (req, res) => {
+    if (res.locals.right !== 'write')
+      return void res.status(403).json({ ok: false, error: '请使用具备创作写入权限的本机密钥' })
+    if (!['GET', 'POST'].includes(req.method)) return void res.sendStatus(405)
+    const id = res.locals.uid
+    logCall(id, req.method === 'POST' ? 'capture_save' : 'capture_targets')
+    res.json({
+      ok: true,
+      data: req.method === 'POST' ? capture(id, req.body) : captureTargets(id, String(req.query.q || '')),
+    })
+  })
+  const run = async (uid: string, tool: string, params: unknown, right: KeyRight) => {
     logCall(uid, tool)
     const ctx = context(uid)
-    const result = await queryTool(tool, params, ctx)
+    const privateCall = Object.hasOwn(studioInputs, tool)
+    const result = privateCall ? studioTool(uid, right, tool, params) : await queryTool(tool, params, ctx)
+    const access =
+      tool === 'whoami' ? { right, read_only: right !== 'write', codex: await codexReady() } : {}
     return {
       ok: true,
-      data: { tool, query: params, data_as_of: new Date(ctx.dataAt).toISOString(), ...result },
+      data: {
+        tool,
+        query: privateCall ? undefined : params,
+        data_as_of: new Date(ctx.dataAt).toISOString(),
+        ...result,
+        ...access,
+      },
       meta: { access: 'local', tool },
     }
   }
-  for (const [name, , path] of tools) {
+  for (const [name, , path] of [...tools, ...studioTools]) {
     router[isPostTool(name) ? 'post' : 'get'](
       '/v1' + path.replace(/\{(\w+)\}/, ':$1'),
       async (req, res) => {
         const input = { ...req.query, ...req.body, ...req.params }
-        res.json(await run(res.locals.uid, name, input))
+        if (Object.hasOwn(studioInputs, name) && !studioAllowed(res.locals.right, name))
+          return void res.status(403).json({ ok: false, error: '请使用具备相应创作权限的密钥' })
+        res.json(await run(res.locals.uid, name, input, res.locals.right))
       },
     )
   }
   router.post('/mcp', async (req, res) => {
     const server = new McpServer({ name: 'xworkmind-local', version: '1.0.0' })
-    for (const [name, , , description] of tools)
-      server.registerTool(name, { description, inputSchema: params.shape }, async (args) => {
-        try {
-          return {
-            content: [{ type: 'text', text: JSON.stringify(await run(res.locals.uid, name, args)) }],
+    for (const [name, , , description] of [
+      ...tools,
+      ...studioTools.filter(([name]) => studioAllowed(res.locals.right, name)),
+    ])
+      server.registerTool(
+        name,
+        { description, inputSchema: studioInputs[name]?.shape ?? params.shape },
+        async (args) => {
+          try {
+            return {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify(await run(res.locals.uid, name, args, res.locals.right)),
+                },
+              ],
+            }
+          } catch (error) {
+            return { isError: true, content: [{ type: 'text', text: (error as Error).message }] }
           }
-        } catch (error) {
-          return { isError: true, content: [{ type: 'text', text: (error as Error).message }] }
-        }
-      })
+        },
+      )
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,

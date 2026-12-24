@@ -2,7 +2,6 @@ import { db } from '../store.ts'
 import { DAY, HOUR } from '../../shared/types.ts'
 import type { Scanned, Target } from './roster.ts'
 
-// A supplemental walk has its own cursor, retries and timing. It never takes an author's hourly slot.
 db.exec(`CREATE TABLE IF NOT EXISTS feed_tails (
  handle TEXT PRIMARY KEY COLLATE NOCASE, userId TEXT NOT NULL, checked INTEGER, due INTEGER,
  cursor TEXT, pages INTEGER, failures INTEGER, reason TEXT, complete INTEGER, oldest INTEGER);
@@ -44,7 +43,6 @@ export function saveTail(scan: Scanned, now: number) {
   )
 }
 export function gapCapacity(urgent: number) {
-  // One segment can take four requests. Reserve the bulk of the window for live updates.
   return Math.min(6, Math.max(2, Math.floor((36 - urgent) / 4)))
 }
 export function gapJobs(now: number, scheduled: Target[], checks = 0) {

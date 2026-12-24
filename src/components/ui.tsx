@@ -76,9 +76,10 @@ export function Fresh({ label = '数据更新于' }: { label?: string }) {
   const { pathname, search } = useLocation()
   const q = new URLSearchParams(search)
   const [busy, set] = useState(false)
+  const account = pathname.endsWith('/account') && q.get('tab') !== 'brief'
   const kind = pathname.endsWith('/signals')
     ? 'reports'
-    : pathname.endsWith('/account')
+    : account
       ? 'author'
       : pathname.endsWith('/accounts')
         ? 'profile'
@@ -91,7 +92,6 @@ export function Fresh({ label = '数据更新于' }: { label?: string }) {
             : 'recent'
   const feed = status?.queue.find((f) => f.kind === kind)
   const ongoing = status?.running?.kind === kind && status.running.target === feed?.target
-  const account = pathname.endsWith('/account')
   const lastProfile = account
     ? w.people.find((p) => p.handle.toLowerCase() === w.me.handle.toLowerCase())?.history.at(-1)?.at
     : undefined
@@ -115,31 +115,38 @@ export function Fresh({ label = '数据更新于' }: { label?: string }) {
     poolStatus &&
     (!status.publicHeartbeat || status.now - status.publicHeartbeat > 240000)
   )
+  const off = status?.masterEnabled === false
+  const searchFeed =
+    !poolStatus && status?.masterEnabled && status.enabled && !status.paused && w.providers.grok
+      ? feed
+      : undefined
   const state = disconnected
     ? '服务未连接'
-    : !w.me.id
-      ? '自动刷新'
-      : cooling || (timelinesPaused && detailsPaused)
-        ? '作者池冷却中'
-        : timelinesPaused
-          ? '作者时间线暂停'
-          : detailsPaused
-            ? '单帖回访暂停'
-            : delayed
-              ? '等待作者池更新'
-              : poolStatus
-                ? '作者池运行中'
-                : status?.paused
-                  ? '保护暂停'
-                  : ongoing
-                    ? '正在采集…'
-                    : feed?.queued
-                      ? '已排队'
-                      : status?.enabled && feed
-                        ? (feed.due > status.now ? t('下次') + ' ' : '') + jobTime(status, feed)
-                        : status && !status.enabled && w.providers.grok
-                          ? '开启自动采集'
-                          : '本地数据'
+    : off
+      ? '采集已关闭'
+      : !w.me.id
+        ? '自动刷新'
+        : cooling || (timelinesPaused && detailsPaused)
+          ? '作者池冷却中'
+          : timelinesPaused
+            ? '作者时间线暂停'
+            : detailsPaused
+              ? '单帖回访暂停'
+              : delayed
+                ? '等待作者池更新'
+                : poolStatus
+                  ? '作者池运行中'
+                  : status?.enabled && status.paused
+                    ? '保护暂停'
+                    : ongoing
+                      ? '正在采集…'
+                      : feed?.queued
+                        ? '已排队'
+                        : status?.enabled && feed
+                          ? (feed.due > status.now ? t('下次') + ' ' : '') + jobTime(status, feed)
+                          : status && !status.enabled && w.providers.grok
+                            ? '开启自动采集'
+                            : '本地数据'
   const link = !w.me.id
     ? '/methodology/rankings'
     : status && feed
@@ -164,8 +171,7 @@ export function Fresh({ label = '数据更新于' }: { label?: string }) {
     set(true)
     try {
       if (poolStatus && account) await control('priority', { handle: w.me.handle })
-      else if (poolStatus) await reload()
-      else if (feed && status && w.providers.grok && !status.paused) await control('run', { key: feed.key })
+      else if (searchFeed) await control('run', { key: searchFeed.key })
       else await reload()
     } catch (e) {
       notify((e as Error).message)
@@ -192,31 +198,35 @@ export function Fresh({ label = '数据更新于' }: { label?: string }) {
         <i
           className={
             'collection-dot ' +
-            (disconnected || cooling || delayed || (!poolStatus && status?.paused) || stale
-              ? 'warn'
-              : w.me.id && !status?.enabled && !poolStatus
-                ? 'off'
-                : '')
+            (off
+              ? 'off'
+              : disconnected ||
+                  cooling ||
+                  delayed ||
+                  (!poolStatus && status?.enabled && status.paused) ||
+                  stale
+                ? 'warn'
+                : w.me.id && !status?.enabled && !poolStatus
+                  ? 'off'
+                  : '')
           }
         />
         {t(state)}
       </A>
       <button
         className="icon"
-        disabled={busy || ongoing || feed?.queued}
+        disabled={busy || (!!searchFeed && (ongoing || searchFeed.queued))}
         title={t(
-          poolStatus
-            ? account
-              ? '检查时间线'
-              : '刷新页面'
-            : feed
+          poolStatus && account
+            ? '检查时间线'
+            : searchFeed
               ? '立即采集此来源 · 使用订阅内额度'
               : '刷新页面',
         )}
-        aria-label={t(poolStatus ? (account ? '检查时间线' : '刷新页面') : feed ? '立即采集' : '刷新页面')}
+        aria-label={t(poolStatus && account ? '检查时间线' : searchFeed ? '立即采集' : '刷新页面')}
         onClick={requestNow}
       >
-        <RefreshCw size={13} className={busy || ongoing ? 'spin' : ''} />
+        <RefreshCw size={13} className={busy || (searchFeed && ongoing) ? 'spin' : ''} />
       </button>
     </div>
   )
@@ -372,7 +382,6 @@ export function Avatar({ name, src, size = 28 }: { name: string; src?: string; s
         width: size,
         height: size,
         fontSize: Math.floor(size * 0.43),
-        background: 'hsl(' + ((name.charCodeAt(0) * 71) % 360) + ' 44% 90%)',
       }}
     >
       {src && !fail ? (

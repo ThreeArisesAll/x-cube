@@ -29,6 +29,7 @@ export type Book = {
   baselines?: AuthorBackfill
   feeds: Record<string, FeedState>
   running?: CollectionRun
+  cancelledRun?: string
   recent: CollectionRun[]
   attempts: Record<string, number>
   rotation: Record<string, number>

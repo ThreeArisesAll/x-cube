@@ -2,7 +2,6 @@ import { channels } from '../shared/collection.ts'
 import type { CollectionRun, Feed } from '../shared/collection.ts'
 import { HOUR } from '../shared/types.ts'
 
-// The receipt is a pre-call account-wide reading. Fractional spending is only an estimate.
 export function pacedIntervals(
   feeds: Feed[],
   runs: CollectionRun[],

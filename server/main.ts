@@ -1,12 +1,13 @@
-import { audience, currentPolicy, savePolicy } from './audience.ts'
+import { refreshRegistered } from './feed/publications.ts'
+import { currentPolicy, savePolicy } from './audience.ts'
 import { reviewArticle } from './articleRating.ts'
-import { liveBoard, rollingPosts } from './liveBoard.ts'
+import { liveBoard } from './liveBoard.ts'
 import { dailyView } from './daily.ts'
 import { authorView, insightView } from './insight.ts'
 import { liveAccounts, articleView } from './liveAccounts.ts'
 import { researchView } from './research.ts'
 import { evidenceFor } from './evidence.ts'
-import { writingMaterials, writingView, topicView } from './writing.ts'
+import { draftChecks, writingMaterials, writingTopics, writingView, topicView } from './writing.ts'
 import { personalView, cardView, peerPosts } from './personal.ts'
 import { samplesFor } from './samples.ts'
 import { selection } from '../shared/research.ts'
@@ -14,10 +15,11 @@ import { collectionView } from './collectionView.ts'
 import { exportFile } from './export.ts'
 import { startCollector } from './collector.ts'
 import { startPublicFeed } from './feed/worker.ts'
+import { guardPublicReads } from './feed/http.ts'
 import { coverageFor } from './feed/coverage.ts'
 import { badgeStats } from './feed/badges.ts'
-import { activate, syncWatchlist, feedPlan, requestTimeline } from './feed/roster.ts'
-import { guestView, publicSource } from './guest.ts'
+import { activate, syncWatchlist, feedPlan, requestTimeline, requireCollection } from './feed/roster.ts'
+import { guestView } from './guest.ts'
 import { serviceName, instance, markRunning } from './lifecycle.ts'
 import { startInboxes, setInbox, closeInboxes } from './inbox.ts'
 import express from 'express'
@@ -29,11 +31,14 @@ import {
   reviewReport,
   queueSearch,
   queueCollection,
+  recordUsage,
+  setCollectionEnabled,
   configure,
   statusFor,
   collectionHistory,
 } from './collection.ts'
 import { stateUpdates, digest, digestView } from './updates.ts'
+import { collectReplies } from './feed/replies.ts'
 import { videoRoutes } from './videos.ts'
 import { resolve } from 'node:path'
 import { existsSync } from 'node:fs'
@@ -61,10 +66,13 @@ import type { UserData } from './store.ts'
 import { aiRequest, generate, available, grok, exactPost, visibilityEvidence } from './grok.ts'
 import { breakdown, apiRouter } from './interface.ts'
 import { parseInput, parseLink } from './ingest.ts'
+import { authorOf } from '../shared/creator.ts'
+import { publicationCommand, startPublisher } from './publishing.ts'
+import { readImage } from './ideas.ts'
+import { briefSchema } from './drafts.ts'
 import { mutate, addDrafts } from './actions.ts'
-import { same, slug, DAY } from '../shared/types.ts'
-import { rankPosts } from '../shared/analytics.ts'
-import type { Group, Post } from '../shared/types.ts'
+import { same, slug } from '../shared/types.ts'
+import type { Post } from '../shared/types.ts'
 process.umask(0o077)
 const dev = process.argv.includes('--dev'),
   port = Number(process.env.PORT || 4173)
@@ -98,7 +106,12 @@ app.use((req, res, next) => {
       })
       if (req.method === 'OPTIONS') return void res.sendStatus(204)
     }
-    if (req.method === 'POST' && !req.is('application/json')) return void res.sendStatus(415)
+    if (
+      req.method === 'POST' &&
+      !req.is('application/json') &&
+      !(req.path === '/api/videos/import' && req.is('video/mp4') && req.headers['x-workspace'])
+    )
+      return void res.sendStatus(415)
   }
   next()
 })
@@ -146,31 +159,6 @@ api.get(['/public', '/public/:screen', '/public/:screen/:key'], (req, res) => {
     .parse(req.query.filter || '')
   res.json(guestView(origin, screen, key, filter))
 })
-api.get('/preview', (_, res) => {
-  const at = get<number>('meta', 'dataAt') || Date.now(),
-    group = audience(at),
-    rows = rankPosts(
-      group.select(
-        rollingPosts(at - 7 * DAY).filter(publicSource),
-        group.mode === 'auto' ? 'indexed' : 'all',
-        true,
-      ),
-      at,
-      { window: '7d' },
-    )
-  const posts = rows.slice(0, 3).map(({ id, name, handle, avatar, at, url, views, bookmarks, text }) => ({
-    id,
-    name,
-    handle,
-    avatar,
-    at,
-    url,
-    views,
-    bookmarks,
-    text: text.slice(0, 140),
-  }))
-  res.json({ at, count: new Set(rows.map((p) => p.handle)).size, posts })
-})
 api.get('/profiles', (_req, res) => {
   res.json(
     all<UserData>('user')
@@ -179,21 +167,19 @@ api.get('/profiles', (_req, res) => {
   )
 })
 api.post('/session', (req, res) => {
-  const { action, handle = '', name, invite, group } = req.body
+  const { action, handle = '', name, invite } = req.body
   if (action === 'logout') {
     signOut(res.locals.token || '')
     res.cookie(cookie, 'signed-out', { httpOnly: true, sameSite: 'strict', path: '/' })
     return void res.json({ ok: true })
   }
   const h = slug(String(handle))
-  if (group) requireThat(typeof group === 'string' && get<Group>('group', group), '小组邀请无效或已失效')
   if (invite)
     requireThat(
       all<UserData>('user').some((u) => u.me.code === invite),
       '邀请码无效或已失效',
     )
   let u = all<UserData>('user').find((p) => !p.me.browserOnly && same(p.me.handle, h))
-  const g = typeof group === 'string' ? get<Group>('group', group) : undefined
   if (!u)
     u = createProfile(
       h,
@@ -201,26 +187,16 @@ api.post('/session', (req, res) => {
         .string()
         .max(60)
         .parse(name || h),
-      {},
-      g ? user(g.leader).me.code : invite,
     )
   res.locals.login(u)
   const proof = parseLink(String(handle))
   if (proof) syncWatchlist(proof)
-  if (g) mutate(u.me.id, 'group', { action: 'join', id: g.id })
   res.json({ ok: true })
 })
 api.get('/invitation/:id', (req, res) => {
-  const group = get<Group>('group', req.params.id)
-  const author = group ? user(group.leader) : all<UserData>('user').find((u) => u.me.code === req.params.id)
+  const author = all<UserData>('user').find((u) => u.me.code === req.params.id)
   requireThat(author, '链接无效或已失效')
-  res.json({
-    name: author.me.name,
-    handle: author.me.handle,
-    group: group
-      ? { id: group.id, name: group.name, slogan: group.slogan, count: group.members.length }
-      : null,
-  })
+  res.json({ name: author.me.name, handle: author.me.handle })
 })
 api.get('/share/:id', (req, res) => {
   const s = get('share', req.params.id)
@@ -277,6 +253,12 @@ api.post('/article-rating/:id', async (req, res) => {
   res.json(await reviewArticle(id))
 })
 api.get('/coverage', (_, res) => res.json(coverageFor()))
+api.post('/collection/master', (req, res) => {
+  const { enabled } = z.object({ enabled: z.boolean() }).strict().parse(req.body)
+  setCollectionEnabled(res.locals.id, enabled)
+  publicFeed.changed()
+  res.json(statusFor(res.locals.id))
+})
 api.post('/collection/priority', (req, res) => {
   const { handle } = z
     .object({ handle: z.string().regex(/^\w{1,15}$/) })
@@ -289,6 +271,7 @@ api.post('/collection/priority', (req, res) => {
 api.post('/coverage', (req, res) => {
   requireThat(user(res.locals.id).me.owner, '只有本机管理员可以调整公开作者池')
   const { enabled } = z.object({ enabled: z.boolean() }).strict().parse(req.body)
+  if (enabled) requireCollection()
   activate(enabled)
   publicFeed.changed()
   res.json(coverageFor())
@@ -374,11 +357,7 @@ api.get('/live-accounts', (req, res) => {
   res.json(liveAccounts(res.locals.id, providers, origin, search))
 })
 api.get('/article-view', (_, res) => res.json(articleView(res.locals.id, providers, origin)))
-api.get('/personal', (req, res) =>
-  res.json(
-    personalView(res.locals.id, providers, origin, z.string().max(60).optional().parse(req.query.group)),
-  ),
-)
+api.get('/personal', (_, res) => res.json(personalView(res.locals.id, providers, origin)))
 api.get('/cards', (_, res) => res.json(cardView(res.locals.id, providers, origin)))
 api.get('/signals', (_, res) => {
   const w = personalView(res.locals.id, providers, origin)
@@ -392,6 +371,39 @@ api.get('/card-peer/:name', (req, res) => {
     .parse(req.params.name)
   res.json(peerPosts(handle, get<number>('meta', 'dataAt') || Date.now()))
 })
+api.get('/studio-image/:id', (req, res) => {
+  const { image, bytes } = readImage(user(res.locals.id), req.params.id)
+  res.type(image.type).set('Cross-Origin-Resource-Policy', 'same-origin').send(bytes)
+})
+api.post('/quote-preview', (req, res) => {
+  const link = parseLink(z.string().max(500).parse(req.body.quote))
+  const post = link && get<Post>('post', link.id)
+  res.json(
+    post && !post.unavailableAt && (same(post.handle, link!.handle) || same(link!.handle, 'i'))
+      ? { handle: post.handle, text: post.text.slice(0, 500) }
+      : null,
+  )
+})
+api.post('/reader-replies/:key', async (req, res) => {
+  requireCollection()
+  requireThat(req.headers['x-workspace'] === res.locals.id, '请先核对当前工作区')
+  res.json(await collectReplies(res.locals.id, req.params.key, req.body.more === true))
+})
+api.post('/publication-read/:key', async (req, res) => {
+  requireCollection()
+  await refreshRegistered(res.locals.id, req.params.key)
+  res.json({ ok: true })
+})
+api.post('/draft-check/:key', (req, res) => {
+  const { kind, alternatives } = z
+    .object({
+      kind: z.enum(['match', 'original']),
+      alternatives: z.array(z.string().max(10000)).max(3).optional(),
+    })
+    .parse(req.body)
+  res.json(draftChecks(res.locals.id, req.params.key, kind, alternatives))
+})
+api.get('/writing-topics', (_, res) => res.json(writingTopics(res.locals.id)))
 api.get('/writing-view', (req, res) =>
   res.json(
     writingView(res.locals.id, providers, origin, z.string().max(1600).optional().parse(req.query.filter)),
@@ -470,13 +482,24 @@ api.get('/sync', (req, res) => {
   const since = z.coerce.number().int().nonnegative().parse(req.query.since)
   res.json(syncFor(res.locals.id, providers, origin, since))
 })
+api.post('/publish/:key', (req, res) => {
+  requireThat(req.headers['x-workspace'] === res.locals.id, '请先刷新并核对当前工作区')
+  res.json({ delivery: publicationCommand(res.locals.id, req.params.key, req.body) })
+})
 api.post('/action/:op', (req, res) => {
   const { id } = res.locals
   if (req.params.op === 'draft-new') {
-    res.json({ result: addDrafts(id, [req.body.text], '手写草稿', req.body.source), ok: true })
+    res.json({
+      result: addDrafts(id, [req.body.text], '手写草稿', req.body.source, req.body.brief),
+      ok: true,
+    })
     return
   }
   const result = mutate(id, req.params.op, req.body)
+  if (req.params.op === 'creator' || (req.params.op === 'prefs' && 'trackWorks' in req.body)) {
+    syncWatchlist()
+    if (feedPlan().enabled) publicFeed.changed()
+  }
   if (req.params.op === 'watch') {
     syncWatchlist(req.body.remove ? null : parseLink(String(req.body.handle)))
     if (feedPlan().enabled) publicFeed.changed()
@@ -502,17 +525,6 @@ api.post('/share', (req, res) => {
   put('share', key, { image, title, name: me.name, handle: me.handle, at: Date.now(), code: me.code })
   res.json({ key })
 })
-api.get('/review', (_, res) => {
-  requireThat(user(res.locals.id).me.owner, '仅限管理员')
-  res.json({
-    submissions: all<UserData>('user').flatMap((u) =>
-      u.rewards
-        .filter((r) => r.status === '待审核')
-        .map((r) => ({ ...r, user: u.me.id, handle: u.me.handle })),
-    ),
-    reports: all('report'),
-  })
-})
 api.post('/import', (req, res) => {
   const u = user(res.locals.id)
   const data = parseInput(z.string().max(22000000).parse(req.body.content), u.me.handle)
@@ -520,6 +532,7 @@ api.post('/import', (req, res) => {
   res.json(ingest(data, data.posts.length && data.posts[0].source === 'CSV' ? 'CSV' : '数据导入'))
 })
 api.post('/update-post', async (req, res) => {
+  requireCollection()
   const url = z.string().max(500).parse(req.body.url)
   const post = await exactPost(url)
   const last = get<Post>('post', post.id!)
@@ -541,6 +554,7 @@ api.post('/update-post', async (req, res) => {
   res.json(ingest({ posts: [data] }, 'X Search'))
 })
 api.post('/visibility', async (_, res) => {
+  requireCollection()
   const id = res.locals.id
   const evidence = await visibilityEvidence(user(id).me.handle)
   const u = user(id)
@@ -581,26 +595,35 @@ api.post('/collection/search', (req, res) => {
   void collector.tick()
   res.status(202).json({ ...statusFor(res.locals.id), queued })
 })
-api.get('/usage', async (_, res) => res.json(await grok('check')))
+api.get('/usage', async (_, res) => {
+  const receipt = await grok('check')
+  recordUsage(res.locals.id, receipt)
+  res.json(receipt)
+})
 api.post('/generate', async (req, res) => {
   const id = res.locals.id,
     body = aiRequest.parse(req.body),
-    { me } = user(id)
+    { me, creator, prefs } = user(id)
+  body.provider ??= prefs.writer || 'grok'
+  const brief = briefSchema.optional().parse(req.body.brief)
   if (body.op === 'breakdown') {
     const p = body.ref && get<Post>('post', body.ref)
     requireThat(p, '找不到素材')
-    res.json({ result: await breakdown(p) })
+    res.json({ result: await breakdown(p, body.provider), provider: body.provider })
     return
   }
   const posts = writingMaterials(
-    me.handle,
+    authorOf({ me, creator }),
     [body.ref, ...(body.examples || [])],
     get<number>('meta', 'dataAt') || Date.now(),
     body.op === 'write' || body.op === 'voice',
   )
-  const result = await generate(body, { me, posts })
-  const drafts = body.op === 'write' ? addDrafts(id, result as string[], '起草', body.ref) : undefined
-  res.json({ result, drafts })
+  const result = await generate(body, { me, posts, creator })
+  const drafts =
+    body.op === 'write' && req.body.alternative !== true
+      ? addDrafts(id, result as string[], '起草', body.ref, brief)
+      : undefined
+  res.json({ result, drafts, provider: body.provider })
 })
 app.use('/api', api)
 app.use('/api', (_req, res) => res.status(404).json({ error: '未找到请求路径' }))
@@ -634,15 +657,19 @@ if (dev) {
     res.set('Cache-Control', 'no-cache').sendFile(dir + '/index.html')
   })
 }
+let stopPublisher: (() => void) | undefined
 const server = app.listen(port, '127.0.0.1', () => {
   markRunning(dataDir, port)
   stateUpdates((id, kind) => digestView(id, providers, origin, kind))
   startInboxes()
+  guardPublicReads(requireCollection)
   collector = startCollector()
   publicFeed = startPublicFeed()
+  stopPublisher = startPublisher()
   console.log('X 创意工坊 · 本机工作区 ' + origin + '/zh-CN')
 })
 function stop() {
+  stopPublisher?.()
   collector?.close()
   publicFeed?.close()
   closeInboxes()

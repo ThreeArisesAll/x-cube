@@ -1,7 +1,6 @@
 import type { Page } from './parse.ts'
 import { DAY, HOUR } from '../../shared/types.ts'
-// Remember the exact page that delivered each original, not an inferred cursor.
-// Only use cursors from this process and the same account and timeline route.
+
 type SeenPage = { userId: string; cursor?: string; ids: string[]; at: number }
 const pages = new Map<string, SeenPage>()
 let sweepAt = 0

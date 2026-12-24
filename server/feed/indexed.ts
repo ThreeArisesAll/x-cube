@@ -4,8 +4,6 @@ import { original, isChinese } from '../../shared/analytics.ts'
 import { relatedWords } from '../../shared/radar.ts'
 import type { IndexHit } from '../../shared/audience.ts'
 
-// Discrete public corpus searches, separate from the X Search receipts.
-// No model output, authors, rank labels or reference site input.
 export function indexedCandidates(posts: Iterable<Post>, at: number) {
   const rows: IndexHit[] = []
   const seen = new Set<string>()

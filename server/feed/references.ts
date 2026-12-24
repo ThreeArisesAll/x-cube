@@ -79,8 +79,6 @@ export async function verifyReferences(
     const time = snowflake(ref.id)
     if (!Number.isFinite(time) || time < from || time > to) continue
     if (kind !== 'profile') {
-      // No model-supplied timestamps. The canonical status must independently
-      // validate its ID, author and both publication timestamps below.
       if (entry.length !== 1) continue
     } else {
       if (
@@ -102,8 +100,6 @@ export async function verifyReferences(
     }
     refs.set(ref.id, ref)
   }
-  // A missing author in a search batch can have a known public status. Validate
-  // it independently, with at most one lookup per target and no repeated search.
   const local = new Set<string>()
   if (kind === 'profile' && profileLinks?.length) {
     const missing = new Set(names)

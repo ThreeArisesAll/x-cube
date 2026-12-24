@@ -193,6 +193,13 @@ function confirmedRelation(p: z.infer<typeof status>, now: number): Post['relati
     throw new ValidationIssue('回复或转帖缺少可核对的父帖')
   }
 }
+function replyEvidence(p: z.infer<typeof status>, now: number) {
+  try {
+    return confirmedRelation(p, now)
+  } catch {
+    return undefined
+  }
+}
 export function matchesArticle(p: Post, overseas: boolean) {
   return p.form === '长文' && !!p.title && p.type === '原创' && (p.region === 'overseas') === overseas
 }
@@ -200,7 +207,6 @@ export function measurePost(raw: unknown, stored: Post, now = Date.now()) {
   const p = confirmedStatus(raw, stored.id, stored.handle, now)
   if (stored.at !== snowflake(p.id)) throw new ValidationIssue('链接或发帖时间不符')
   const relation = confirmedRelation(p, now)
-  // A search result has no verified native body or language. Parse it as a first observation.
   if (stored.source === 'X Search') {
     const identity = { id: p.author.id, handle: p.author.screen_name }
     const page = parseTimeline({ code: 200, results: [p] }, identity, now, stored.at, {
@@ -217,8 +223,6 @@ export function measurePost(raw: unknown, stored: Post, now = Date.now()) {
   const m = counters(p)
   if (m.views == null) throw new ValidationIssue('没有有效浏览量')
   const quote = quotedStatus(p, stored.at)
-  // Language and media context were evaluated on the public timeline, which includes sibling posts.
-  // The detail request updates verified readings without reclassifying a media-only post in isolation.
   return normalized(
     {
       ...stored,
@@ -302,13 +306,11 @@ export function parseTimeline(
     const p = parsed.data,
       a = p.author
     if (p.reposted_by) {
-      // A page of retweets may still lead to older originals. Never use their original time as this author's cutoff.
       observed.add('rt:' + p.id)
       drop.reposts++
       continue
     }
     if (a.id !== expected.id) {
-      // Suggested authors need their own timeline check. Context never enters this author's result.
       if (
         !same(a.screen_name, expected.handle) &&
         !p.replying_to &&
@@ -387,14 +389,12 @@ export function parseTimeline(
       drop.replies++
       continue
     }
-    // Older originals sometimes arrive in the same page. Keep them apart from rolling counts.
     if (published < from && (!options.history || published < now - 30 * DAY || count(p.views) == null)) {
       drop.outside++
       continue
     }
     const media = p.media?.videos?.length ? '视频' : p.media?.photos?.length ? '图片' : undefined
     const short = content.replace(/https?:\/\/\S+|[@#]\w+/g, '').trim()
-    // Unclassifiable media-only posts need Chinese evidence from the same author.
     const unclassified =
       (!p.lang || p.lang === 'und' || p.lang === 'zxx') &&
       isChinese(short) &&
@@ -420,6 +420,7 @@ export function parseTimeline(
           ...counters(p),
           form: article ? '长文' : media || '纯文字',
           type: p.replying_to ? '回复' : p.quote ? '引用' : '原创',
+          relation: p.replying_to ? replyEvidence(p, now) : undefined,
           region: !chinese && !unclassified ? 'overseas' : 'zh',
           quoted: ref ? { handle: ref.author.screen_name, id: ref.id } : undefined,
           mentions: [
@@ -449,8 +450,6 @@ export function parseTimeline(
       invalid++
     }
   }
-  // Post rankings use Chinese content. Account rankings also need the author's
-  // foreign originals, even on a page where the Chinese evidence appears last.
   const admitted = hasChinese || options.active || options.tracked
   if (hasChinese || options.active) for (const p of uncertain) posts.set(p.id, p)
   else {
@@ -475,4 +474,50 @@ export function parseTimeline(
     next: body.cursor?.bottom || undefined,
     hasChinese,
   }
+}
+
+export function conversationPage(raw: unknown, root: Post, known: Map<string, string>, now = Date.now()) {
+  const value = single
+    .extend({
+      thread: z.array(z.unknown()).max(1000).nullish(),
+      replies: z.array(z.unknown()).max(1000).nullish(),
+      cursor: z.object({ bottom: z.string().max(4096).nullish() }).nullish(),
+    })
+    .parse(raw)
+  const source = confirmedStatus(value, root.id, root.handle, now)
+  if (source.reposted_by || source.replying_to) throw new ValidationIssue('请从本人原创或引用打开讨论')
+  const parents = new Map(known)
+  parents.set(root.id, root.handle)
+  const rows: Post[] = []
+  const candidates = new Map<string, z.infer<typeof status>>()
+  for (const input of [...(value.thread || []), ...(value.replies || [])]) {
+    const result = status.safeParse(input)
+    if (!result.success) continue
+    const p = result.data
+    if (!checkIdentity(p, now) || p.id === root.id || p.reposted_by || !p.replying_to) continue
+    candidates.set(p.id, p)
+  }
+  for (const p of [...candidates.values()].sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1))) {
+    const relation = replyEvidence(p, now)
+    if (!relation?.parent || !same(parents.get(relation.parent) || '', relation.handle)) continue
+    if (parents.has(p.id) && !same(parents.get(p.id)!, p.author.screen_name)) continue
+    const text = clean(p.text).slice(0, 6000)
+    if (!text) continue
+    const post = normalized(
+      {
+        id: p.id,
+        handle: p.author.screen_name,
+        text,
+        at: snowflake(p.id),
+        type: '回复',
+        relation,
+        ...counters(p),
+      },
+      sourceName,
+      now,
+    )
+    rows.push(post)
+    parents.set(p.id, post.handle)
+  }
+  return { rows, cursor: value.cursor?.bottom || undefined, received: candidates.size }
 }

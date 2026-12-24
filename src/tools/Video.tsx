@@ -1,7 +1,8 @@
+import { readScenes } from '../../shared/formats'
 import { t } from '../core'
 import { useEffect, useState } from 'react'
 import { Film, Play, Download, Image, Sparkles, Clock } from 'lucide-react'
-import { useApp, useLocal, request, useJob, dateKey, clock, notify } from '../core'
+import { A, useApp, useLocal, request, useJob, dateKey, clock, notify } from '../core'
 import { Box, Button, Tag, Meter, Fold, Segments } from '../components/ui'
 import { ToolIntro, ToolFooter } from './Tools'
 import { Controls } from './Writing'
@@ -34,28 +35,7 @@ export default function Video({ id }: { id: string }) {
   }, [pending])
   function submit() {
     run(async () => {
-      let scenes
-      if (mode === 'manual') {
-        scenes = lines
-          .split('\n')
-          .filter((x) => x.trim())
-          .map((row) => {
-            const [title, rest] = row.split(/[|｜]/)
-            return {
-              title,
-              steps: (rest || '')
-                .split(/[，,→]/)
-                .map((t) => t.trim())
-                .filter(Boolean),
-            }
-          })
-        if (
-          scenes.length < 2 ||
-          scenes.length > 5 ||
-          scenes.some((s) => !s.title || s.steps.length < 2 || s.steps.length > 6)
-        )
-          throw Error('需要 2–5 行章节，每行输入标题和 2–6 个步骤。')
-      }
+      const scenes = mode === 'manual' ? readScenes(lines) : undefined
       await request('videos', {
         text: text.trim() || scenes?.[0]?.title,
         ratio: ratio.split(' ')[0],
@@ -117,7 +97,7 @@ export default function Video({ id }: { id: string }) {
                   ? t('脚本由 SuperGrok 按文字说明编写，使用订阅内额度。')
                   : t('按你写的步骤绘制，不调用 AI。')}
               </li>
-              <li>{t('排队时可离开本页，成片保留 24 小时。')}</li>
+              <li>{t('排队时可离开本页，未关联短片保留 24 小时，已关联短片随稿保留。')}</li>
             </ul>
             <Button
               size="big"
@@ -147,7 +127,7 @@ export default function Video({ id }: { id: string }) {
       <div className="stack-lg" style={{ marginTop: 24 }}>
         <Box
           icon={Clock}
-          title={t('最近的短片（24 小时内）')}
+          title={t('短片与已关联视频')}
           extra={
             <button className="small link" onClick={refresh}>
               {t('刷新')}
@@ -194,6 +174,30 @@ export default function Video({ id }: { id: string }) {
                           <Download />
                           {t('下载 MP4')}
                         </a>
+                        {w.drafts.some((d) => d.parts?.some((p) => p.video === v.id)) ? (
+                          w.drafts
+                            .filter((d) => d.parts?.some((p) => p.video === v.id))
+                            .map((d) => (
+                              <A key={d.id} className="link small" to={'/drafts?draft=' + d.id}>
+                                {t('已关联')} · {d.text.slice(0, 36)} ↗
+                              </A>
+                            ))
+                        ) : (
+                          <Button
+                            tone="danger"
+                            size="sm"
+                            onClick={() =>
+                              window.confirm(t('删除这条未关联的视频？')) &&
+                              run(async () => {
+                                await request('videos/remove', { id: v.id })
+                                await refresh()
+                                await reload()
+                              })
+                            }
+                          >
+                            删除视频
+                          </Button>
+                        )}
                         {v.chapters.map((title, i) => (
                           <a key={i} download className="btn" href={base + (i + 1) + '.png?download=1'}>
                             <Image />

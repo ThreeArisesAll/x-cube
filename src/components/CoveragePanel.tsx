@@ -4,6 +4,7 @@ import { Network, Pause, Play, RefreshCw, ChevronRight, ArrowUpRight } from 'luc
 import { A, integer, md, clock, request, useApp, useJob, t, message } from '../core'
 import { Tag, Box, Button, Busy, Modal } from './ui'
 import type { Coverage, LeaderSnapshot } from '../../shared/coverage'
+import { useCollection } from '../collection'
 import './coverage.css'
 
 const variants = {
@@ -18,6 +19,9 @@ const variants = {
   expanded: '扩展库',
 }
 export function CoveragePanel() {
+  const { status, refresh: refreshStatus } = useCollection()
+  const enabled = status?.publicFeed
+  const configured = status?.publicConfigured
   const { w } = useApp(),
     [info, set] = useState<Coverage>(),
     [offline, fail] = useState(false)
@@ -48,10 +52,10 @@ export function CoveragePanel() {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', poll)
     }
-  }, [refresh])
+  }, [refresh, enabled])
   if (!info)
     return (
-      <Box title="公开作者池" id="collection" icon={Network}>
+      <Box title="公开作者池" id="public-feed" icon={Network}>
         {offline ? (
           <Button size="sm" onClick={refresh}>
             重新连接
@@ -65,11 +69,11 @@ export function CoveragePanel() {
   const cooling = !!plan.cooldown && plan.cooldown > now
   const timelinesPaused = (plan.timelineUntil ?? 0) > now
   const detailsPaused = (plan.detailsUntil ?? 0) > now
-  const live = plan.enabled && !cooling && !timelinesPaused && !detailsPaused && !offline
-  const lag = plan.enabled && (!plan.heartbeat || now - plan.heartbeat > 4 * 60000)
+  const live = enabled && !cooling && !timelinesPaused && !detailsPaused && !offline
+  const lag = enabled && (!plan.heartbeat || now - plan.heartbeat > 4 * 60000)
   const state = offline
     ? '连接中断'
-    : !plan.enabled
+    : !enabled
       ? '已暂停'
       : cooling || (timelinesPaused && detailsPaused)
         ? '冷却中'
@@ -90,7 +94,7 @@ export function CoveragePanel() {
         : message('{0} 分钟', (ms / 60000).toFixed(1))
   return (
     <Box
-      id="collection"
+      id="public-feed"
       title="公开作者池"
       icon={Network}
       className="coverage-panel"
@@ -105,15 +109,17 @@ export function CoveragePanel() {
             <Button
               size="sm"
               busy={busy}
+              disabled={!status?.masterEnabled}
               onClick={() =>
                 run(async () => {
-                  const next = await request<Coverage>('coverage', { enabled: !plan.enabled })
+                  const next = await request<Coverage>('coverage', { enabled: !configured })
                   set(next)
+                  await refreshStatus()
                 })
               }
             >
-              {plan.enabled ? <Pause /> : <Play />}
-              {t(plan.enabled ? '暂停作者池' : '启动作者池')}
+              {configured ? <Pause /> : <Play />}
+              {t(!status?.masterEnabled ? '总开关已关闭' : configured ? '暂停作者池' : '启动作者池')}
             </Button>
           )}
         </div>

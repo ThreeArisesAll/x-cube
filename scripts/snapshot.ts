@@ -13,7 +13,6 @@ import { rankPosts, measuredSurge } from '../shared/analytics.ts'
 import { archiveData, readArchive } from '../shared/archive.ts'
 import { parseInput, parseLink, snowflake } from '../server/ingest.ts'
 
-// Only public posts. A single read transaction gives all validation passes the same cutoff.
 const root = resolve(process.env.WORKSHOP_DATA || 'data')
 const src = new DatabaseSync(join(root, 'workshop.sqlite'), { readOnly: true })
 src.exec('BEGIN')
@@ -75,7 +74,6 @@ assert.equal(items.length, new Set(items.map((p) => p.id)).size, '帖子编号�
 const profiles = new Map<string, Person>()
 const read = src.prepare("SELECT value FROM docs WHERE collection='person' AND id=?")
 for (const p of items) {
-  // A locally supplied manuscript may have the same post ID as a public record.
   if (!p.articleReadAt) delete p.article
   const url = parseLink(p.url)
   assert.ok(url && url.id === p.id && same(url.handle, p.handle), '原帖链接与作者不一致')

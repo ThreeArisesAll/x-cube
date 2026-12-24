@@ -4,22 +4,22 @@ import type { CollectionStatus, FeedState } from '../shared/collection'
 import { channels } from '../shared/collection'
 import { request, useApp, notify, t, clock, md, dateKey } from './core'
 
+type CollectionCommand =
+  | 'master'
+  | 'priority'
+  | 'settings'
+  | 'run'
+  | 'backfill'
+  | 'search'
+  | 'baselines'
+  | 'review'
+  | 'timeline'
+  | 'inbox'
 type CollectionContextValue = {
   status?: CollectionStatus
   disconnected: boolean
-  control: (
-    cmd:
-      | 'priority'
-      | 'settings'
-      | 'run'
-      | 'backfill'
-      | 'search'
-      | 'baselines'
-      | 'review'
-      | 'timeline'
-      | 'inbox',
-    body?: object,
-  ) => Promise<void>
+  switching: boolean
+  control: (cmd: CollectionCommand, body?: object) => Promise<void>
   refresh: () => Promise<void>
 }
 const CollectionContext = createContext<CollectionContextValue>(null!)
@@ -28,6 +28,7 @@ export const useCollection = () => useContext(CollectionContext)
 export function CollectionProvider({ children, publicData }: { children: ReactNode; publicData: boolean }) {
   const { w, reload } = useApp()
   const [status, store] = useState<CollectionStatus>()
+  const [switching, setSwitching] = useState(false)
   const [disconnected, fail] = useState(false)
   const version = useRef(w.revision),
     reading = useRef(false),
@@ -89,21 +90,15 @@ export function CollectionProvider({ children, publicData }: { children: ReactNo
     lastNotification.current = a?.id
   }, [w.alerts, w.prefs.notifications])
   const control = useCallback(
-    async (
-      cmd:
-        | 'priority'
-        | 'settings'
-        | 'run'
-        | 'backfill'
-        | 'search'
-        | 'baselines'
-        | 'review'
-        | 'timeline'
-        | 'inbox',
-      body: object = {},
-    ) => {
-      const result = await request<CollectionStatus & { queued?: number }>('collection/' + cmd, body)
-      store(result)
+    async (cmd: CollectionCommand, body: object = {}) => {
+      if (cmd === 'master') setSwitching(true)
+      const result = await request<CollectionStatus & { queued?: number }>(
+        'collection/' + cmd,
+        body,
+      ).finally(() => {
+        if (cmd === 'master') setSwitching(false)
+      })
+      store((prev) => (!prev || result.now >= prev.now ? result : prev))
       fail(false)
       if (cmd === 'settings' || cmd === 'review') await reload()
       if (cmd === 'priority') notify('已安排检查公开时间线')
@@ -123,7 +118,7 @@ export function CollectionProvider({ children, publicData }: { children: ReactNo
     [reload],
   )
   return (
-    <CollectionContext.Provider value={{ status, disconnected, refresh, control }}>
+    <CollectionContext.Provider value={{ status, disconnected, switching, refresh, control }}>
       {children}
     </CollectionContext.Provider>
   )
@@ -142,6 +137,7 @@ export function feedName(item: { kind: keyof typeof channels; target: string }) 
 export function jobTime(status: CollectionStatus, feed: FeedState) {
   if (status.running && status.running.kind === feed.kind && status.running.target === feed.target)
     return t('采集中')
+  if (!status.masterEnabled) return t('已关闭')
   if (status.paused) return t('保护暂停')
   if (feed.queued) return t('已排队')
   if (!status.enabled) return t('已关闭')

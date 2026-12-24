@@ -1,28 +1,29 @@
-import { t } from '../core'
-import { A, useTitle } from '../core'
+import { A, t, useTitle } from '../core'
 import { Box, Tag, Fold, Next } from '../components/ui'
 import { Languages, Download, Globe, PenLine, Eye } from 'lucide-react'
-import { languages } from '../tools/catalog'
+import { languages, studioToolsUrl } from '../tools/catalog'
 import { ToolFooter, ToolIcon } from '../tools/Tools'
-import { catalog } from '../tools/catalog'
 export default function Polyglot() {
   useTitle('X Polyglot')
   return (
     <div className="stack-lg">
       <div className="line">
-        <ToolIcon item={catalog[11]} />
+        <ToolIcon id="polyglot" />
         <b>X Polyglot</b>
-        <Tag tone="pink">{t('火爆')}</Tag>
+        <span className="grow" />
+        <A className="link small" to={studioToolsUrl}>
+          {t('回到运营工具')}
+        </A>
       </div>
       <div className="cols-2">
         <div className="stack-lg" style={{ paddingBlock: '30px' }}>
-          <span className="muted">{t('Chrome 与 Firefox · 本地版 v1.0.0')}</span>
+          <span className="muted">{t('Chrome 与 Firefox · 本地版 v1.2.0')}</span>
           <h1 style={{ fontSize: 'clamp(30px,3vw,50px)', lineHeight: 1.25 }}>
-            {t('英文号不离 X，中文号一键改写去 AI 味')}
+            {t('看到值得写的内容，随手收进创作库')}
           </h1>
           <p className="base muted">
             {t(
-              '只给公开时间线的帖子正文加双语入口。写作时可以按需翻译、改写、去掉套话，确认后再复制或填回输入框。',
+              '右键收集网页、选中文字与图片。打开 X 公开帖可收藏评论、收集已加载的同作者连续串推、核对相关旧作并追加到草稿。',
             )}
           </p>
           <div className="actions">
@@ -36,14 +37,14 @@ export default function Polyglot() {
             </a>
           </div>
           <div className="actions">
-            <Next to="/mcp#connect">{t('生成本机密钥')}</Next>
+            <Next to="/settings?tab=mcp#connect">{t('生成本机密钥')}</Next>
             <Next to="/tools/rewrite-text">{t('试用网页改写')}</Next>
           </div>
         </div>
         <div
           style={{
             padding: 'clamp(16px,4vw,46px)',
-            background: 'linear-gradient(145deg,var(--soft),var(--aqua))',
+            background: 'var(--paper)',
             borderRadius: 16,
           }}
         >
@@ -94,17 +95,17 @@ export default function Polyglot() {
           </li>
           <li>
             {t('在')}{' '}
-            <A to="/mcp#connect" className="link">
+            <A to="/settings?tab=mcp#connect" className="link">
               MCP / CLI
             </A>{' '}
-            {t('生成一个本地密钥，填入扩展弹窗，选择目标语言后检查连接。')}
+            {t('翻译和改写使用普通密钥。收藏请单独创建带创作写入权限的密钥，填入扩展弹窗，检查连接。')}
           </li>
           <li>{t('刷新 X 网页，按正文下的翻译入口使用。每次最多 5,000 字。确认前请核对链接与数字。')}</li>
         </ol>
       </Box>
       <Fold title={t('数据处理与权限')}>
         {t(
-          '只有点击功能后才会把选中的正文送给本机服务与 SuperGrok 订阅助手。密钥在本机扩展存储中。没有第三方 API、网站登录令牌和自动发布功能。X 页面结构变化可能影响按钮定位，扩展暂未提交到应用商店。',
+          '点击右键菜单后才按需读取当前网页。预览会在本机查找相关作品，确认后保存素材。跨域原图读取失败时仅保留来源。可选本机 Codex 或 SuperGrok 订阅处理翻译和改写，扩展不会读取 X 登录令牌或自动发布。',
         )}
       </Fold>
       <ToolFooter />

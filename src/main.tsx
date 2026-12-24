@@ -10,8 +10,6 @@ import {
   request,
   notify,
   Notices,
-  lang,
-  OnRoute,
   initLanguage,
   errText,
   useJob,
@@ -22,22 +20,17 @@ import { Box, Button, Busy, Header } from './components/ui'
 import './styles/base.css'
 import './styles/shell.css'
 import './components/collection.css'
-import Home from './pages/Home'
 import { CollectionProvider } from './collection'
-import { Guest, Shared, InviteNote } from './pages/Public'
+import { Shared, InviteNote } from './pages/Public'
 const Studio = lazy(() => import('./pages/Studio'))
 const Rankings = lazy(() => import('./pages/Rankings'))
 const Details = lazy(() => import('./pages/Details'))
 const Account = lazy(() => import('./pages/Account'))
 const Radar = lazy(() => import('./pages/Radar'))
-const Prompts = lazy(() => import('./pages/Prompts'))
 const Tools = lazy(() => import('./tools/Tools'))
 const TextEditor = lazy(() => import('./tools/TextEditor'))
 const TemplateWall = lazy(() => import('./tools/TemplateWall'))
-const Mcp = lazy(() => import('./pages/Mcp'))
 const Polyglot = lazy(() => import('./pages/Polyglot'))
-const Groups = lazy(() => import('./pages/Groups'))
-const Community = lazy(() => import('./pages/Community'))
 const Settings = lazy(() => import('./pages/Settings'))
 const Docs = lazy(() => import('./pages/Docs'))
 function Login() {
@@ -47,7 +40,7 @@ function Login() {
   const { busy, error, run } = useJob()
   const loc = useLocation(),
     params = new URLSearchParams(loc.search)
-  const code = params.get('invite') || params.get('group') || ''
+  const code = params.get('invite')
   useEffect(() => {
     request<typeof handles>('profiles').then(set)
   }, [])
@@ -56,19 +49,11 @@ function Login() {
       await request('session', {
         handle: h,
         name,
-        invite: params.get('invite'),
-        group: params.get('group'),
+        invite: code,
       })
       localStorage.setItem('xw.sessionChanged', String(Date.now()))
-      location.replace(
-        local(
-          params.has('group')
-            ? '/groups/' + params.get('group')!
-            : params.get('next')?.match(/^\/[a-z]/)
-              ? params.get('next')!
-              : '/',
-        ),
-      )
+      const next = params.get('next')
+      location.replace(local(next?.match(/^\/[a-z]/) ? next : '/studio'))
     })
   }
   return (
@@ -125,9 +110,11 @@ function pageRequest(pathname: string, search: string) {
   if (entry) return 'entry/' + entry[1]
   const daily = dailyRoute(part, search)
   if (daily) return 'daily-board/' + daily.kind + '?filter=' + encodeURIComponent(daily.filter)
-  if (part === '') return 'research/brief'
+  if (part === 'account' && q.get('tab') === 'alerts') return 'personal'
+  if (part === 'account' && q.get('tab') === 'brief') return 'research/brief'
   if (part === 'drafts') return 'writing-view'
-  if (part === 'studio') return 'writing-view?filter=' + encodeURIComponent(search)
+  if (part === 'studio')
+    return q.get('tab') === 'tools' ? 'personal' : 'writing-view?filter=' + encodeURIComponent(search)
   if (part.startsWith('radar/topics/')) {
     const topic = part.slice('radar/topics/'.length)
     try {
@@ -168,22 +155,24 @@ function pageRequest(pathname: string, search: string) {
   if (part === 'rankings/accounts') return 'live-accounts?filter=' + encodeURIComponent(search)
   if (/^rankings\/articles(?:\/\d+)?$/.test(part)) return 'article-view'
   if (part === 'settings' || part === 'watchlist') return 'collection-view'
-  if (part === 'mcp') return 'collection-view'
-  if (/^groups\/[a-z0-9]{20}$/i.test(part)) return 'personal?group=' + part.split('/')[1]
   return 'personal'
 }
 function App() {
+  const { pathname } = useLocation()
+  if (/^\/(?:(?:zh-CN|zh-TW|en)\/?)?$/.test(pathname)) return <Navigate to={local('/studio')} replace />
+  return <Workspace />
+}
+function Workspace() {
   const loc = useLocation()
   const [signedIn, setSignedIn] = useState<boolean>()
   const screen = pageRequest(loc.pathname, loc.search)
-  const landing = loc.pathname === '/' || /^\/(zh-CN|zh-TW|en)\/?$/.test(loc.pathname)
-  const open = !landing && !loc.pathname.endsWith('/login') && !/^\/(s|g|i)\//.test(loc.pathname)
+  const open = !loc.pathname.endsWith('/login') && !/^\/(s|i)\//.test(loc.pathname)
   const route = signedIn === false ? 'public' : screen
   const scope = useRef(route)
   const loaded = useRef('')
   scope.current = route
   const isLogin = loc.pathname.endsWith('/login')
-  const invite = loc.pathname.match(/^\/(i|g)\/([a-z0-9]+)$/i)
+  const invite = loc.pathname.match(/^\/i\/([a-z0-9]+)$/i)
 
   const [w, set] = useState<Workshop>(),
     [error, fail] = useState('')
@@ -245,7 +234,7 @@ function App() {
   async function logout() {
     await request('session', { action: 'logout' })
     localStorage.setItem('xw.sessionChanged', String(Date.now()))
-    location.href = '/' + lang
+    location.href = local('/studio')
   }
   if (error)
     return (
@@ -255,30 +244,18 @@ function App() {
       </div>
     )
   if (!w) return <Busy />
-  if (
+  const pending =
     loaded.current.split('?')[0] !== route.split('?')[0] ||
     (/^(?:writing|topic)-view/.test(route) && loaded.current !== route)
-  )
-    return <Busy />
   if (/^\/s\//.test(loc.pathname))
     return (
       <Routes>
         <Route path="/s/:id" element={<Shared />} />
       </Routes>
     )
-  if (invite)
-    return (
-      <Navigate
-        to={
-          invite[1] === 'g' && user
-            ? local('/groups/' + invite[2])
-            : local('/login?' + (invite[1] === 'g' ? 'group' : 'invite') + '=' + invite[2])
-        }
-        replace
-      />
-    )
+  if (invite) return <Navigate to={local('/login?invite=' + invite[1])} replace />
   if (isLogin) return <Login />
-  if (!user) return landing ? <Guest /> : <Busy />
+  if (!user) return <Busy />
   return (
     <AppContext.Provider
       value={{
@@ -290,66 +267,58 @@ function App() {
       }}
     >
       <CollectionProvider publicData={route.startsWith('public/')}>
-        <OnRoute />
         <Suspense fallback={<Busy />}>
           <Routes>
-            <Route path="/" element={<Navigate to="/zh-CN" replace />} />
             <Route path="/textcard/editor/" element={<TextEditor />} />
             <Route path="/textcard/templates/:slug?" element={<TemplateWall />} />
-            <Route path="/:lang" element={<Shell />}>
-              <Route index element={<Home />} />
-
-              <Route path="studio" element={<Studio />} />
-              <Route path="drafts" element={<Studio />} />
-              <Route path="rankings" element={<Rankings />} />
-              <Route path="rankings/articles" element={<Rankings />} />
-              <Route path="rankings/accounts" element={<Rankings />} />
-              <Route path="rankings/signals" element={<Rankings />} />
-              <Route path="rankings/daily/:date?" element={<Rankings />} />
-              <Route path="rankings/daily/accounts/:date?" element={<Rankings />} />
-              <Route path="rankings/daily/articles/:date?" element={<Rankings />} />
-              <Route path="insight/:id" element={<Details />} />
-              <Route path="u/:handle" element={<Details />} />
-              <Route path="rankings/accounts/:handle" element={<Details />} />
-              <Route path="rankings/articles/:id" element={<Details />} />
-              <Route path="account" element={<Account />} />
-              <Route path="radar" element={<Radar loading={loaded.current !== route} />} />
-              <Route path="radar/topics/:id" element={<Radar />} />
-              <Route path="prompts" element={<Prompts />} />
-              <Route path="tools" element={<Tools />} />
-              <Route path="tools/:id" element={<Tools />} />
-              <Route path="mcp" element={<Mcp />} />
-              <Route path="polyglot" element={<Polyglot />} />
-              <Route path="groups" element={<Groups />} />
-              <Route path="groups/new" element={<Groups />} />
-              <Route path="groups/:id" element={<Groups />} />
-              <Route path="wallet" element={<Community />} />
-              <Route path="rewards" element={<Community />} />
-              <Route path="referral" element={<Community />} />
-              <Route path="settings" element={<Settings />} />
-              <Route path="watchlist" element={<Settings />} />
-              <Route path="about" element={<Docs />} />
-              <Route path="ads" element={<Docs />} />
-              <Route path="guides" element={<Docs />} />
-              <Route path="guides/:slug" element={<Docs />} />
-              <Route path="methodology" element={<Docs />} />
-              <Route path="methodology/:topic" element={<Docs />} />
-              <Route path="changelog" element={<Docs />} />
-              <Route path="terms" element={<Docs />} />
-              <Route path="privacy" element={<Docs />} />
-              <Route
-                path="*"
-                element={
-                  <Box>
-                    <div className="empty">
-                      {t('这里没有对应的页面。')}
-                      <a className="link" href={'/' + lang}>
-                        {t('回到今日简报')}
-                      </a>
-                    </div>
-                  </Box>
-                }
-              />
+            <Route path="/:lang">
+              <Route element={<Shell section="studio" loading={pending} />}>
+                <Route path="studio" element={<Studio />} />
+                <Route path="drafts" element={<Studio />} />
+                <Route path="rankings" element={<Rankings />} />
+                <Route path="rankings/articles" element={<Rankings />} />
+                <Route path="rankings/accounts" element={<Rankings />} />
+                <Route path="rankings/signals" element={<Rankings />} />
+                <Route path="rankings/daily/:date?" element={<Rankings />} />
+                <Route path="rankings/daily/accounts/:date?" element={<Rankings />} />
+                <Route path="rankings/daily/articles/:date?" element={<Rankings />} />
+                <Route path="insight/:id" element={<Details />} />
+                <Route path="u/:handle" element={<Details />} />
+                <Route path="rankings/accounts/:handle" element={<Details />} />
+                <Route path="rankings/articles/:id" element={<Details />} />
+                <Route path="radar" element={<Radar loading={loaded.current !== route} />} />
+                <Route path="radar/topics/:id" element={<Radar />} />
+                <Route path="tools/:id" element={<Tools />} />
+                <Route path="polyglot" element={<Polyglot />} />
+              </Route>
+              <Route element={<Shell section="account" loading={pending} />}>
+                <Route path="account" element={<Account />} />
+                <Route path="watchlist" element={<Settings />} />
+              </Route>
+              <Route element={<Shell loading={pending} />}>
+                <Route path="settings" element={<Settings />} />
+                <Route path="ads" element={<Docs />} />
+                <Route path="guides" element={<Docs />} />
+                <Route path="guides/:slug" element={<Docs />} />
+                <Route path="methodology" element={<Docs />} />
+                <Route path="methodology/:topic" element={<Docs />} />
+                <Route path="changelog" element={<Docs />} />
+                <Route path="terms" element={<Docs />} />
+                <Route path="privacy" element={<Docs />} />
+                <Route
+                  path="*"
+                  element={
+                    <Box>
+                      <div className="empty">
+                        {t('这里没有对应的页面。')}
+                        <a className="link" href={local('/studio')}>
+                          {t('回到写作台')}
+                        </a>
+                      </div>
+                    </Box>
+                  }
+                />
+              </Route>
             </Route>
           </Routes>
         </Suspense>

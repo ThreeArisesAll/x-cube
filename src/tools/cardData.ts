@@ -8,7 +8,7 @@ import {
   multiple,
   sum,
 } from '../../shared/analytics'
-import { HOUR, dateKey, dayAt, same, streak } from '../../shared/types'
+import { HOUR, dateKey, dayAt, same } from '../../shared/types'
 import type { Workshop, Post } from '../../shared/types'
 import { diagnostics } from '../../shared/health'
 import { fmt, times, integer } from '../core'
@@ -26,7 +26,6 @@ export const cardNames: Record<string, string> = {
   invite: '邀请海报',
   award: '上榜证书',
   health: '体检全部正常',
-  streak: '连续签到',
 }
 export const cardAction: Record<string, string> = {
   chart: '立即生成命盘',
@@ -119,7 +118,6 @@ export function cardModel(w: Workshop, kind: string, opponent = '', postId = '')
           : stats.mult >= 8
             ? '爆点发现者'
             : '耐心记录者'
-  const streaks = streak(w.checkins)
   const name = kind === 'month' ? previous : kind === 'week' ? '最近 7 天' : '近 30 天'
   const range =
     kind === 'month'
@@ -218,7 +216,7 @@ export function cardModel(w: Workshop, kind: string, opponent = '', postId = '')
       desc = '邀请码 ' + me.code
       values = [
         ['邀请人', '@' + me.handle],
-        ['接入奖励', '各 20 点'],
+        ['使用范围', '仅限本机'],
       ]
       note = '用同一个本机服务打开邀请链接'
       break
@@ -233,11 +231,6 @@ export function cardModel(w: Workshop, kind: string, opponent = '', postId = '')
       hero = '全部正常'
       desc = passed + ' 项通过'
       if (passed !== tests.length) lock = '体检全部正常后可生成'
-      break
-    case 'streak':
-      hero = streaks.n + ' 天'
-      desc = '连续签到'
-      if (!streaks.done) lock = '今天签到后可生成'
       break
   }
   if ((kind === 'week' || kind === 'month') && !range.length) lock = '该周期暂无已收录帖子'

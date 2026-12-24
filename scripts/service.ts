@@ -42,7 +42,7 @@ async function main() {
     return
   }
   if (action === 'status') {
-    console.log(running ? '运行中 ' + base + '/zh-CN' : '未启动')
+    console.log(running ? '运行中 ' + base + '/zh-CN/studio' : '未启动')
     return
   }
   if (action !== 'start') throw Error('请指定 start、stop 或 status。')
@@ -64,7 +64,7 @@ async function main() {
     child.unref()
     for (let i = 0; i < 60; i++) {
       if (await check()) {
-        console.log('本机服务已启动 ' + base + '/zh-CN')
+        console.log('本机服务已启动 ' + base + '/zh-CN/studio')
         return
       }
       if (child.exitCode != null) break
@@ -72,7 +72,7 @@ async function main() {
     }
     throw Error('启动未完成，请查看 ' + log)
   }
-  console.log('本机服务已在运行 ' + base + '/zh-CN')
+  console.log('本机服务已在运行 ' + base + '/zh-CN/studio')
 }
 main().catch((e) => {
   console.error(e.message)

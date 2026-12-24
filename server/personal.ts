@@ -4,14 +4,10 @@ import { enrich, original } from '../shared/analytics.ts'
 import { dateKey } from '../shared/types.ts'
 
 type Services = Workshop['providers']
-export function personalView(id: string, providers: Services, origin: string, groupId?: string): Workshop {
+export function personalView(id: string, providers: Services, origin: string): Workshop {
   const w = workspace(id, providers, origin)
-  const group = w.groups.find((g) => g.id === groupId)
-  const handles = group
-    ? w.members.filter((m) => group.members.includes(m.id)).map((m) => m.handle)
-    : [w.me.handle]
-  const people = handles.flatMap((h) => get<Person>('person', h.toLowerCase()) ?? [])
-  return { ...w, people, editions: [], posts: group ? enrich(postsFor(handles), w.dataAt) : [] }
+  const person = get<Person>('person', w.me.handle.toLowerCase())
+  return { ...w, people: person ? [person] : [], editions: [], posts: [] }
 }
 const daily =
   db.prepare(`SELECT json_extract(value,'$.key') AS day, json_extract(value,'$.posts.all') AS ids

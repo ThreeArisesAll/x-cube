@@ -1,26 +1,26 @@
-.balance {
-  background: var(--paper);
-  padding: 6px 14px;
-  border-radius: 24px;
-  border: 1px solid var(--faint);
+.tool-filter {
+  margin-bottom: 22px;
 }
-.balance svg {
-  color: var(--accent-ink);
+.tool-section + .tool-section {
+  margin-top: 32px;
 }
 .tool-section h2 {
-  font-size: 14px;
-}
-.tool-section h2 span {
-  font-weight: 400;
+  font-size: 16px;
+  margin-bottom: 14px;
 }
 .tool-grid {
-  gap: 14px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
 }
 .tool-box {
   display: flex;
-  flex-direction: column;
-  padding: 16px;
-  gap: 10px;
+  align-items: flex-start;
+  gap: 15px;
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: var(--rad);
+  padding: 20px;
   transition: border-color 0.15s;
 }
 .tool-box:hover {
@@ -31,31 +31,53 @@
 }
 .tool-box p {
   font-size: 13px;
-  line-height: 20px;
+  line-height: 21px;
   color: var(--muted);
-  flex: 1;
+  margin-top: 5px;
 }
-.tool-box footer {
-  padding-top: 10px;
-  border-top: 1px solid var(--faint);
+.tool-box:hover .tool-arrow {
+  color: var(--accent-ink);
 }
-.tool-box .tag {
-  line-height: 16px;
-}
-.tool-box .line .tag {
-  margin-left: -6px;
+.tool-arrow {
+  color: var(--sub);
+  margin-left: auto;
+  margin-top: 3px;
 }
 .tool-icon {
   display: inline-flex;
-  border-radius: 10px;
-  width: 42px;
-  height: 42px;
+  flex: none;
   align-items: center;
   justify-content: center;
-  flex: none;
+  color: var(--accent);
 }
-.tool-icon svg {
-  stroke-width: 1.9;
+.tool-box .tool-icon {
+  width: 21px;
+  height: 21px;
+  margin-top: 1px;
+}
+@media (max-width: 767px) {
+  .tool-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .segments.tool-filter {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+  }
+  .segments.tool-filter button {
+    justify-content: center;
+    font-size: clamp(12px, 3.35vw, 14px);
+    min-height: 34px;
+    padding-inline: 0;
+  }
+  .tool-box {
+    padding: 16px;
+    gap: 12px;
+  }
+  .tool-section + .tool-section {
+    margin-top: 24px;
+  }
 }
 .intro {
   padding: 12px 0 22px;
@@ -68,9 +90,6 @@
   font-size: 15px;
   max-width: 860px;
   line-height: 1.9;
-}
-.intro .between {
-  margin-top: 5px;
 }
 .tool-footer {
   border-top: 1px solid var(--border);
@@ -130,19 +149,10 @@
   border-color: var(--accent);
   color: var(--accent-ink);
 }
-@media (max-width: 1280px) {
-  .tool-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 @media (max-width: 767px) {
-  .tool-grid,
   .account-tool,
   .tool-controls {
     grid-template-columns: 1fr;
-  }
-  .tool-grid {
-    gap: 12px;
   }
   .account-tool {
     gap: 24px;
@@ -150,14 +160,7 @@
   .tool-controls {
     gap: 4px;
   }
-  .intro .between {
-    gap: 12px;
-  }
   .tool-controls .btn {
     padding: 5px 9px;
-  }
-  .tool-box p {
-    font-size: 14px;
-    line-height: 22px;
   }
 }

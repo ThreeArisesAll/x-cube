@@ -34,7 +34,6 @@ export function directoryRows(body: unknown, now: number, age = DAY) {
   }
   return [...valid.values()]
 }
-// Discovery and new watchlist authors share a single request budget.
 const queue = new PQueue({ concurrency: 1, intervalCap: 1, interval: 1250, strict: true })
 type DirectoryState = { day: number; accounts: number; pausedUntil: number }
 async function readDirectory(path: string, signal: AbortSignal | undefined, start: number) {
@@ -100,7 +99,6 @@ export async function directoryProfile(handle: string, signal?: AbortSignal, sta
   if (!same(handle, info.handle)) throw Error('目录作者不符')
   return info
 }
-// Only send handles already observed on public original posts to the public directory.
 export function directoryCandidates(now: number, already: Set<string>) {
   const candidates = db.prepare(`WITH top AS MATERIALIZED (
  SELECT rowid AS rid, json_extract(value,'$.views') AS views FROM docs INDEXED BY post_activity
@@ -182,8 +180,6 @@ export async function refreshDirectory(signal: AbortSignal) {
   })
 }
 
-// Eight profile checks per hour leave room for four ranked leads per two hours
-// and individual watchlist lookups in the shared 280/day account budget.
 export async function reviewCandidates(signal: AbortSignal) {
   const now = Date.now()
   const plan = feedPlan()

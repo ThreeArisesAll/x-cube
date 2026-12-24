@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util'
 import { params as requestParams } from '../shared/toolParams.ts'
-import { tools, isPostTool } from '../shared/interface.ts'
+import { tools as baseTools, studioTools, isPostTool } from '../shared/interface.ts'
+const tools = [...baseTools, ...studioTools]
 const [cmd, ...args] = process.argv.slice(2)
 const tool = tools.find(([, cli]) => cli === cmd)
 if (!tool) {
@@ -13,7 +14,7 @@ if (!tool) {
 }
 const token = process.env.XWM_KEY
 if (!token) {
-  console.error('请在本机 MCP / CLI 页面生成密钥，通过环境变量 XWM_KEY 提供。')
+  console.error('请在本机「设置 → MCP / CLI」中生成密钥，通过环境变量 XWM_KEY 提供。')
   process.exit(1)
 }
 let [name, , path] = tool
@@ -22,11 +23,53 @@ function parseCommand() {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
-    options: Object.fromEntries(Object.keys(requestParams.shape).map((k) => [k, { type: 'string' }])),
+    options: Object.fromEntries(
+      [
+        ...Object.keys(requestParams.shape),
+        'json',
+        'title',
+        'url',
+        'kind',
+        'topic',
+        'goal',
+        'ideaId',
+        'source',
+        'A',
+        'B',
+        'metric',
+        'minimum',
+        'target',
+        'factors',
+        'provider',
+        'requestId',
+        'trial',
+        'arm',
+      ].map((k) => [k, { type: 'string' }]),
+    ),
   })
   const params = values as Record<string, string>
+  if (path.startsWith('/studio/') && params.json) {
+    const parsed = JSON.parse(params.json)
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      Array.isArray(parsed) ||
+      Object.keys(params).length > 1 ||
+      positionals.length
+    )
+      throw Error('请使用一个 JSON 对象')
+    return parsed
+  }
   const binding = path.match(/\{(\w+)\}/)?.[1]
-  const input = binding ?? (cmd === 'search' ? 'q' : post ? 'text' : undefined)
+  const input =
+    binding ??
+    (cmd === 'search'
+      ? 'q'
+      : ['compare', 'originality', 'review'].includes(cmd)
+        ? 'id'
+        : post && cmd !== 'experiment'
+          ? 'text'
+          : undefined)
   if (positionals.length) {
     if (!input || params[input]) throw Error('请只提供一个输入。')
     params[input] = positionals.join(' ')
@@ -54,7 +97,9 @@ const response = await fetch(
   {
     method: post ? 'POST' : 'GET',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    body: post ? JSON.stringify(params) : undefined,
+    body: post
+      ? JSON.stringify(params, (k, v) => (['minimum', 'target'].includes(k) ? Number(v) : v))
+      : undefined,
   },
 )
 console.log(JSON.stringify(await response.json(), null, 2))

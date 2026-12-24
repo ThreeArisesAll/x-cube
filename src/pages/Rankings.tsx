@@ -72,6 +72,7 @@ const boards = [
   ['账号榜', '/rankings/accounts', Users],
   ['长文榜', '/rankings/articles', BookOpen],
   ['风控与收益', '/rankings/signals', ShieldAlert],
+  ['历史榜', '/rankings/daily', CalendarDays],
 ] as const
 const labels: Record<string, string> = {
   '1h': '1 小时',
@@ -158,9 +159,7 @@ function RankedPost({
   const grade = article ? quality(p, w.posts, w.dataAt) : null
   const details = '/rankings/articles/' + p.id
   return (
-    <article
-      className={'rank-row box ' + (view === 'list' ? 'as-list ' : '') + (i < 3 ? 'podium-' + i : '')}
-    >
+    <article className={view === 'list' ? 'rank-row box as-list' : 'rank-row box'}>
       <div className="rank-first">
         <div className="rank-ribbon">
           <Position index={i} />
@@ -310,7 +309,7 @@ function AccountRows({ data, label }: { data: ReturnType<typeof rankAccounts>; l
             {t('该账号未公开')}
           </div>
         ) : (
-          <div key={p.handle} className={'box rank-person ' + (i < 3 ? 'podium-' + i : '')}>
+          <div key={p.handle} className="box rank-person">
             <Position index={i} />
             <Avatar name={p.name} src={p.avatar} size={36} />
             <div className="grow">
@@ -410,7 +409,9 @@ function Signals({ rows, kind }: { rows: Signal[]; kind: string }) {
             <Button
               size="sm"
               busy={busy || status?.running?.kind === 'reports'}
-              disabled={!w.providers.grok || !feed || feed.queued || !!status?.paused}
+              disabled={
+                !status?.masterEnabled || !w.providers.grok || !feed || feed.queued || !!status.paused
+              }
               onClick={() => run(() => control('run', { key: feed!.key }))}
             >
               {t('搜索带原帖的候选')}
@@ -542,12 +543,12 @@ function Daily() {
   const accounts = w.daily?.accounts ?? editionAccounts(w, range.key, weekly, q.get('board') === 'growth')
   const step = weekly ? 7 * DAY : DAY
   const view = [
-    ['帖子日榜', 'posts'],
-    ['帖子周榜', 'posts'],
-    ['账号日榜', 'accounts'],
-    ['涨粉周榜', 'accounts'],
-    ['长文日榜', 'articles'],
-    ['长文周榜', 'articles'],
+    ['帖子日榜', 'posts', false],
+    ['账号日榜', 'accounts', false],
+    ['长文日榜', 'articles', false],
+    ['帖子周榜', 'posts', true],
+    ['涨粉周榜', 'accounts', true],
+    ['长文周榜', 'articles', true],
   ] as const
   const archive = Object.groupBy(w.daily?.issues ?? [], (d) => d.slice(0, 7))
   const champions = w.daily?.champions ?? recentWinners(w, range.key, weekly, board === 'articles', channel)
@@ -571,19 +572,20 @@ function Daily() {
     rows.findIndex((row) => row.handle.toLowerCase() === p.handle.toLowerCase()) === i
   return (
     <>
-      <nav className="actions">
-        {view.map(([label, suffix], i) => (
-          <A
-            key={label}
-            to={dailyLink(suffix, q.get('date') ?? undefined, i % 2 === 1)}
-            className={
-              'btn ' +
-              (i === ['posts', 'accounts', 'articles'].indexOf(board) * 2 + Number(weekly) ? 'primary' : '')
-            }
-          >
-            {t(label)}
-          </A>
-        ))}
+      <nav className="actions archive-tabs" aria-label={t('日榜和周榜')}>
+        {view.map(([label, suffix, week]) => {
+          const selected = suffix === board && week === weekly
+          return (
+            <A
+              key={label}
+              to={dailyLink(suffix, q.get('date') ?? undefined, week)}
+              aria-current={selected ? 'page' : undefined}
+              className={selected ? 'btn primary' : 'btn'}
+            >
+              {t(label)}
+            </A>
+          )
+        })}
       </nav>
       {board === 'posts' && !weekly && (
         <Segments items={boardNames} value={channel} onChange={(channel) => patch({ channel })} />
@@ -595,28 +597,26 @@ function Daily() {
           onChange={(board) => patch({ board })}
         />
       )}
-      <div className="between">
-        <div className="actions">
-          <Button onClick={() => patch({ date: dateKey(range.from - step) })}>
-            <ChevronLeft />
-            {t('上一期')}
-          </Button>
-          <input
-            aria-label={t('选择日期')}
-            type="date"
-            style={{ width: 160 }}
-            value={date}
-            max={now}
-            onChange={(e) => patch({ date: e.target.value })}
-          />
-          <Button
-            disabled={range.to >= w.dataAt}
-            onClick={() => patch({ date: dateKey(range.from + step) })}
-          >
-            {t('下一期')}
-            <ChevronRight />
-          </Button>
-        </div>
+      <div className="line archive-date">
+        <Button aria-label={t('上一期')} onClick={() => patch({ date: dateKey(range.from - step) })}>
+          <ChevronLeft />
+          <span>{t('上一期')}</span>
+        </Button>
+        <input
+          aria-label={t('选择日期')}
+          type="date"
+          value={date}
+          max={now}
+          onChange={(e) => patch({ date: e.target.value })}
+        />
+        <Button
+          aria-label={t('下一期')}
+          disabled={range.to >= w.dataAt}
+          onClick={() => patch({ date: dateKey(range.from + step) })}
+        >
+          <span>{t('下一期')}</span>
+          <ChevronRight />
+        </Button>
         <Button size="sm" onClick={() => patch({ date: null })}>
           {t('回到今天')}
         </Button>
@@ -732,7 +732,7 @@ export default function Rankings() {
     signal = path.endsWith('/signals')
   const scope = w.liveBoard ?? w.liveAccounts
   const loading = !!scope && scope.search !== locationState.search
-  const kind = account ? 1 : article ? 2 : signal ? 3 : 0
+  const kind = account ? 1 : article ? 2 : signal ? 3 : daily ? 4 : 0
   const windowKey = q.get('window') || '',
     win = (article || signal
       ? ['24h', '7d', '30d', 'all']
@@ -801,9 +801,7 @@ export default function Rankings() {
     ? accountLabels[board] || '获评数'
     : signal
       ? signalLabels[tab] || '冻结监测'
-      : daily
-        ? '每日榜'
-        : boards[kind][0]
+      : boards[kind][0]
   useTitle(label)
   const roll = account ? (w.liveAccounts?.rows ?? rankAccounts(w.people, w.posts, at, board, win)) : []
   const intro = account
@@ -845,11 +843,14 @@ export default function Rankings() {
   const hotFeed = collectionStatus?.queue.find((feed) => feed.kind === 'hot')
   const showSearch =
     w.liveBoard && !surge && ['all', 'likes', 'indexed'].includes(w.liveBoard.scope) && hotFeed
-  const warning = collectionStatus?.paused
-    ? '补充检索已暂停'
-    : collectionStatus?.enabled && hotFeed?.last?.status === 'failed'
-      ? '本轮热门检索失败'
-      : ''
+  const warning =
+    collectionStatus?.masterEnabled === false
+      ? '采集已关闭'
+      : collectionStatus?.paused
+        ? '补充检索已暂停'
+        : collectionStatus?.enabled && hotFeed?.last?.status === 'failed'
+          ? '本轮热门检索失败'
+          : ''
   const controls = signal
     ? Object.fromEntries(
         Object.entries(signalLabels).map(([k, v]) => [
@@ -918,7 +919,7 @@ export default function Rankings() {
           <span className="line">
             <Trophy size={15} />{' '}
             {daily ? (
-              t('每日榜 · 全部话题')
+              t('日榜与周榜归档')
             ) : collectionStatus?.publicFeed ? (
               <A to="/settings#collection">榜单 · 查看采集覆盖</A>
             ) : (
@@ -954,10 +955,15 @@ export default function Rankings() {
           </div>
         )}
         <div className="between">
-          <nav className="rank-tabs">
+          <nav className="rank-tabs" aria-label={t('榜单分类')}>
             {boards.map(([n, href, I], i) => (
-              <A to={href} key={n} aria-current={!daily && i === kind ? 'page' : undefined}>
-                <I size={19} />
+              <A
+                to={href}
+                key={n}
+                aria-current={i === kind ? 'page' : undefined}
+                title={href === '/rankings/daily' ? t('日榜与周榜归档') : undefined}
+              >
+                <I size={19} aria-hidden="true" />
                 {t(n)}
               </A>
             ))}
@@ -1298,11 +1304,7 @@ export default function Rankings() {
           )}
         </>
       )}
-      <div className="between">
-        <A className="link line" to="/rankings/daily">
-          <CalendarDays size={15} />
-          {t('日榜与周榜归档')}
-        </A>
+      <div className="line end">
         <button className="link" onClick={() => copy(location.href)}>
           <Share2 size={14} />
           {t('复制榜单链接')}

@@ -68,11 +68,35 @@ export async function scanAuthor(
       !gapFill && !options.tracked && !target.dueIds?.length && target.volume === 0 && target.latest
         ? target.latest
         : undefined
-    const raw = await read(timelinePath(account.id, continuation, sample ? from : since), signal)
+    let alias: string | undefined
+    let raw: unknown
+    try {
+      raw = await read(timelinePath(account.id, continuation, sample ? from : since), signal)
+    } catch (e) {
+      if (
+        !options.tracked ||
+        continuation ||
+        signal?.aborted ||
+        !(e instanceof FeedError) ||
+        e.retryAt ||
+        ![500, 502, 503, 504].includes(e.code)
+      )
+        throw e
+      alias = account.handle
+      calls++
+      raw = await read(timelinePath(account.id, undefined, undefined, alias), signal)
+    }
     const first = parseTimeline(raw, account, Date.now(), from, options)
+    if (
+      alias &&
+      !first.changedName &&
+      !first.people.length &&
+      !first.accountPosts.length &&
+      !first.posts.length &&
+      !first.earlier.length
+    )
+      throw new ValidationIssue('备用时间线缺少与数字账号一致的记录')
     if (!continuation && !gapFill && target.userId && first.changedName) {
-      // A timeline suggests a new name. Confirm it on the canonical status
-      // before recording a new public target; never import it into the old one.
       const { handle, proof } = first.changedName
       calls++
       const found = resolveIdentity(await read(postPath(proof), signal), proof, handle)
@@ -86,8 +110,6 @@ export async function scanAuthor(
       }
     }
     if (first.rows > 0 && first.invalid === first.rows) throw Error('未取得匹配的公开记录')
-    // One status page for discovery. Do not transfer its cursor to
-    // the separate reply-inclusive timeline or report a full historical scan.
     if (sample) return { target, account, calls, page: first }
     rememberPage(account.id, continuation, first, Date.now())
     page = first
@@ -97,7 +119,6 @@ export async function scanAuthor(
     if (continuation) {
       cursors.add(continuation)
     }
-    // A new page overlaps a previous hourly sweep only if their actual time ranges touch.
     const observed = new Set(first.observedIds)
     const overlap = () =>
       !continuation &&
@@ -112,7 +133,6 @@ export async function scanAuthor(
       (((first.hasChinese || options.active || options.tracked || gapFill) &&
         Number.isFinite(first.oldest)) ||
         (first.drop.reposts > 0 && (options.tracked || gapFill)))
-    // Threads may include a very old reply early in a timeline. Compare actual IDs locally.
     const missing = new Set(target.dueIds)
     const markMeasured = (batch: Page) => {
       for (const p of batch.posts) if (p.views != null) missing.delete(p.id)
@@ -137,7 +157,7 @@ export async function scanAuthor(
       calls++
       if (page.hasChinese) options.active = true
       const next = parseTimeline(
-        await read(timelinePath(account.id, page.next), signal),
+        await read(timelinePath(account.id, page.next, undefined, alias), signal),
         account,
         Date.now(),
         from,
@@ -146,7 +166,6 @@ export async function scanAuthor(
       rememberPage(account.id, page.next, next, Date.now())
       pageCount++
       markMeasured(next)
-      // Threads mix older context with newer rows. A timestamp alone cannot establish a repeat.
       const advanced = next.observedIds.some((id) => !observed.has(id))
       for (const id of next.observedIds) observed.add(id)
       extend(page, next)

@@ -70,6 +70,10 @@ export type Alert = {
   postIds?: string[]
 }
 export type Draft = {
+  derivation?: import('./formats').Derivation
+  brief?: import('./creator').Brief
+  selected?: string
+  publication?: import('./creator').Published
   id: string
   at: number
   text: string
@@ -80,6 +84,13 @@ export type Draft = {
   url?: string
   updated: number
   scheduled?: number
+  review?: { at: number; note: string; lesson?: string; leads?: number }
+  ready?: boolean
+  planned?: number
+  delivery?: import('./delivery').Delivery
+  parts?: import('./thread').Section[]
+  quote?: string
+  firstText?: string
   versions?: string[]
 }
 export type Profile = {
@@ -94,27 +105,13 @@ export type Profile = {
   bio: string
   owner: boolean
 }
-export type Reward = {
-  id: string
-  url: string
-  author: string
-  date: string
-  kind: string
-  status: string
-  at: number
-  points: number
-  feedback?: string
-}
-export type KeyInfo = { id: string; name: string; prefix: string; at: number; last?: number }
-export type Ledger = { at: number; points: number; reason: string }
-export type Group = {
+export type KeyInfo = {
+  right?: import('./interface').KeyRight
   id: string
   name: string
-  slogan: string
-  link: string
-  leader: string
-  members: string[]
-  created: number
+  prefix: string
+  at: number
+  last?: number
 }
 export type Signal = {
   badge?: { visibleAt: number; missingAt: number; confirmedAt: number; recoveredAt?: number }
@@ -136,6 +133,9 @@ export type Revenue = {
 export type Evidence = { type: string; at: number; url: string; summary: string }
 export type Visibility = { at: number; checks: Record<string, string>; note: string; evidence?: Evidence[] }
 export type Preferences = {
+  writer?: 'grok' | 'codex'
+  trackWorks?: boolean
+  trackReplies?: boolean
   rankRegistration?: boolean
   goal?: string
   healthGoal?: string
@@ -148,24 +148,17 @@ export type Preferences = {
   revenue?: Revenue
   visibility?: Visibility
   hideCard?: boolean
-  hidePromo?: number
   hideShare?: boolean
   collectionLimit?: number
   balancedCollection?: boolean
   autoRefresh?: boolean
   query?: string
 }
-export type PromptItem = {
-  id: string
-  category: string
-  name: string
-  author: string
-  likes: number
-  images: string[]
-  text: string
-  url?: string
-}
 export type VideoInfo = {
+  bytes?: number
+  imported?: boolean
+  fromDraft?: string
+  script?: string
   id: string
   title: string
   ratio: string
@@ -208,6 +201,35 @@ export type FormulaCopy = {
   postIds: string[]
 }
 export type Workshop = {
+  readers?: import('./readers').ReaderNote[]
+  clips?: import('./readers').ReaderMessage[]
+  replyOptions?: {
+    id: string
+    text: string
+    replies: number | null
+    at: number
+    loaded: number
+    more: boolean
+    updated?: number
+    message?: string
+  }[]
+  readerLines?: import('./readers').ReaderMessage[]
+  rates?: import('./spending').Rates
+  publishing?: import('./spending').PublishingView
+  trials?: import('./trials').Trial[]
+  tracking?: import('./tracking').Tracking
+  results?: Record<string, import('./tracking').Conversion>
+  creator?: import('./creator').Creator
+  ideas?: import('./ideas').Idea[]
+  media?: import('./ideas').Media[]
+  canPublish?: boolean
+  followup?: {
+    enabled: boolean
+    checks: Record<string, { next: number; failures: number; message: string }>
+  }
+  conversations?: import('./engagement').Conversation[]
+  opportunities?: import('./engagement').Opportunity[]
+  suggestions?: import('./ideas').Suggestion[]
   honors?: ReturnType<typeof import('./editions').boardHonors>
   badges?: { checked: number; individuals: number; repeated: number; pending: number; latest: number }
   shares?: { id: string; at: number; title: string }[]
@@ -276,16 +298,9 @@ export type Workshop = {
   drafts: Draft[]
   prefs: Preferences
   watched: string[]
-  ledger: Ledger[]
-  groups: Group[]
-  members: Pick<Profile, 'id' | 'handle' | 'name' | 'avatar'>[]
-  rewards: Reward[]
-  referred: Pick<Profile, 'id' | 'handle' | 'name' | 'created'>[]
   signals: Signal[]
   keys: KeyInfo[]
   visits: { at: number; tool: string }[]
-  prompts: PromptItem[]
-  checkins: string[]
   tasks: Record<string, string[]>
   dataAt: number
   providers: { grok: boolean; video: boolean; email: boolean }
@@ -331,7 +346,6 @@ export const windows: Record<string, number> = {
 }
 export const HOUR = 3600000,
   DAY = 86400000
-export const checkRewards = [2, 2, 3, 2, 5, 2, 8]
 export function slug(input: string) {
   const match = /^(?:https?:\/\/(?:www\.)?(?:twitter|x)\.com\/(\w{1,15})(?:[\/?#].*)?|@?(\w{1,15}))$/i.exec(
     input.trim(),
@@ -343,10 +357,3 @@ export const dateKey = (at = Date.now()) => new Date(at + HOUR * 8).toISOString(
 export const dayAt = (key: string) => Date.parse(key + 'T00:00:00+08:00')
 export const weekKey = (time: number) =>
   dateKey(time - ((new Date(time + 8 * HOUR).getUTCDay() + 6) % 7) * DAY)
-export function streak(days: string[], at = Date.now()) {
-  const today = dateKey(at)
-  const done = days.includes(today)
-  let n = 0
-  while (days.includes(dateKey(at - (n + (done ? 0 : 1)) * DAY))) n++
-  return { done, n, idx: done ? (n - 1) % 7 : n % 7 }
-}

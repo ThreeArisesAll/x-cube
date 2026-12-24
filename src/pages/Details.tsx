@@ -537,6 +537,9 @@ function Insight({ p }: { p: Post }) {
             <A className="link" to={'/u/' + p.handle}>
               {t('查看作者账号 →')}
             </A>
+            <A className="btn" to={'/studio?tab=ideas&ref=' + p.id}>
+              存为选题
+            </A>
             <A className="btn primary" to={studioLink(p, 'insight')}>
               <PenLine />
               {t('照这个写法起草')}

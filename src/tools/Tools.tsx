@@ -1,12 +1,12 @@
 import { lazy, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { ArrowRight, ArrowLeft, Coins, ChevronRight } from 'lucide-react'
-import { A, useApp, useTitle, t, useQuery, NoData } from '../core'
-import { Box, Button, Header, Tag, Avatar } from '../components/ui'
+import { ArrowRight, ArrowLeft, ChevronRight } from 'lucide-react'
+import { A, useApp, useTitle, t, useQuery } from '../core'
+import { Box, Button, Avatar } from '../components/ui'
 import { Lookup } from '../components/AI'
-import { byAuthor, sum, original } from '../../shared/analytics'
+import { byAuthor, original } from '../../shared/analytics'
 import { same, slug } from '../../shared/types'
-import { catalog, toolUrl } from './catalog'
+import { catalog, studioToolsUrl, toolUrl } from './catalog'
 import { CardPreview, CardMaker, useCardModel } from './Cards'
 import { cardAction } from './cardData'
 import './tools.css'
@@ -15,31 +15,12 @@ const Article = lazy(() => import('./Article'))
 const TextCard = lazy(() => import('./TextCard'))
 const Video = lazy(() => import('./Video'))
 type Entry = (typeof catalog)[number]
-export function ToolIcon({ item }: { item: Entry }) {
-  const [, , , Icon, bg, end, color] = item
+export function ToolIcon({ id }: { id: Entry[0] }) {
+  const Icon = catalog.find((item) => item[0] === id)![3]
   return (
-    <span
-      className="tool-icon"
-      style={{ background: 'linear-gradient(130deg,' + bg + ',' + end + ')', color }}
-    >
-      <Icon size={25} />
+    <span className="tool-icon">
+      <Icon size={21} />
     </span>
-  )
-}
-export function Balance() {
-  const { w } = useApp()
-  return (
-    <div className="balance line small">
-      <Coins size={15} />
-      {t('通用余额')}
-      <b>
-        {sum(w.ledger, (p) => p.points)} {t('点')}
-      </b>{' '}
-      ·{' '}
-      <A className="link" to="/wallet">
-        {t('管理')}
-      </A>
-    </div>
   )
 }
 export function ToolIntro({
@@ -58,20 +39,17 @@ export function ToolIntro({
   return (
     <div className="intro stack">
       <div className="line muted">
-        <ToolIcon item={info} />
+        <ToolIcon id={info[0]} />
         <b>{t(category)}</b>
       </div>
       <h1>{t(title)}</h1>
       <p className="muted">{t(sub)}</p>
-      <div className="between">
-        <div className="line small">
-          <A className="link" to="/tools">
-            {t('运营工具')}
-          </A>
-          <ChevronRight size={14} />
-          {t(info[1])}
-        </div>
-        <Balance />
+      <div className="line small">
+        <A className="link" to={studioToolsUrl}>
+          {t('运营工具')}
+        </A>
+        <ChevronRight size={14} />
+        {t(info[1])}
       </div>
     </div>
   )
@@ -89,8 +67,8 @@ export function ToolFooter() {
           ['X 运营指南', '/guides'],
           ['X 限流排查清单', '/guides/x-reach-drop-checklist'],
           ['X 翻译插件', '/polyglot'],
-          ['X 运营工具', '/tools'],
-          ['X 数据 MCP', '/mcp'],
+          ['运营工具', studioToolsUrl],
+          ['X 数据 MCP', '/settings?tab=mcp'],
         ].map(([s, to]) => (
           <A key={s} to={to}>
             {t(s)} ↗
@@ -100,64 +78,6 @@ export function ToolFooter() {
     </div>
   )
 }
-function Directory() {
-  return (
-    <>
-      <Header
-        title={t('面向内容创作者的一站式运营工具')}
-        sub={t('改写、去 AI 味、出图和看账号，共用一个 X 账号和一份通用点数。')}
-        side={<Balance />}
-      />
-      <div className="stack-lg">
-        {[
-          ['账号', '第 7 步 · 复盘分享', 0, 7],
-          ['媒体', '第 4 步 · 配图', 7, 10],
-          ['写作', '第 2 步 · 起草', 10, 14],
-        ].map(([title, step, start, end]) => (
-          <div className="tool-section stack-sm" key={title}>
-            <div className="line gap12">
-              <h2>
-                {t(String(title))} <span className="small muted">· {t(String(step))}</span>
-              </h2>
-              <hr className="grow" />
-            </div>
-            <div className="cols-3 tool-grid">
-              {catalog.slice(+start, +end).map((item) => {
-                const [id, name, description, , , , , badge] = item
-                return (
-                  <A className="box tool-box" to={toolUrl(id)} key={id}>
-                    <div className="line gap12">
-                      <ToolIcon item={item} />
-                      <h3>{t(name)}</h3>
-                      {badge && <Tag tone={badge === '新' ? '' : 'pink'}>{badge}</Tag>}
-                    </div>
-                    <p>{t(description)}</p>
-                    <footer className="between">
-                      <Tag tone="plain">
-                        {id.startsWith('account-')
-                          ? t('基础版免费')
-                          : id === 'textcard'
-                            ? '免费 · 不用登录'
-                            : ['rewrite-text', 'de-ai', 'hot-playbook', 'polyglot'].includes(id)
-                              ? 'SuperGrok 订阅内'
-                              : '免费'}
-                      </Tag>
-                      <span className="line gap4 small">
-                        {t('查看详情')}
-                        <ArrowRight size={14} />
-                      </span>
-                    </footer>
-                  </A>
-                )
-              })}
-            </div>
-          </div>
-        ))}
-        <ToolFooter />
-      </div>
-    </>
-  )
-}
 const explain: Record<string, string> = {
   chart: '根据发帖节奏、触达、互动、相对爆发和体检情况绘制五维图，基于当前工作区记录计算。',
   orbit: '从回复、引用、提及中识别互动对象，按权重 2、3、1 累计排列。没有采集到的互动不参与。',
@@ -165,7 +85,7 @@ const explain: Record<string, string> = {
   persona: '按近 30 天已采集的原创或引用帖统计发帖节奏、活跃时段及互动，综合得到人格卡。',
   valuation: '参考最近中位浏览和互动率换算示意区间，仅用于自己的内容复盘，不是商业报价或交易建议。',
   hits: '按浏览量和收藏表现，从已收录的原创或引用里选择最多六条代表作。',
-  cards: '卡片库会按账号数据展示可生成的卡片、预览和解锁条件。',
+  cards: '卡片库按账号数据展示可生成的卡片、预览和所需数据。',
 }
 function AccountTool({ item }: { item: Entry }) {
   const { w } = useApp(),
@@ -182,15 +102,15 @@ function AccountTool({ item }: { item: Entry }) {
   useTitle(item[1])
   return (
     <div className="stack-lg">
-      <A className="line link" to="/tools">
+      <A className="line link" to={studioToolsUrl}>
         <ArrowLeft size={15} />
         {t('运营工具')}
       </A>
       <div className="account-tool box">
         <div className="stack-lg">
           <div className="line gap12">
-            <ToolIcon item={item} />
-            <h1>{isDuel ? t('X 账号双人合盘 PK：测测你和他的五维契合度与战力对比') : t(item[1])}</h1>
+            <ToolIcon id={item[0]} />
+            <h1>{t(item[1])}</h1>
           </div>
           <p className="base muted">{t(item[2])}</p>
           {isLibrary ? (
@@ -202,11 +122,13 @@ function AccountTool({ item }: { item: Entry }) {
                 </A>
               </div>
               <div className="actions">
-                {catalog.slice(0, 6).map(([id, name]) => (
-                  <A className="btn sm" to={toolUrl(id)} key={id}>
-                    {name}
-                  </A>
-                ))}
+                {catalog
+                  .filter(([id]) => id.startsWith('account-'))
+                  .map(([id, name]) => (
+                    <A className="btn sm" to={toolUrl(id)} key={id}>
+                      {t(name)}
+                    </A>
+                  ))}
               </div>
             </div>
           ) : (
@@ -284,8 +206,10 @@ function AccountTool({ item }: { item: Entry }) {
         </div>
       </div>
       <div className="cols-2">
-        <Box title={t('制作依据')}>{explain[key]}</Box>
-        <Box title={t('价格')}>{t('基础版与高清导出均可在本机使用。')}</Box>
+        <Box title={t('制作依据')}>{t(explain[key])}</Box>
+        <Box title={t('导出图片')}>
+          {t('可在本机下载标准或高清 PNG，分辨率分别为 1080 × 1440 和 2160 × 2880。')}
+        </Box>
       </div>
       {opened && <CardMaker kind={key} opponent={h} close={() => show(false)} />}
       <ToolFooter />
@@ -294,13 +218,18 @@ function AccountTool({ item }: { item: Entry }) {
 }
 export default function Tools() {
   const { id } = useParams()
-  if (!id) return <Directory />
-  const item = catalog.find((x) => x[0] === id)
-  if (!item) return <NoData>{t('未找到工具')}</NoData>
-  if (['hot-playbook', 'rewrite-text', 'de-ai'].includes(id)) return <Writing id={id} />
+  if (id === 'hot-playbook' || id === 'rewrite-text' || id === 'de-ai') return <Writing id={id} />
   if (id === 'article-to-image') return <Article id={id} />
   if (id === 'textcard') return <TextCard />
   if (id === 'statechart-video') return <Video id={id} />
-  if (id.startsWith('account-') || id === 'my-cards') return <AccountTool item={item} />
-  return <Directory />
+  const item = catalog.find((entry) => entry[0] === id && entry[4] === 'account')
+  if (item) return <AccountTool item={item} />
+  return (
+    <div className="empty">
+      <span>{t('未找到工具')}</span>
+      <A className="link" to={studioToolsUrl}>
+        {t('回到运营工具')}
+      </A>
+    </div>
+  )
 }

@@ -1,23 +1,7 @@
 .public-wrap {
-  width: min(1200px, 100%);
+  width: min(1048px, 100%);
   margin: auto;
-  padding: 40px 24px 64px;
-}
-.public-hero {
-  display: grid;
-  grid-template-columns: 1.12fr 1fr;
-  gap: 64px;
-  align-items: center;
-  padding: 44px 0 68px;
-}
-.public-hero h1 {
-  font-size: clamp(36px, 5vw, 70px);
-  line-height: 1.13;
-  letter-spacing: -0.04em;
-}
-.public-hero section > p.lg {
-  font-size: 18px;
-  line-height: 1.7;
+  padding: 38px 24px 64px;
 }
 .public-footer {
   margin-top: 40px;
@@ -31,11 +15,6 @@
   color: var(--accent-ink);
 }
 @media (max-width: 767px) {
-  .public-hero {
-    grid-template-columns: 1fr;
-    gap: 32px;
-    padding: 12px 0 34px;
-  }
   .public-wrap {
     padding: 24px 16px;
   }

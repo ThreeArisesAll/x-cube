@@ -1,3 +1,5 @@
+import { mentionsMe } from '../shared/readers.ts'
+import { authorOf } from '../shared/creator.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { indexWords } from './terms.ts'
 import { mkdirSync } from 'node:fs'
@@ -6,7 +8,6 @@ import { randomBytes, createHash } from 'node:crypto'
 import type {
   Alert,
   Edition,
-  Group,
   KeyInfo,
   Person,
   Post,
@@ -81,23 +82,31 @@ export function transaction<T>(fn: () => T) {
     throw e
   }
 }
-export type UserData = Pick<
-  Workshop,
-  | 'me'
-  | 'alerts'
-  | 'drafts'
-  | 'prefs'
-  | 'watched'
-  | 'ledger'
-  | 'rewards'
-  | 'checkins'
-  | 'tasks'
-  | 'videos'
-  | 'prompts'
-> & { inviter?: string }
+const userFields = [
+  'me',
+  'alerts',
+  'drafts',
+  'creator',
+  'results',
+  'trials',
+  'rates',
+  'readers',
+  'clips',
+  'conversations',
+  'ideas',
+  'media',
+  'prefs',
+  'watched',
+  'tasks',
+  'videos',
+] as const
+export type UserData = Pick<Workshop, (typeof userFields)[number]>
+function workspaceFields(u: UserData): UserData {
+  return Object.fromEntries(userFields.filter((key) => key in u).map((key) => [key, u[key]])) as UserData
+}
 export const user = (id: string) => get<UserData>('user', id)!
 export function save(u: UserData) {
-  put('user', u.me.id, u)
+  put('user', u.me.id, workspaceFields(u))
 }
 export function requireThat(test: unknown, msg: string): asserts test {
   if (!test) throw new Error(msg)
@@ -106,12 +115,7 @@ export function alert(u: UserData, item: Alert) {
   if (!u.alerts.some((a) => a.id === item.id))
     u.alerts = [item, ...u.alerts].sort((a, b) => b.at - a.at).slice(0, 300)
 }
-export function createProfile(
-  account: string | null,
-  name: string,
-  other: Partial<Profile> = {},
-  invitation?: string,
-) {
+export function createProfile(account: string | null, name: string, other: Partial<Profile> = {}) {
   const users = all<UserData>('user')
   const browserOnly = account === null
   if (!browserOnly) requireThat(/^\w{1,15}$/.test(account), '请输入有效的 X 用户名')
@@ -138,16 +142,8 @@ export function createProfile(
     alerts: [],
     prefs: browserOnly ? { rankRegistration: false } : {},
     watched: [],
-    ledger: [{ at: now, reason: '欢迎礼', points: 50 }],
-    rewards: [],
-    checkins: [],
     tasks: {},
     videos: [],
-    prompts: [],
-  }
-  const referrer = users.find((p) => p.me.code === invitation)
-  if (referrer && users.filter((p) => p.inviter === referrer.me.id).length < 10) {
-    u.inviter = referrer.me.id
   }
   save(u)
   if (browserOnly) return u
@@ -169,7 +165,11 @@ export function session(token: string) {
 export function signOut(token: string) {
   db.prepare('DELETE FROM sessions WHERE hash=?').run(hash(token))
 }
-export function createKey(id: string, name: string) {
+export function createKey(
+  id: string,
+  name: string,
+  right: import('../shared/interface').KeyRight = 'standard',
+) {
   const token = 'xw_local_' + randomBytes(28).toString('hex')
   db.prepare('INSERT INTO keys VALUES(?,?,?,?,?,?,NULL)').run(
     hash(token),
@@ -179,9 +179,15 @@ export function createKey(id: string, name: string) {
     token.slice(0, 14),
     Date.now(),
   )
+  if (right !== 'standard') put('key-rights', hash(token), right)
   return token
 }
+export function keyRight(token: string) {
+  return get<import('../shared/interface').KeyRight>('key-rights', hash(token)) || 'standard'
+}
 export function revoke(id: string, key: string) {
+  const row = db.prepare('SELECT hash FROM keys WHERE uid=? AND id=?').get(id, key)
+  if (row) remove('key-rights', String(row.hash))
   db.prepare('DELETE FROM keys WHERE uid=? AND id=?').run(id, key)
 }
 export function byKey(token: string) {
@@ -255,6 +261,7 @@ export function ingestBatch(data: SourcePayload, source: string) {
   const now = Date.now()
   let added = 0,
     updates = 0
+  const interactionPosts: Post[] = []
   const postIds = new Set<string>(),
     handles = new Set<string>(),
     discoveries = new Set<string>()
@@ -264,6 +271,8 @@ export function ingestBatch(data: SourcePayload, source: string) {
     requireThat(!old || same(p.handle, old.handle), '同一个帖子不能改变作者')
     const current = annotate(mergePost(old, p), old)
     put('post', p.id, current)
+    if (current.relation || current.mentions?.length || current.quoted || current.text.includes('@'))
+      interactionPosts.push(current)
     wordIndex.update(current, old)
     postIds.add(p.id)
     if (!old && original(p) && p.at >= now - DAY) discoveries.add(p.id)
@@ -317,18 +326,36 @@ export function ingestBatch(data: SourcePayload, source: string) {
     put('board-observation', day, { first: edge?.first ?? observed, last: observed })
   }
   put('meta', 'dataAt', at)
-  // A referral may update another workspace inside this transaction. Always read its current record.
-  for (const { me } of users) {
-    const u = user(me.id)
-    const mine = enrich(byAuthor(rows, u.me.handle), at).filter(original)
-    if (u.inviter && mine.length && !u.ledger.find((e) => e.reason === '受邀接入')) {
-      const inv = user(u.inviter)
-      if (inv) {
-        inv.ledger.unshift({ at: now, points: 20, reason: '邀请 @' + u.me.handle + ' 接入' })
-        save(inv)
-        u.ledger.unshift({ at: now, points: 20, reason: '受邀接入' })
+  for (const u of users) {
+    const { me } = u
+    const owner = authorOf(u)
+    if (owner) {
+      const found = interactionPosts
+        .filter((p) => !same(p.handle, owner) && p.type !== '转发' && mentionsMe(p, owner))
+        .map((p) => p.id)
+      if (found.length) {
+        const key = me.id + ':' + owner.toLowerCase()
+        put(
+          'reader-history',
+          key,
+          Array.from(new Set([...found, ...(get<string[]>('reader-history', key) || [])])).slice(0, 3000),
+        )
       }
     }
+    for (const draft of u.drafts) {
+      const key = draft.url?.split('/').at(-1)
+      const receipt = draft.publication
+      if (!key || !receipt || !postIds.has(key)) continue
+      const p = get<Post>('post', key)
+      if (
+        p &&
+        same(p.handle, receipt.handle) &&
+        p.source !== 'X Search' &&
+        p.fetched > (receipt.observed?.at || 0)
+      )
+        receipt.observed = { text: p.text, at: p.fetched, source: p.source }
+    }
+    const mine = enrich(byAuthor(rows, u.me.handle), at).filter(original)
     for (const p of mine) {
       const a = articleAlert(p, at)
       if (a) alert(u, a)
@@ -377,28 +404,19 @@ export function ingestBatch(data: SourcePayload, source: string) {
 export function workspace(id: string, providers: Workshop['providers'], origin: string) {
   const u = user(id)
   requireThat(u, '工作区不存在')
-  const users = all<UserData>('user')
   const dataAt = get<number>('meta', 'dataAt') || Date.now()
-  const { inviter, ...visible } = u
-  const groups = all<Group>('group').filter((g) => g.members.includes(id))
   return {
-    ...visible,
+    ...workspaceFields(u),
     patternCopies: get<Workshop['patternCopies']>('meta', 'radar-copy') ?? [],
     revision: revision(),
-    alerts: u.alerts,
     keys: db
-      .prepare('SELECT id,name,prefix,at,last FROM keys WHERE uid=? ORDER BY at DESC')
+      .prepare(
+        "SELECT k.id,k.name,k.prefix,k.at,k.last,json_extract(d.value,'\$') AS [right] FROM keys k LEFT JOIN docs d ON d.collection='key-rights' AND d.id=k.hash WHERE k.uid=? ORDER BY k.at DESC",
+      )
       .all(id) as unknown as KeyInfo[],
     visits: db
       .prepare('SELECT at,tool FROM calls WHERE uid=? ORDER BY at DESC LIMIT 2000')
       .all(id) as unknown as Workshop['visits'],
-    groups,
-    members: users
-      .filter((v) => !v.me.browserOnly || v.me.id === id || groups.some((g) => g.members.includes(v.me.id)))
-      .map(({ me: { id, handle, name, avatar } }) => ({ id, handle, name, avatar })),
-    referred: users
-      .filter((p) => p.inviter === id)
-      .map(({ me: { id, handle, name, created } }) => ({ id, handle, name, created })),
     signals: all<Signal>('signal').sort((a, b) => b.at - a.at),
     providers,
     origin,

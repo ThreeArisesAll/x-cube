@@ -10,7 +10,7 @@ import { once } from 'node:events'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { tools, isPostTool } from '../shared/interface.ts'
-import { DAY, dateKey } from '../shared/types.ts'
+import { DAY } from '../shared/types.ts'
 const dir = mkdtempSync(join(tmpdir(), 'xw-http-'))
 let base: string,
   port: number,
@@ -66,21 +66,36 @@ async function call(path: string, payload?: unknown, headers: Record<string, str
 }
 test('未登录公开视图与受限接口分隔，跨站请求被拒绝', async () => {
   assert.equal((await call('connect', {})).v.loggedIn, false)
+  assert.equal((await call('writing-topics')).s, 401)
   assert.equal((await call('state')).s, 401)
   assert.equal((await call('collection')).s, 401)
   assert.equal((await call('collection/history')).s, 401)
   assert.equal((await call('sync?since=0')).s, 401)
-  assert.equal((await call('public')).v.me.id, '')
+  const view = (await call('public')).v
+  assert.equal(view.me.id, '')
+  for (const key of ['ledger', 'checkins', 'rewards', 'referred']) assert(!(key in view))
   assert.equal((await call('public/collection-view')).s, 400)
   assert.equal((await call('public/live-board')).v.liveBoard.total, 0)
   assert.equal((await call('public/live-accounts')).v.liveAccounts.total, 0)
   assert.equal((await call('v1/me')).s, 401)
   assert.equal((await call('session', { handle: 'friend1' }, { origin: 'https://other.example' })).s, 403)
   assert.equal((await call('session', { handle: 'tester', name: '本机测试' })).s, 200)
-  assert.equal((await call('action/checkin', {}, { 'x-workspace': 'wrong' })).s, 409)
+  assert.equal((await call('action/task', { key: 'write' }, { 'x-workspace': 'wrong' })).s, 409)
+})
+test('工作区不再返回图库数据，也不接受旧的收集操作', async () => {
+  const item = { name: '参考', category: '图片', author: '作者', text: '示例', images: [] }
+  const rejected = await call('action/prompt', item)
+  assert.equal(rejected.s, 400)
+  assert.equal(rejected.v.error, '未知操作')
+  for (const path of ['public', 'personal', 'state']) {
+    const response = await call(path)
+    assert.equal(response.s, 200)
+    assert(!('prompts' in response.v))
+  }
 })
 test('空工作区没有初始样本，采集控制、文件夹与任务归属互相隔离', async () => {
   const initial = (await call('state')).v
+  assert.deepEqual((await call('writing-topics')).v, [])
   assert.equal(initial.posts.length, 0)
   const status = (await call('collection')).v
   assert.equal(status.enabled, false)
@@ -194,10 +209,15 @@ test('HTTP MCP、命令行及 REST 共同读数，撤销立即生效', async () 
   }
 })
 test('链接可访问，退出后数据不外泄，登录后工作区隔离', async () => {
-  const group = (await call('action/group-new', { name: '数据小组' })).v.result
   const owner = (await call('state')).v.me
-  const g = await call('invitation/' + group.id)
-  assert.equal(g.v.group.name, '数据小组')
+  const invite = await call('invitation/' + owner.code)
+  assert.deepEqual(invite.v, { name: owner.name, handle: owner.handle })
+  assert.equal((await call('group-reports')).s, 404)
+  for (const op of ['group-new', 'group']) {
+    const result = await call('action/' + op, { name: '旧入口', action: 'join' })
+    assert.equal(result.s, 400)
+    assert.equal(result.v.error, '未知操作')
+  }
   const separate = await fetch(base + '/api/connect', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -211,12 +231,11 @@ test('链接可访问，退出后数据不外泄，登录后工作区隔离', as
   assert.equal((await call('collection/history')).s, 401)
   assert.equal((await call('sync?since=0')).s, 401)
   assert.equal((await call('connect', {})).v.loggedIn, false)
-  await call('session', { handle: 'guest_2', group: group.id })
+  await call('session', { handle: 'guest_2' })
   const newState = (await call('state')).v
-  assert.equal(newState.groups[0].members.length, 2)
+  assert(!('groups' in newState || 'members' in newState))
   assert.equal(newState.drafts.length, 0)
-  assert.equal((await call('action/checkin', {}, { 'x-workspace': owner.id })).s, 409)
-  assert.equal((await call('review')).s, 400)
+  assert.equal((await call('action/task', { key: 'write' }, { 'x-workspace': owner.id })).s, 409)
   const upload = JSON.stringify({
     signals: [
       {
@@ -229,18 +248,23 @@ test('链接可访问，退出后数据不外泄，登录后工作区隔离', as
     ],
   })
   assert.equal((await call('import', { content: upload })).s, 400)
-  assert.equal(
-    (
-      await call('action/reward', {
-        date: dateKey(),
-        url: 'https://x.com/tester/status/200001',
-        author: 'user',
-        disclosed: true,
-        original: true,
-      })
-    ).s,
-    400,
-  )
+  await call('session', { handle: owner.handle })
+})
+test('工作区不提供奖励操作，普通邀请不会绑定或写入积分', async () => {
+  const owner = (await call('state')).v.me
+  assert.equal((await call('review')).s, 404)
+  assert.equal((await call('invitation/' + owner.code)).v.name, owner.name)
+  await call('session', { handle: 'invited_user', invite: owner.code })
+  const initial = (await call('personal')).v
+  assert.equal(initial.me.handle, 'invited_user')
+  for (const op of ['checkin', 'reward', 'review']) {
+    const res = await call('action/' + op, {})
+    assert.equal(res.s, 400)
+    assert.equal(res.v.error, '未知操作')
+  }
+  for (const key of ['ledger', 'checkins', 'rewards', 'inviter', 'referred']) assert(!(key in initial))
+  assert.equal((await call('action/draft-new', { text: '直接保存一份手写稿' })).s, 200)
+  assert.equal((await call('personal')).v.drafts.length, 1)
 })
 test('本机分享只允许作者管理，访问端只读，撤销后新请求返回 404', async () => {
   await call('session', { handle: 'cardowner' })
@@ -345,7 +369,7 @@ test('普通浏览器首次打开即可观察、起草和拆解，两个浏览�
   assert.notEqual(a.me.id, b.me.id)
   assert.deepEqual(b.watched, [])
   assert.equal(b.drafts.length, 0)
-  assert(!b.members.some((v: { id: string }) => v.id === a.me.id))
+  assert(!('members' in b))
   assert(!JSON.stringify((await call('profiles')).v).includes(a.me.handle))
   assert.equal((await call('action/watch', { handle: 'tester' }, { 'X-Workspace': a.me.id })).s, 409)
   cookie = first
@@ -354,4 +378,270 @@ test('普通浏览器首次打开即可观察、起草和拆解，两个浏览�
   assert.equal(back.drafts[0].text, '这个浏览器的草稿')
   const removed = await call('action/watch', { handle: 'tester', remove: true })
   assert.equal(removed.s, 200, JSON.stringify(removed.v))
+})
+
+test('创作资料随 Cookie 隔离，发布登记和素材可重启恢复，访客和其他账号均无法读取', async () => {
+  cookie = ''
+  await call('connect', { open: true })
+  const first = cookie
+  const ws = (await call('writing-view')).v
+  const x = { 'X-Workspace': ws.me.id }
+  assert.equal(
+    (await call('action/creator', { version: 0, publicHandle: 'Demo', rules: '仅限本浏览器的创作规则' }, x))
+      .s,
+    200,
+  )
+  const image = (
+    await call(
+      'action/image',
+      {
+        name: 'private.png',
+        data: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      },
+      x,
+    )
+  ).v.result
+  const imagePath = 'studio-image/' + image.id
+  const idea = (await call('action/idea', { title: '仅限本浏览器的素材', images: [image.id] }, x)).v.result
+  const draft = (
+    await call(
+      'action/draft-new',
+      { text: '记录一次公开测试的第一版，随后回填。', brief: { goal: 'replies', ideaId: idea.id } },
+      x,
+    )
+  ).v.result[0]
+  assert.deepEqual(draft.parts[0].images, [image.id])
+  const check = 'draft-check/' + draft.id
+  const send = 'publish/' + draft.id
+  assert.equal((await call(send, { action: 'queue' })).s, 400)
+  assert.equal(
+    (await call(send, { action: 'queue', expected: draft.updated, approval: 'dummy', confirm: true }, x)).s,
+    400,
+  )
+  const published = '记录一次公开测试的第一版，随后回填。'
+  const post = { id: '5333666', handle: 'demo', at: Date.now() - 1000, views: 100, text: published }
+  assert.equal((await call('import', { content: JSON.stringify([post]) }, x)).s, 200)
+  assert.deepEqual((await call('writing-view')).v.posts, [])
+  const list = (await call(check, { kind: 'match' }, x)).v.matches
+  assert.equal(list.length, 1)
+  assert.equal(list[0].coverage, 100)
+  assert.equal((await call('quote-preview', { quote: list[0].url }, x)).v.text, published)
+  assert.equal((await call('quote-preview', { quote: 'https://x.com/someone/status/5333666' }, x)).v, null)
+  assert.equal(
+    (await call('action/draft', { id: draft.id, url: 'https://x.com/i/status/5333666' }, x)).s,
+    200,
+  )
+  assert.equal(
+    (
+      await call(
+        'action/conversation',
+        { id: '200001', state: '待跟进', note: '仅限本浏览器的跟进笔记' },
+        x,
+      )
+    ).s,
+    200,
+  )
+  const out = (await call('writing-view')).v
+  assert.equal(out.drafts[0].publication.observed.text, post.text)
+  assert.equal(out.drafts[0].brief.goal, 'replies')
+  assert.equal(out.posts.length, 1)
+  assert.equal(out.canPublish, false)
+  assert.equal((await call(imagePath)).s, 200)
+  const guest = (await call('public')).v
+  assert(!JSON.stringify(guest).includes('仅限本浏览器'))
+  cookie = ''
+  assert.equal((await call(imagePath)).s, 401)
+  await call('connect', { open: true })
+  assert.equal((await call(imagePath)).s, 400)
+  assert.equal((await call(check, { kind: 'match' })).s, 400)
+  assert.equal((await call('action/image-delete', { id: image.id }, x)).s, 409)
+  const peer = (await call('writing-view')).v
+  assert(!JSON.stringify(peer).includes('仅限本浏览器'))
+  assert.equal(peer.drafts.length, 0)
+  service.kill()
+  await once(service, 'exit')
+  await start()
+  cookie = first
+  const restored = (await call('writing-view')).v
+  assert.deepEqual(restored.drafts, out.drafts)
+  assert.deepEqual(restored.conversations, out.conversations)
+  assert.equal((await call(imagePath)).s, 200)
+})
+
+test('创作 MCP 权限按密钥分离、客户端实连、12 项工具、重复写入与立即撤销', async () => {
+  const { studioTools, writesStudio } = await import('../shared/interface.ts')
+  await call('session', { handle: 'authorlab', name: '实验' })
+  const now = Date.now() - DAY * 2
+  const post = {
+    handle: 'authorlab',
+    id: '923651',
+    text: '把课程项目变成一件作品',
+    at: now,
+    history: [{ at: now + DAY, views: 105, bookmarks: 4 }],
+  }
+  assert.equal((await call('import', { content: JSON.stringify([post]) })).s, 200)
+  const create = async (right: string) => ({
+    Authorization: 'Bearer ' + (await call('action/key', { name: 'tools-' + right, right })).v.result,
+  })
+  const std = await create('standard'),
+    read = await create('read'),
+    write = await create('write')
+  assert.equal((await call('v1/studio/ideas', undefined, std)).s, 403)
+  assert.equal((await call('v1/studio/draft', { text: '未授权' }, read)).s, 403)
+  assert.equal((await call('v1/studio/ideas', undefined, read)).s, 200)
+  assert.equal((await call('v1/me', undefined, write)).v.data.read_only, false)
+  const rpc = async (headers: Record<string, string>) => {
+    const client = new Client({ name: 'studio', version: '1' })
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(base + '/api/mcp'), { requestInit: { headers } }),
+    )
+    return client
+  }
+  const limited = await rpc(read)
+  try {
+    const names = (await limited.listTools()).tools.map((t) => t.name)
+    for (const [name] of studioTools) assert.equal(names.includes(name), !writesStudio(name))
+  } finally {
+    await limited.close()
+  }
+  const client = await rpc(write)
+  try {
+    const names = (await client.listTools()).tools.map((t) => t.name)
+    for (const [name] of studioTools) assert(names.includes(name))
+    assert(!names.some((n) => n.includes('publish')))
+    async function run(name: string, args: Record<string, unknown> = {}) {
+      const r = await client.callTool({ name, arguments: args })
+      const text = (r.content as { text: string }[])[0].text
+      assert(!r.isError, text)
+      return JSON.parse(text).data
+    }
+    const args = {
+      text: '来自读者的开源问题',
+      url: 'https://example.com/article',
+      requestId: 'material.001',
+      kind: '选题',
+    }
+    const { id } = await run('save_material', args)
+    assert.equal((await run('save_material', args)).id, id)
+    assert(
+      (await client.callTool({ name: 'save_material', arguments: { ...args, text: '另一份' } })).isError,
+    )
+    assert.equal((await run('list_ideas')).total, 1)
+    const { ids } = await run('create_draft', {
+      text: '原文',
+      variants: ['改版二', '改版三'],
+      ideaId: id,
+      requestId: 'group.1',
+    })
+    assert.equal(ids.length, 3)
+    assert.equal((await run('list_drafts')).total, 3)
+    assert.equal((await run('compare_drafts', { id: ids[0] })).items.length, 3)
+    assert((await run('check_originality', { id: ids[0] })).check)
+    assert.equal((await run('get_creator_profile')).author, 'authorlab')
+    assert.equal((await run('get_content_calendar')).total, 3)
+    assert.equal((await run('get_post_review', { id: post.id })).milestones[2].sample.views, 105)
+    assert(Array.isArray((await run('get_reader_demands')).items))
+    await run('create_experiment', { title: '验证', A: '写法一', B: '写法二', metric: 'views' })
+    assert.equal((await run('get_experiments')).total, 1)
+    const cli = JSON.parse(
+      execFileSync(process.execPath, ['scripts/xwm.ts', 'ideas', '--limit', '1'], {
+        env: { ...process.env, XWM_KEY: read.Authorization.split(' ')[1], PORT: String(port) },
+      }).toString(),
+    )
+    assert.equal(cli.data.items[0].id, id)
+    const state = (await call('state')).v
+    const k = state.keys.find((k: { right: string }) => k.right === 'write')
+    assert(k)
+    await call('action/revoke', { id: k.id })
+    assert.equal((await call('v1/studio/drafts', undefined, write)).s, 401)
+  } finally {
+    await client.close()
+  }
+})
+
+test('执行全部创作 CLI，保存草稿和实验后不会创建任何发布任务', async () => {
+  await call('session', { handle: 'cli_ideas' })
+  const token = (await call('action/key', { name: '命令行', right: 'write' })).v.result
+  const exec = (...args: string[]) =>
+    JSON.parse(
+      execFileSync(process.execPath, ['scripts/xwm.ts', ...args], {
+        env: { ...process.env, XWM_KEY: token, PORT: String(port) },
+      }).toString(),
+    ).data
+  const post = {
+    handle: 'cli_ideas',
+    id: '123789',
+    at: Date.now() - 2 * DAY,
+    views: 204,
+    text: '单独账号的测试内容',
+  }
+  await call('import', { content: JSON.stringify([post]) })
+  const idea = exec(
+    'material',
+    '来自网页的摘录',
+    '--title',
+    '参考例子',
+    '--url',
+    'https://example.org/test',
+    '--requestId',
+    'cli.01',
+  )
+  assert.equal(exec('ideas').items[0].id, idea.id)
+  const d = exec(
+    'draft',
+    '--json',
+    JSON.stringify({ text: '第一版', variants: ['第二版'], ideaId: idea.id, references: [post.id] }),
+  )
+  assert.equal(exec('drafts').total, 2)
+  assert.equal(exec('compare', d.ids[0]).items.length, 2)
+  assert.equal(exec('originality', d.ids[0]).check.checked, 1)
+  assert.equal(exec('profile').author, 'cli_ideas')
+  assert.equal(exec('calendar').total, 2)
+  assert.equal(exec('review', post.id).id, post.id)
+  assert.equal(exec('demands').total, 0)
+  const trial = exec(
+    'experiment',
+    '--title',
+    '比较两种开头',
+    '--A',
+    '数字',
+    '--B',
+    '背景',
+    '--metric',
+    'views',
+    '--minimum',
+    '3',
+  )
+  assert.equal(exec('experiments').items[0].id, trial.id)
+  assert((await call('state')).v.drafts.every((d: { delivery: unknown }) => !d.delivery))
+})
+test('视频导入拒绝无效轨道和跨工作区访问，删除需先解除关联', async (t) => {
+  const { readFileSync } = await import('node:fs')
+  const { spawnSync } = await import('node:child_process')
+  if (spawnSync('ffprobe', ['-version']).status !== 0) return t.skip('本机未安装 ffprobe')
+  await call('session', { handle: 'video_test' })
+  const w = (await call('state')).v
+  const upload = (bytes: Buffer, workspace = w.me.id) =>
+    fetch(base + '/api/videos/import', {
+      method: 'POST',
+      body: new Uint8Array(bytes),
+      headers: { cookie, 'Content-Type': 'video/mp4', 'X-Workspace': workspace },
+    })
+  const bad = Buffer.alloc(512)
+  bad.write('ftyp', 4)
+  assert.equal((await upload(bad, 'other')).status, 409)
+  assert.equal((await upload(bad)).status, 400)
+  const result = await upload(readFileSync('public/samples/demo.mp4'))
+  const v = await result.json()
+  assert(result.ok, v.error)
+  assert(v.imported && v.bytes)
+  const d = (await call('action/draft-new', { text: '已上传短片' })).v.result[0]
+  await call('action/draft', { id: d.id, parts: [{ text: d.text, images: [], video: v.id }] })
+  assert.equal((await call('videos/remove', { id: v.id })).s, 400)
+  await call('session', { handle: 'video_alt' })
+  assert.equal((await call('videos/' + v.id + '/video.mp4')).s, 400)
+  assert.equal((await call('videos/remove', { id: v.id })).s, 400)
+  await call('session', { handle: 'video_test' })
+  await call('action/draft', { id: d.id, parts: [{ text: d.text, images: [] }] })
+  assert.equal((await call('videos/remove', { id: v.id })).s, 200)
 })

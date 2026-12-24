@@ -1,4 +1,10 @@
-import { feedPlan, trackedTimes } from './feed/roster.ts'
+import {
+  collectionEnabled,
+  configuredFeed,
+  requireCollection,
+  feedPlan,
+  trackedTimes,
+} from './feed/roster.ts'
 import { rollingPosts } from './liveBoard.ts'
 import { inboxFor } from './inbox.ts'
 import { channels, defaultCeiling } from '../shared/collection.ts'
@@ -6,11 +12,41 @@ import type { CollectionStatus, Feed } from '../shared/collection.ts'
 import { DAY, same, dateKey, dayAt, slug } from '../shared/types.ts'
 import { measuredSurge } from '../shared/analytics.ts'
 import { authorPool } from './pool.ts'
-import { get, ingestBatch, put, requireThat, revision, save, transaction, user } from './store.ts'
-import { minute, stores, bookFor, keyOf, handleList, feedsFor } from './schedule.ts'
+import { db, get, ingestBatch, put, requireThat, revision, save, transaction, user } from './store.ts'
+import { minute, stores, bookFor, keyOf, handleList, feedsFor, type Book } from './schedule.ts'
+
+function cancelQueued(book: Book) {
+  for (const [key, feed] of Object.entries(book.feeds)) {
+    if (!feed.queued) continue
+    if (feed.once) delete book.feeds[key]
+    else {
+      feed.queued = false
+      delete feed.days
+    }
+  }
+  if (book.running) book.cancelledRun = book.running.id
+}
+
+export function setCollectionEnabled(id: string, enabled: boolean) {
+  transaction(() => {
+    requireThat(user(id).me.owner, '只有本机管理员可以更改采集总开关')
+    if (enabled === collectionEnabled()) return
+    put('meta', 'collection-enabled', enabled)
+    if (enabled) return
+    const books = db.prepare('SELECT id FROM docs WHERE collection=?').all(stores)
+    for (const row of books) {
+      const workspace = String(row.id)
+      const book = bookFor(workspace)
+      if (!book.running && !Object.values(book.feeds).some((f) => f.queued)) continue
+      cancelQueued(book)
+      put(stores, workspace, book)
+    }
+  })
+}
 
 export function queueCollection(id: string, key?: string) {
   return transaction(() => {
+    requireCollection()
     const u = user(id),
       book = bookFor(id)
     const feeds = feedsFor(u, book).filter((f) => !key || f.key === key)
@@ -39,6 +75,7 @@ export function reviewReport(id: string, url: string, accept: boolean) {
 export type SearchRequest = { query?: string; account?: string; watch?: boolean; days: number }
 export function queueSearch(id: string, request: SearchRequest, now = Date.now()) {
   return transaction(() => {
+    requireCollection()
     const u = user(id),
       book = bookFor(id)
     requireThat(!book.blocked, '采集已受保护暂停，请先在后台采集处重新校验。')
@@ -80,6 +117,7 @@ export function backfill(id: string, days: number | 'missing', now = Date.now())
         book.archive.finished = now
       }
     } else {
+      requireCollection()
       requireThat(user(id).prefs.autoRefresh, '请先开启后台采集')
       requireThat(!book.blocked, '采集保护已暂停，请先重新校验')
       requireThat(!book.archive?.days.length, '已有回补任务在执行')
@@ -120,6 +158,7 @@ export function fillTimeline(id: string, handle: string, days: number | 'missing
     } else {
       const target = handleList(u).find((h) => same(h, slug(handle)))
       requireThat(target, '请选择本人或观察名单中的账号')
+      requireCollection()
       requireThat(u.prefs.autoRefresh && !book.blocked, '请先开启后台采集')
       requireThat(!book.timeline?.remaining.length, '已有账号回补在执行')
       if (days === 'missing') {
@@ -166,6 +205,7 @@ export function fillAuthors(id: string, count: number, now = Date.now()) {
       }
       feed.due = now + channels.history.minutes * minute
     } else {
+      requireCollection()
       requireThat(u.prefs.autoRefresh && !book.blocked, '请先恢复后台采集')
       requireThat(
         !book.baselines?.remaining.length && book.running?.kind !== 'history',
@@ -210,12 +250,9 @@ export function configure(
     if (changes.query !== undefined) u.prefs.query = changes.query.trim()
     if (changes.limit !== undefined) u.prefs.collectionLimit = changes.limit
     if (changes.balanced !== undefined) u.prefs.balancedCollection = changes.balanced
-    if (changes.enabled === false)
-      for (const feed of Object.values(book.feeds)) {
-        feed.queued = false
-        delete feed.days
-      }
+    if (changes.enabled === false) cancelQueued(book)
     if (changes.enabled === true) {
+      requireCollection()
       delete book.blocked
       delete book.resumeAfter
     }
@@ -223,6 +260,25 @@ export function configure(
     for (const key of Object.keys(book.feeds))
       if (!active.has(key) && (!book.running || key !== keyOf(book.running))) delete book.feeds[key]
     save(u)
+    put(stores, id, book)
+  })
+}
+export function recordUsage(id: string, receipt: { used_percent: number; reset: string }) {
+  transaction(() => {
+    const book = bookFor(id)
+    const end = Date.parse(receipt.reset)
+    requireThat(
+      Number.isFinite(receipt.used_percent) &&
+        receipt.used_percent >= 0 &&
+        receipt.used_percent < 100 &&
+        end > Date.now(),
+      '订阅周期信息无效',
+    )
+    book.reset = end
+    book.used = receipt.used_percent
+    if (book.blocked?.startsWith('登录与订阅校验未通过') && !book.resumeAfter) {
+      book.blocked = '上次校验失败后补充检索已暂停。订阅用量已更新，恢复时会再次校验。'
+    }
     put(stores, id, book)
   })
 }
@@ -252,6 +308,8 @@ export function statusFor(id: string, now = Date.now()): CollectionStatus {
   const stream = feedPlan()
   return {
     now,
+    masterEnabled: collectionEnabled(),
+    publicConfigured: configuredFeed().enabled,
     publicFeed: stream.enabled,
     publicCooldown: stream.cooldown,
     timelineUntil: stream.timelineUntil,
@@ -271,8 +329,8 @@ export function statusFor(id: string, now = Date.now()): CollectionStatus {
     revision: revision(),
     running: book.running,
     paused: book.blocked,
-    used: book.used,
-    reset: book.reset,
+    used: book.reset && book.reset > now ? book.used : undefined,
+    reset: book.reset && book.reset > now ? book.reset : undefined,
     totals: {
       runs: logs.length,
       added: logs.reduce((s, r) => s + r.added, 0),

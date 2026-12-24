@@ -1,5 +1,6 @@
 import { z } from 'zod'
 export const params = z.object({
+  provider: z.enum(['codex', 'grok']).optional(),
   scope: z.enum(['expanded', 'ai', 'all', 'likes', 'indexed']).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
   q: z.string().max(250).optional(),

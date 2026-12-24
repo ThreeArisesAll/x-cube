@@ -11,35 +11,6 @@
   border-radius: 4px;
   color: var(--accent-ink);
 }
-.account-tabs {
-  display: grid;
-  grid-template-columns: 1.15fr repeat(7, 1fr);
-  gap: 8px;
-}
-.account-tabs a {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  justify-content: center;
-  color: var(--muted);
-  background: var(--paper);
-  border: 1px solid var(--border);
-  border-radius: var(--rad);
-  min-height: 44px;
-  padding: 4px 8px;
-  white-space: nowrap;
-}
-.account-tabs .tag {
-  background: var(--accent);
-  color: var(--accent-text);
-}
-.account-tabs a:hover,
-.account-tabs a[aria-current] {
-  background: var(--blue);
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-  color: var(--info);
-  font-weight: 500;
-}
 .overview-tips {
   display: grid;
   gap: 8px;
@@ -153,22 +124,7 @@
 .health-rule[open] summary:after {
   content: '⌃';
 }
-@media (max-width: 1250px) {
-  .account-tabs {
-    grid-template-columns: repeat(4, 1fr);
-  }
-}
 @media (max-width: 767px) {
-  .account-tabs {
-    display: flex;
-    overflow: auto;
-    padding-bottom: 3px;
-  }
-  .account-tabs a {
-    flex: none;
-    min-height: 40px;
-    padding: 6px 10px;
-  }
   .overview-tips {
     grid-template-columns: 1fr;
   }
@@ -206,7 +162,10 @@
     gap: 8px;
   }
   .share-note .line:first-child {
-    flex: 1;
+    flex: 1 1 228px;
+  }
+  .share-note .line:last-child {
+    margin-left: auto;
   }
 }
 
