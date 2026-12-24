@@ -172,7 +172,7 @@ export function IdeaLibrary() {
             </>
           ) : (
             <p className="muted">
-              {t('暂无两位以上作者参与的新话题，可以先手动存选题或导入样本。')}{' '}
+              {t('暂无两位以上作者参与的新话题。')}{' '}
               <A className="link" to="/settings#data">
                 导入数据
               </A>
@@ -180,7 +180,7 @@ export function IdeaLibrary() {
           )}
         </div>
       </Box>
-      <Box title="选题与素材" id="library" icon={BookMarked}>
+      <Box title="创作库" id="library" icon={BookMarked}>
         <div className="stack">
           <div className="between">
             <Segments items={{ 全部: '全部', 选题: '选题', 素材: '素材' }} value={kind} onChange={filter} />
@@ -200,9 +200,7 @@ export function IdeaLibrary() {
               </select>
             </div>
           </div>
-          {!rows.length && (
-            <p className="muted">{t('这里还没有匹配的内容。可从上方推荐、榜单拆解或手动添加开始。')}</p>
-          )}
+          {!rows.length && <p className="muted">{t('暂无匹配的选题或素材。')}</p>}
           <div className="cols-2">
             {rows.map((i) => (
               <div className="inset stack-sm" key={i.id}>

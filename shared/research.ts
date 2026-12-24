@@ -16,9 +16,7 @@ export type Research = {
   writing?: { related: Post[] }
   cards: ReturnType<typeof formulas>
   brief?: {
-    authors: number
     recent: number
-    hot: Post[]
     suggestions: Post[]
     topics: Topic[]
     replies: Post[]

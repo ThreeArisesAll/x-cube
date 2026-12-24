@@ -1,12 +1,8 @@
 .rank-head {
   padding: 16px 20px 12px;
   border: 0;
-}
-.rank-head h1 {
-  margin: 8px 0 4px;
-}
-.rank-head > .between:last-child {
-  margin-top: 12px;
+  display: grid;
+  gap: 12px;
 }
 .rank-tabs {
   display: flex;
@@ -86,17 +82,6 @@
 }
 .sort-box .box-pad {
   border-top: 1px solid var(--border);
-}
-.rank-tip {
-  min-height: 47px;
-  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
-  border-radius: var(--rad);
-  padding: 8px 14px;
-  gap: 6px 14px;
-  background: color-mix(in srgb, var(--soft), var(--bg) 50%);
-}
-.rank-tip b {
-  font-weight: 500;
 }
 .rank-grid {
   display: grid;
@@ -315,21 +300,12 @@
   .rank-controls {
     padding: 4px 0 10px;
   }
-  .rank-tip {
-    gap: 5px;
-    font-size: 11px;
-    line-height: 17px;
-    padding: 8px;
-  }
   .rank-row {
     min-height: 0;
   }
   .rank-value strong {
     font-size: 20px;
     line-height: 26px;
-  }
-  .rank-head .between:last-child > .btn {
-    display: none;
   }
   .rank-row.as-list {
     display: flex;

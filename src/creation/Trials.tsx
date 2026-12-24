@@ -26,7 +26,7 @@ function NewTrial({ done }: { done: (key: string) => void }) {
     onChange: (e: { target: { value: string } }) => edit({ ...fields, [k]: e.target.value }),
   })
   return (
-    <Box title="新建实验" sub="先定写法、目标和最小样本量，再把已有作品或新稿分组。">
+    <Box title="新建实验">
       <div className="stack">
         <label className="field">
           {t('想验证的假设')}

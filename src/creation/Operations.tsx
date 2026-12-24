@@ -194,24 +194,25 @@ export function Operations() {
           </div>
         ))}
       </Box>
-      <Box
-        title="执行记录"
-        icon={History}
-        sub="保留最近 1,500 条事件，不记录令牌或请求正文。"
-        extra={focus && <Button onClick={() => patch({ draft: null })}>查看全部</Button>}
-      >
-        {!visible.length && <p className="muted">{t('暂无执行事件。')}</p>}
-        {visible.slice(0, limit).map((e, i) => (
-          <div className="between growth-row small" key={i}>
-            <span className="muted">
-              {new Date(e.at).toLocaleString()} · {e.job.slice(0, 7)}
-            </span>
-            <b>{e.message}</b>
-            {e.request && <span>{e.cost != null ? dollars(e.cost) : t('未定价')}</span>}
-          </div>
-        ))}
-        {visible.length > limit && <Button onClick={() => more(limit + 40)}>显示更多</Button>}
-      </Box>
+      {(events.length > 0 || focus) && (
+        <Box
+          title="执行记录"
+          icon={History}
+          extra={focus && <Button onClick={() => patch({ draft: null })}>查看全部</Button>}
+        >
+          {!visible.length && <p className="muted">{t('暂无执行事件。')}</p>}
+          {visible.slice(0, limit).map((e, i) => (
+            <div className="between growth-row small" key={i}>
+              <span className="muted">
+                {new Date(e.at).toLocaleString()} · {e.job.slice(0, 7)}
+              </span>
+              <b>{e.message}</b>
+              {e.request && <span>{e.cost != null ? dollars(e.cost) : t('未定价')}</span>}
+            </div>
+          ))}
+          {visible.length > limit && <Button onClick={() => more(limit + 40)}>显示更多</Button>}
+        </Box>
+      )}
     </div>
   )
 }

@@ -2,7 +2,7 @@ import { ReadPublication } from './ReadPublication'
 import { locked } from '../../shared/delivery'
 import { DeliveryPanel } from './DeliveryPanel'
 import { useEffect, useState } from 'react'
-import { PenLine, ExternalLink, Trash2, History, Clock3 } from 'lucide-react'
+import { PenLine, ExternalLink, Trash2, Clock3 } from 'lucide-react'
 import type { Draft } from '../../shared/types'
 import { authorOf, goals, publishedPost } from '../../shared/creator'
 import { A, useApp, useQuery, t, relative, intent, useJob, request } from '../core'
@@ -14,6 +14,7 @@ import { PreviewVideo } from './Footage'
 import { Images } from './MediaShelf'
 import { postLength } from '../../shared/thread'
 import { Originality } from './Originality'
+import { TimeForm } from './Planner'
 import { CreationRecord } from './Record'
 export function DraftCard({ draft: d }: { draft: Draft }) {
   const { w, act } = useApp(),
@@ -22,8 +23,7 @@ export function DraftCard({ draft: d }: { draft: Draft }) {
     [mode, open] = useState(
       q.get('draft') === d.id && q.get('register') && !d.url && !locked(d.delivery) ? 'publish' : '',
     ),
-    [link, url] = useState(d.url || ''),
-    [when, schedule] = useState('')
+    [link, url] = useState(d.url || '')
   const { busy, run, error } = useJob()
   const frozen = locked(d.delivery)
   const thread = !!d.parts && d.parts.length > 1
@@ -188,32 +188,27 @@ export function DraftCard({ draft: d }: { draft: Draft }) {
             </Button>
           )}
           <Button size="sm" onClick={() => open('record')}>
-            创作记录
+            {t(d.versions?.length ? '创作记录与历史' : '创作记录')}
           </Button>
           {!thread && (
             <Button size="sm" onClick={adapt} busy={busy}>
-              {t('按我的语气改')}
+              {t('AI 按我的语气改')}
             </Button>
           )}
           <Button size="sm" onClick={() => open('review')}>
             {t('发前检查')}
           </Button>
           <A className="btn sm" to={'/tools/rewrite-text?draft=' + d.id}>
-            {t('重写文本')}
-          </A>
-          <A className="btn sm" to={'/tools/de-ai?draft=' + d.id}>
-            {t('去 AI 味')}
+            {t('文本改写')}
           </A>
           <A className="btn sm" to={'/textcard/editor/?draft=' + d.id}>
             {t('做文字卡片')}
           </A>
-          <Button size="sm" onClick={() => open('schedule')}>
-            {t('发布提醒')}
-          </Button>
-          <Button size="sm" onClick={() => open('history')}>
-            <History />
-            {t('修改历史')}
-          </Button>
+          {d.status === '草稿' && (
+            <Button size="sm" onClick={() => open('schedule')}>
+              {t(d.scheduled ? '修改提醒' : '发布提醒')}
+            </Button>
+          )}
           <Button size="sm" onClick={() => save({ status: d.status === '归档' ? '草稿' : '归档' })}>
             {d.status === '归档' ? t('恢复') : t('归档')}
           </Button>
@@ -246,7 +241,18 @@ export function DraftCard({ draft: d }: { draft: Draft }) {
       )}
       {mode === 'record' && (
         <Modal wide title="创作记录" close={() => open('')}>
-          <CreationRecord draft={d} close={() => open('')} />
+          <CreationRecord
+            draft={d}
+            close={() => open('')}
+            restore={
+              thread
+                ? undefined
+                : (value) => {
+                    set(value)
+                    open('edit')
+                  }
+            }
+          />
         </Modal>
       )}
       {mode === 'publish' && (
@@ -269,7 +275,7 @@ export function DraftCard({ draft: d }: { draft: Draft }) {
                 placeholder={'https://x.com/' + (authorOf(w) || 'username') + '/status/…'}
               />
             </label>
-            <p className="muted">{t('这里只登记你在 X 上已经发布的帖子。下次更新数据后可以对照表现。')}</p>
+            <p className="muted">{t('只登记链接，不会发送帖子。')}</p>
             {!authorOf(w) && (
               <p className="small">{t('只关联当前草稿，不切换工作区，也不会验证账号所有权。')}</p>
             )}
@@ -280,41 +286,11 @@ export function DraftCard({ draft: d }: { draft: Draft }) {
         </Modal>
       )}
       {mode === 'schedule' && (
-        <Modal title={t('发布提醒')} close={() => open('')}>
-          <div className="stack">
-            <input type="datetime-local" value={when} onChange={(e) => schedule(e.target.value)} />
-            <p className="small muted">{t('按本机时间提示，页面打开时可收到通知，不代发。')}</p>
-            <Button
-              tone="primary"
-              disabled={!(Date.parse(when) > Date.now())}
-              onClick={() => save({ scheduled: Date.parse(when) })}
-            >
-              {t('设置提醒')}
-            </Button>
-          </div>
-        </Modal>
-      )}
-      {mode === 'history' && (
-        <Modal title={t('修改历史')} close={() => open('')}>
-          <div className="stack">
-            {d.versions?.length
-              ? d.versions.map((v, i) => (
-                  <div className="stack-xs" key={i}>
-                    <p className="pre">{v}</p>
-                    <Button
-                      disabled={thread}
-                      onClick={() => {
-                        set(v)
-                        open('edit')
-                      }}
-                    >
-                      {t('载入此版本')}
-                    </Button>
-                  </div>
-                ))
-              : t('暂无历史版本')}
-          </div>
-        </Modal>
+        <TimeForm
+          item={{ id: d.id, title: d.text, draft: d, at: d.scheduled }}
+          initial={d.scheduled || d.planned || Date.now() + 3600000}
+          close={() => open('')}
+        />
       )}
       {mode === 'delete' && (
         <Modal title={t('删除这条草稿？')} close={() => open('')}>

@@ -18,7 +18,7 @@ import { same } from '../../shared/types'
 import { Avatar, Busy } from './ui'
 import { MasterSwitch } from './CollectionSwitch'
 import { SectionNav } from './SectionNav'
-import type { Section } from '../navigation'
+import { navigation, type Section } from '../navigation'
 
 const themes = [
   ['light', '简约浅色', '#25685f'],
@@ -145,10 +145,10 @@ export function Topbar({ guest = false, section }: { guest?: boolean; section?: 
       </A>
       <nav className="primary-nav" aria-label={t('主导航')}>
         <A to="/studio" aria-current={section === 'studio' ? 'page' : undefined}>
-          {t('写作台')}
+          {t(navigation.studio.title)}
         </A>
         <A to="/account" aria-current={section === 'account' ? 'page' : undefined}>
-          {t('个人账号')}
+          {t(navigation.account.title)}
         </A>
       </nav>
       <div className="top-actions" role="group" aria-label={t('顶部工具')}>

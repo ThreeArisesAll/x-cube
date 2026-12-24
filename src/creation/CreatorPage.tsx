@@ -37,9 +37,9 @@ export function CreatorPage() {
   return (
     <div className="studio-grid">
       <Box
-        title="创作者档案"
+        title="写作偏好"
         icon={UserRound}
-        sub="只在当前工作区生效。手填偏好优先于历史习惯。"
+        sub="手填偏好优先于提炼的文风。"
         extra={form.version > 0 && <Tag>v{form.version}</Tag>}
       >
         <div className="stack">
@@ -76,9 +76,6 @@ export function CreatorPage() {
             <Button tone="primary" busy={busy} onClick={() => save()}>
               保存档案
             </Button>
-            <A className="link" to="/studio">
-              返回起草
-            </A>
           </div>
           <small className="muted">
             {t('本地提炼不消耗模型额度。主动请求 AI 写作、改语气或写评论时，会同时使用档案中的写作要求。')}
@@ -87,11 +84,7 @@ export function CreatorPage() {
         </div>
       </Box>
       <div className="stack-lg">
-        <Box
-          title="从作品和改稿中学习"
-          icon={Fingerprint}
-          sub="只分析自己的原创与修改习惯。对标帖只提供选题。"
-        >
+        <Box title="从作品和改稿中学习" icon={Fingerprint} sub="仅分析自己的原创和修改记录。">
           <div className="stack-sm">
             <label className="line">
               <input

@@ -536,6 +536,14 @@ small,
   align-items: center;
   justify-content: center;
 }
+.writer-choice {
+  color: var(--muted);
+  justify-content: space-between;
+}
+.writer-choice select {
+  width: auto;
+  max-width: 73%;
+}
 .page-title {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

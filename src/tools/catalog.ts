@@ -1,43 +1,40 @@
 import {
-  Orbit,
-  Swords,
-  IdCard,
-  ReceiptText,
-  LayoutDashboard,
-  GalleryHorizontalEnd,
+  Fingerprint,
   Images,
   Type,
   Workflow,
   Flame,
   Languages,
   PenLine,
-  Eraser,
-  Pentagon,
+  Layers,
+  type LucideIcon,
 } from 'lucide-react'
-export const studioToolsUrl = '/studio?tab=tools'
-export const toolGroups = [
-  ['writing', '文字创作'],
-  ['media', '图片与视频'],
-  ['account', '账号分析'],
-] as const
 
-export const catalog = [
-  ['hot-playbook', '热门写法', '从高互动帖子中提炼可参考的写法。', Flame, 'writing'],
-  ['rewrite-text', '重写文本', '按文风和语言改写，逐句对比变化。', PenLine, 'writing'],
-  ['de-ai', '去 AI 味', '找出模板化表达，让文字更自然。', Eraser, 'writing'],
-  ['polyglot', 'X 双语阅读', '在浏览器中翻译、改写和收藏帖子。', Languages, 'writing'],
-  ['article-to-image', '文章转图', '将 Markdown 排成一张长图或多张配图。', Images, 'media'],
-  ['textcard', '文字卡片', '精排文字和配色，导出图片或 PDF。', Type, 'media'],
-  ['statechart-video', '蜡笔流程图', '把一段流程画成海报或无声短片。', Workflow, 'media'],
-  ['my-cards', '我的卡片', '把周报、里程碑和上榜记录做成分享卡。', GalleryHorizontalEnd, 'account'],
-  ['account-chart', '账号命盘', '用五个维度查看发帖节奏与互动表现。', Pentagon, 'account'],
-  ['account-orbit', '互动朋友圈', '查看与你互动最频繁的创作者。', Orbit, 'account'],
-  ['account-duel', '双人合盘', '比较两个账号的触达、互动与发帖习惯。', Swords, 'account'],
-  ['account-persona', '创作者人设卡', '根据近期作品提炼你的创作风格。', IdCard, 'account'],
-  ['account-valuation', '账号身价估值单', '用浏览和互动数据估算单帖参考报价。', ReceiptText, 'account'],
-  ['account-hits', '代表作名片', '按浏览和收藏挑选最多六篇代表作。', LayoutDashboard, 'account'],
-] as const
-export const toolUrl = (id: string) => (id === 'polyglot' ? '/polyglot' : '/tools/' + id)
+export const studioToolsUrl = '/studio?tab=tools'
+type Tool = [name: string, description: string, icon: LucideIcon, to: string]
+export const toolSections: { id: string; name: string; tools: Tool[] }[] = [
+  {
+    id: 'writing',
+    name: '写作与素材',
+    tools: [
+      ['文本改写', '调整文风、翻译或去 AI 味', PenLine, '/tools/rewrite-text'],
+      ['热门写法', '按主题查找高互动帖子', Flame, '/tools/hot-playbook'],
+      ['创作者档案', '管理受众、文风和代表作品', Fingerprint, '/studio?tab=voice'],
+      ['X 双语阅读', '安装翻译与素材采集扩展', Languages, '/polyglot'],
+    ],
+  },
+  {
+    id: 'media',
+    name: '排版与导出',
+    tools: [
+      ['一稿多用', '将草稿转为串推、长文、图卡或短片', Layers, '/studio?tab=versions'],
+      ['文章转图', '将 Markdown 排成长图、分页卡片或公众号文章', Images, '/tools/article-to-image'],
+      ['文字卡片', '逐字排版，导出图片或 PDF', Type, '/textcard/editor/'],
+      ['蜡笔流程图', '把步骤画成海报或无声短片', Workflow, '/tools/statechart-video'],
+    ],
+  },
+]
+
 export const languages = [
   '简体中文',
   '繁體中文',

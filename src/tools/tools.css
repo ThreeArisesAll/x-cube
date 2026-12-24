@@ -1,126 +1,22 @@
-.tool-filter {
-  margin-bottom: 22px;
-}
-.tool-section + .tool-section {
-  margin-top: 32px;
-}
-.tool-section h2 {
-  font-size: 16px;
-  margin-bottom: 14px;
-}
-.tool-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 16px;
-}
-.tool-box {
+.tool-directory .tool-box {
   display: flex;
-  align-items: flex-start;
-  gap: 15px;
-  background: var(--paper);
-  border: 1px solid var(--border);
-  border-radius: var(--rad);
-  padding: 20px;
-  transition: border-color 0.15s;
+  align-items: center;
+  gap: 14px;
+  min-height: 84px;
+  padding: 14px var(--pad);
 }
 .tool-box:hover {
-  border-color: var(--accent);
+  background: var(--soft);
+}
+.tool-box > svg {
+  color: var(--accent-ink);
 }
 .tool-box h3 {
   font-size: 15px;
+  margin-bottom: 3px;
 }
-.tool-box p {
-  font-size: 13px;
-  line-height: 21px;
-  color: var(--muted);
-  margin-top: 5px;
-}
-.tool-box:hover .tool-arrow {
-  color: var(--accent-ink);
-}
-.tool-arrow {
-  color: var(--sub);
-  margin-left: auto;
-  margin-top: 3px;
-}
-.tool-icon {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  color: var(--accent);
-}
-.tool-box .tool-icon {
-  width: 21px;
-  height: 21px;
-  margin-top: 1px;
-}
-@media (max-width: 767px) {
-  .tool-grid {
-    grid-template-columns: 1fr;
-    gap: 10px;
-  }
-  .segments.tool-filter {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    width: 100%;
-  }
-  .segments.tool-filter button {
-    justify-content: center;
-    font-size: clamp(12px, 3.35vw, 14px);
-    min-height: 34px;
-    padding-inline: 0;
-  }
-  .tool-box {
-    padding: 16px;
-    gap: 12px;
-  }
-  .tool-section + .tool-section {
-    margin-top: 24px;
-  }
-}
-.intro {
-  padding: 12px 0 22px;
-}
-.intro h1 {
-  font-size: clamp(24px, 2vw, 35px);
-  line-height: 1.35;
-}
-.intro > p {
-  font-size: 15px;
-  max-width: 860px;
-  line-height: 1.9;
-}
-.tool-footer {
-  border-top: 1px solid var(--border);
-  margin: 32px 0;
-  padding: 20px 0;
-}
-.tool-footer a:hover {
-  color: var(--accent-ink);
-}
-.account-tool {
-  display: grid;
-  align-items: center;
-  grid-template-columns: 1.5fr 1fr;
-  padding: clamp(20px, 4vw, 50px);
-  gap: 8%;
-}
-.account-tool h1 {
-  line-height: 1.45;
-}
-.account-mini {
-  padding: 16px;
-  background: var(--bg);
-  border-radius: 6px;
-}
-.example-card {
-  justify-self: center;
-  max-width: 320px;
-  display: grid;
-  text-align: center;
-  gap: 8px;
-  color: var(--sub);
+.tool-box:last-child {
+  border-radius: 0 0 var(--rad) var(--rad);
 }
 .tool-controls {
   display: grid;
@@ -150,12 +46,8 @@
   color: var(--accent-ink);
 }
 @media (max-width: 767px) {
-  .account-tool,
   .tool-controls {
     grid-template-columns: 1fr;
-  }
-  .account-tool {
-    gap: 24px;
   }
   .tool-controls {
     gap: 4px;

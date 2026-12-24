@@ -19,11 +19,7 @@ import {
   ShieldAlert,
   SlidersHorizontal,
   Clock,
-  PenLine,
   Zap,
-  Sparkles,
-  ScanSearch,
-  Quote,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
@@ -60,7 +56,6 @@ import {
   useLocal,
   useJob,
   NoData,
-  studioLink,
   copy,
   HOUR,
 } from '../core'
@@ -797,32 +792,9 @@ export default function Rankings() {
     [w, article, key],
   )
   const rows = article ? candidates.slice(0, zone === 'overseas' ? 100 : 50) : candidates
-  const label = account
-    ? accountLabels[board] || '获评数'
-    : signal
-      ? signalLabels[tab] || '冻结监测'
-      : boards[kind][0]
-  useTitle(label)
+  const label = accountLabels[board] || '获评数'
+  useTitle(boards[kind][0])
   const roll = account ? (w.liveAccounts?.rows ?? rankAccounts(w.people, w.posts, at, board, win)) : []
-  const intro = account
-    ? (
-        {
-          posts: '时间窗口内发布原创帖与引用帖最多的活跃账号',
-          replies: '根据总发帖量变化与原创、引用帖推算发出的评论',
-          received: '这段时间发布的帖子累计收到的评论数',
-          growth: '按本地粉丝快照的净增长排序',
-          total_views: '按所选时间发布帖子的总曝光排序',
-        } as Record<string, string>
-      )[board]
-    : article
-      ? '我们跟踪的账号发的 X 长文，满足上榜条件就上榜。按行动推荐筛选，点开查看质量与传播表现。'
-      : signal
-        ? '查看公开认证变化、作者自述及导入记录。待核查的自述与已收录事件分开展示。'
-        : daily
-          ? '按北京时间统计，各期在次日或下周一早上 08:00 定格。'
-          : surge
-            ? '按近一小时新增的浏览量排序，快照不足的帖子不参与。'
-            : '合并全网中文热帖与跟踪池推文，按曝光、评论、收藏、转发、引用、点赞多维排序'
   const scores: Record<string, string> = surge ? { surge: '每小时增速', ...metrics } : metrics
   const range =
     article || signal
@@ -915,66 +887,44 @@ export default function Rankings() {
   return (
     <div className="rankings stack-sm">
       <header className="rank-head box">
-        <div className="between small">
-          <span className="line">
-            <Trophy size={15} />{' '}
-            {daily ? (
-              t('日榜与周榜归档')
-            ) : collectionStatus?.publicFeed ? (
-              <A to="/settings#collection">榜单 · 查看采集覆盖</A>
-            ) : (
-              t('榜单 · 公开样本')
-            )}
-          </span>
+        <div className="between">
+          <h1>{t(boards[kind][0])}</h1>
           <Fresh label={t('数据截至')} />
         </div>
-        <h1>{t(label)}</h1>
-        <p className="muted">{t(intro)}</p>
-        {w.liveBoard?.scope === 'indexed' && (
-          <p className="muted small">
-            {message(
-              '本地增强榜 · {0} 条由本地索引补充，不计入 X 热门搜索命中。',
-              integer(w.liveBoard.indexedOnly),
-            )}{' '}
-            <A className="link" to="/methodology/rankings">
-              {t('怎么算的')}
-            </A>
-          </p>
-        )}
-        {showSearch && warning && (
-          <div className="line wrap small" role="status">
-            <A className="link" to="/settings#supplemental">
-              {t(warning)}
-            </A>
-            {hotFeed.success && (
-              <span>
-                {t('上次热搜核验')} {md(hotFeed.success)} {clock(hotFeed.success)}
+        {(daily ||
+          (account && board === 'replies') ||
+          w.liveBoard?.scope === 'indexed' ||
+          (showSearch && warning)) && (
+          <div className="line wrap muted small">
+            {daily && t('按北京时间统计，各期在次日或下周一早上 08:00 定格。')}
+            {account && board === 'replies' && t('根据总发帖量变化与原创、引用帖推算发出的评论')}
+            {w.liveBoard?.scope === 'indexed' && (
+              <A className="link" to="/methodology/rankings">
+                {message('本地索引补充 {0} 条，不计入 X 热搜命中。', integer(w.liveBoard.indexedOnly))}
+              </A>
+            )}
+            {showSearch && warning && (
+              <span role="status">
+                <A className="link" to="/settings#supplemental">
+                  {t(warning)}
+                </A>
               </span>
             )}
-            <span className="muted">{t('作者池和热门检索分别更新。')}</span>
           </div>
         )}
-        <div className="between">
-          <nav className="rank-tabs" aria-label={t('榜单分类')}>
-            {boards.map(([n, href, I], i) => (
-              <A
-                to={href}
-                key={n}
-                aria-current={i === kind ? 'page' : undefined}
-                title={href === '/rankings/daily' ? t('日榜与周榜归档') : undefined}
-              >
-                <I size={19} aria-hidden="true" />
-                {t(n)}
-              </A>
-            ))}
-          </nav>
-          {!loading && !article && !account && !signal && !daily && rows.length > 0 && (
-            <A className="btn big" to={studioLink(rows[0], 'rank_top')}>
-              <PenLine />
-              {offset ? message('照第 {0} 名写一条', integer(offset + 1)) : t('照榜首写一条')}
+        <nav className="rank-tabs" aria-label={t('榜单分类')}>
+          {boards.map(([n, href, I], i) => (
+            <A
+              to={href}
+              key={n}
+              aria-current={i === kind ? 'page' : undefined}
+              title={href === '/rankings/daily' ? t('日榜与周榜归档') : undefined}
+            >
+              <I size={19} aria-hidden="true" />
+              {t(n)}
             </A>
-          )}
-        </div>
+          ))}
+        </nav>
       </header>
       {daily ? (
         <Daily />
@@ -1148,24 +1098,6 @@ export default function Rankings() {
                             </Button>
                           </form>
                         )}
-
-                        <div className="rank-tip actions small muted">
-                          <Tag>
-                            <Sparkles />
-                            {t('每条都能拆')}
-                          </Tag>
-                          {t('点任意一条上的「拆解」，看一份爆款拆解报告')}{' '}
-                          <b className="line accent">
-                            <ScanSearch size={14} />
-                            {t('为什么爆')}
-                          </b>
-                          {t('开头、结构、角度，每一点配原文句子')}{' '}
-                          <b className="line accent">
-                            <Quote size={14} />
-                            {t('怎么转')}
-                          </b>
-                          {t('转发素材充足时可分析引用策略和填空模板')}
-                        </div>
                       </div>
                     )}
                   </section>
@@ -1190,7 +1122,7 @@ export default function Rankings() {
                       )}
                     </h2>
                     <p className="muted small">
-                      {t(intro)} {t('· 共')}{' '}
+                      {t('共')}{' '}
                       {integer(
                         account
                           ? (w.liveAccounts?.total ?? roll.length)

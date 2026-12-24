@@ -268,7 +268,7 @@ export default function TextEditor() {
       }
     >
       <header className="tc-top">
-        <A to="/tools/textcard" className="tc-logo" title={t('返回文字卡片')}>
+        <A to={studioToolsUrl} className="tc-logo" title={t('返回创作工具')} aria-label={t('返回创作工具')}>
           {t('字')}
         </A>
         <input
@@ -723,9 +723,6 @@ export default function TextEditor() {
                 </button>
                 <A className="tc-action" to="/textcard/templates/">
                   {t('查看模板墙')}
-                </A>
-                <A className="tc-action" to={studioToolsUrl}>
-                  {t('回到运营工具')}
                 </A>
               </>
             )}

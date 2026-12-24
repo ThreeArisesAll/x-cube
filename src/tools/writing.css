@@ -3,8 +3,14 @@
   min-height: 280px;
   line-height: 1.9;
 }
-.writing-grid textarea {
-  border-color: var(--border) !important;
+.rewrite-mode .writer-choice {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+@media (max-width: 560px) {
+  .rewrite-mode .writer-choice {
+    width: 100%;
+  }
 }
 @media (max-width: 767px) {
   .writing-grid textarea,

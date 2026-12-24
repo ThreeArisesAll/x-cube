@@ -46,7 +46,15 @@ export function BriefFields({ value, set }: { value: Brief; set: (b: Brief) => v
     </div>
   )
 }
-export function CreationRecord({ draft: d, close }: { draft: Draft; close: () => void }) {
+export function CreationRecord({
+  draft: d,
+  close,
+  restore,
+}: {
+  draft: Draft
+  close: () => void
+  restore?: (text: string) => void
+}) {
   const { w, act } = useApp()
   const [brief, set] = useState<Brief>(d.brief || { goal: goalFor(w.prefs.goal) })
   const [selected, choose] = useState(d.selected || '')
@@ -120,10 +128,25 @@ export function CreationRecord({ draft: d, close }: { draft: Draft; close: () =>
         </Button>
       </div>
       {d.versions?.length ? (
-        <div className="stack-xs">
-          <b>{t('从初稿到当前稿')}</b>
-          <Diff before={d.firstText || d.versions.at(-1)!} after={d.text} mode="diff" />
-        </div>
+        <details className="growth-expand">
+          <summary>
+            {t('修改历史')} · {d.versions.length}
+          </summary>
+          <div className="stack-sm">
+            <b>{t('从初稿到当前稿')}</b>
+            <Diff before={d.firstText || d.versions.at(-1)!} after={d.text} mode="diff" />
+            {d.versions.map((v, i) => (
+              <div key={i} className="inset stack-xs">
+                <p className="pre">{v}</p>
+                {restore && (
+                  <Button size="sm" onClick={() => restore(v)}>
+                    {t('载入此版本')}
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        </details>
       ) : null}
       {d.publication && (
         <div className="stack-xs">

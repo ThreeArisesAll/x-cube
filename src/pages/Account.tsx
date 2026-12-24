@@ -3,20 +3,7 @@ import { BoardHonors } from '../components/BoardHonors'
 import { useState, lazy } from 'react'
 import { useLocation } from 'react-router-dom'
 import { activePage } from '../navigation'
-import {
-  Compass,
-  Stethoscope,
-  ChartLine,
-  PartyPopper,
-  Sparkles,
-  X,
-  Share2,
-  TrendingUp,
-  ShieldCheck,
-  Flame,
-  Eye,
-  Trophy,
-} from 'lucide-react'
+import { Compass, Stethoscope, ChartLine, Share2, TrendingUp, ShieldCheck, Eye, Trophy } from 'lucide-react'
 import {
   A,
   t,
@@ -49,7 +36,6 @@ import {
 } from '../../shared/analytics'
 import { same } from '../../shared/types'
 import type { Post, Visibility } from '../../shared/types'
-import { formulaUrl } from '../../shared/formulas'
 import { diagnostics, groups } from '../../shared/health'
 import { patternStats, personalDistribution } from '../../shared/radar'
 import { Header, Fresh, Box, Tag, Next, Segments, Button, Modal, Help, Meter } from '../components/ui'
@@ -69,10 +55,34 @@ function useMine() {
     at,
     mine,
     week: mine.filter((p) => inRange(p, at, 7)),
-    person: w.people.find((p) => same(p.handle, w.me.handle))!,
+    person: w.people.find((p) => same(p.handle, w.me.handle)),
   }
 }
 const bestOf = (posts: Post[]) => [...posts].sort((a, b) => (b.views || 0) - (a.views || 0))[0]
+function MissingAccountData() {
+  const { w } = useApp()
+  return (
+    <Box flat>
+      <div className="empty">
+        <b>{t(w.me.browserOnly ? '添加 X 用户名后可查看本人的公开数据' : '暂无账号快照')}</b>
+        <div className="actions">
+          {w.me.browserOnly ? (
+            <A className="btn primary sm" to="/login">
+              切换或添加账号 →
+            </A>
+          ) : (
+            <A className="btn sm" to="/settings#collection">
+              采集设置
+            </A>
+          )}
+          <A className="link" to="/settings#data">
+            导入数据
+          </A>
+        </div>
+      </div>
+    </Box>
+  )
+}
 function Overview() {
   const { w, at, mine, week, person } = useMine(),
     state = lastSnap(person)
@@ -81,173 +91,139 @@ function Overview() {
     before = fortnight.filter((p) => !week.includes(p)),
     last20 = mine.slice(0, 20)
   const watched = w.people.filter((p) => w.watched.some((h) => same(h, p.handle)))
-  const best = bestOf(mine.filter((p) => inRange(p, at, 30))),
-    bestWeek = bestOf(week)
-  const health = diagnostics(w, w.prefs.healthGoal),
-    red = health.filter((c) => c.status === '提醒')
+  const bestWeek = bestOf(week)
+  const red = diagnostics(w, w.prefs.healthGoal).filter((c) => c.status === '提醒')
   const perf = performance(last20, at),
     alerts = w.alerts.filter((a) => !a.read).length
   const count = byAuthor(w.posts, w.me.handle).filter(
     (p) => p.type === '回复' && dateKey(p.at) === dateKey(at),
   ).length
   const delta = person && change(person, at, DAY)
-  const patterns = [...w.research!.cards].sort((a, b) => b.authors - a.authors).slice(0, 3)
+  const hasData = mine.length > 0 || !!person?.history.length || count > 0
+  const recentPerf = performance(week, at).median
+  const priorPerf = performance(before, at).median
   return (
     <div className="stack-lg account-section">
-      <Box
-        icon={Sparkles}
-        title={t('账号近况一句话')}
-        sub={
-          '账号' +
-          (red.length ? '有 ' + red.length + ' 处要留意' : '暂未发现明确异常') +
-          '，最近帖子中位表现 ' +
-          times(perf.median) +
-          ' 倍。'
-        }
-        className="summary-box"
-      >
-        <div className="overview-tips">
-          <A to="/account?tab=health" className="inset stack-xs">
-            <Tag tone="warn">{t('体检优先')}</Tag>
-            <b>{red[0]?.name || '检查最近的发布节奏'}</b>
-            <span className="small accent">{t('去体检看改法 →')}</span>
-          </A>
-          <A to={best ? studioLink(best, 'account_best') : '/studio'} className="inset stack-xs">
-            <Tag>{t('写作建议')}</Tag>
-            <b>
-              {t('照最近最好的一条')}
-              {best ? '（' + times(multiple(best, at)) + ' 倍）' : ''}
-              {t('再写一条同路子的新帖')}
-            </b>
-            <span className="small accent">{t('去写作台 →')}</span>
-          </A>
-        </div>
-      </Box>
-      <div className="stack-sm">
-        <div className="line end">
-          <A className="line muted small" to="/account?tab=cards&card=week">
-            <Share2 size={15} />
-            {t('分享本周战报')}
-          </A>
-        </div>
-        <div className="cols-4 numbers">
-          <A to="/account?tab=trend">
-            <small>{t('粉丝')}</small>
-            <strong>{integer(state?.followers)}</strong>
-            <small>
-              <span className={delta && delta < 0 ? 'bad' : 'good'}>{sign(delta)}</span>　{t('近 24 小时')}
-            </small>
-            <div className="spark">
-              <Trend
-                label={t('粉丝')}
-                height={40}
-                mini
-                rows={person?.history.map((p) => ({ name: md(p.at), value: p.followers })) || []}
-              />
-            </div>
-          </A>
-          <A to="/account?tab=posts">
-            <small>{t('今天发了')}</small>
-            <strong>
-              {today.length} {t('条')}
-            </strong>
-            <small>
-              {t('原创和引用，另有回复')} {count} {t('条 · 你平时每天')} {Math.round(fortnight.length / 14)}{' '}
-              {t('条')}
-            </small>
-          </A>
-          <A to="/account?tab=posts&sort=mult">
-            <small>{t('最近 20 条帖子')}</small>
-            <strong>
-              {t('中位')} {times(perf.median)} {t('倍')}
-            </strong>
-            <small style={{ maxWidth: '72%' }}>
-              {perf.high} {t('条到了平时 2 倍以上 · 近 7 天发了')} {week.length} {t('条')}
-            </small>
-            <span className="microbars">
-              {last20.map((p) => (
-                <i key={p.id} style={{ height: Math.min(100, 12 + (multiple(p, at) ?? 0) * 12) + '%' }} />
-              ))}
-            </span>
-          </A>
-          <A to="/account?tab=alerts">
-            <small>{t('提醒')}</small>
-            <strong>
-              {alerts} {t('条未读')}
-            </strong>
-            <small>{t('查看最近的表现与长文提醒')}</small>
-          </A>
-        </div>
-      </div>
-      <Box
-        title={t('我的本周变化')}
-        sub={t('近 7 天与上周（第 8–14 天）对照，取自已有账号快照。')}
-        icon={TrendingUp}
-      >
-        <Measures
-          items={[
-            [
-              '粉丝变化',
-              sign(person && change(person, at, 7 * DAY)),
-              '上周 ' + sign(person && change(person, at - 7 * DAY, 7 * DAY)),
-            ],
-            ['发帖数', week.length + ' 条', '上周 ' + before.length + ' 条'],
-            [
-              '中位倍数',
-              times(performance(week, at).median) + ' 倍',
-              '上周 ' + times(performance(before, at).median) + ' 倍',
-            ],
-          ]}
-        />
-        {bestWeek && (
-          <div className="inset stack-xs mt">
-            <div className="between">
-              <b>{t('本周最好一条')}</b>
-              <Tag>
-                {times(multiple(bestWeek, at))} {t('倍')}
-              </Tag>
-            </div>
-            <div className="clamp">{bestWeek.text}</div>
-            <Next to={'/account?tab=posts&post=' + bestWeek.id}>{t('看这条帖子')}</Next>
-          </div>
-        )}
-      </Box>
-      <Box
-        title={t('适合我的公式')}
-        sub={t('按本地已收录的结构与开头，比较近期活跃的写法。')}
-        icon={Compass}
-        extra={<Next to="/radar">{t('看全部本周公式')}</Next>}
-      >
-        <div className="cols-3">
-          {patterns.map((p) => (
-            <div key={p.id} className="inset stack-xs">
-              <Tag>{mine.some((q) => q.structure === p.structure) ? t('我用过的') : t('我没用过的')}</Tag>
-              <b>{p.name}</b>
-              <span>
-                {p.authors} {t('位作者 ·')} {p.count} {t('条样本')}
+      {hasData ? (
+        <>
+          <div className="cols-4 numbers">
+            <A to="/account?tab=trend">
+              <small>{t('粉丝')}</small>
+              <strong>{integer(state?.followers)}</strong>
+              <small>
+                <span className={delta && delta < 0 ? 'bad' : 'good'}>{sign(delta)}</span>　
+                {t('近 24 小时')}
+              </small>
+              {state && (
+                <div className="spark">
+                  <Trend
+                    label={t('粉丝')}
+                    height={40}
+                    mini
+                    rows={person?.history.map((p) => ({ name: md(p.at), value: p.followers })) || []}
+                  />
+                </div>
+              )}
+            </A>
+            <A to="/account?tab=posts">
+              <small>{t('今天发了')}</small>
+              <strong>
+                {today.length} {t('条')}
+              </strong>
+              <small>
+                {t('原创和引用，另有回复')} {count} {t('条 · 你平时每天')}{' '}
+                {Math.round(fortnight.length / 14)} {t('条')}
+              </small>
+            </A>
+            <A to="/account?tab=posts&sort=mult">
+              <small>{t('最近 20 条帖子')}</small>
+              <strong>
+                {perf.median == null ? '—' : t('中位') + ' ' + times(perf.median) + ' ' + t('倍')}
+              </strong>
+              <small style={{ maxWidth: '72%' }}>
+                {perf.high} {t('条到了平时 2 倍以上 · 近 7 天发了')} {week.length} {t('条')}
+              </small>
+              <span className="microbars">
+                {last20.map((p) => (
+                  <i key={p.id} style={{ height: Math.min(100, 12 + (multiple(p, at) ?? 0) * 12) + '%' }} />
+                ))}
               </span>
-              <Next to={formulaUrl(p)}>{t('照着写')}</Next>
-            </div>
-          ))}
-        </div>
-      </Box>
-      {best && (
-        <Box
-          title={t('我最好的帖子')}
-          sub={t('最近 30 天相对自己表现最佳的原创或引用。')}
-          icon={Flame}
-          extra={<Next to={'/account?tab=posts&post=' + best.id}>{t('看单帖详情')}</Next>}
-        >
-          <MiniPost p={best} />
-        </Box>
+            </A>
+            <A to="/account?tab=alerts">
+              <small>{t('提醒')}</small>
+              <strong>
+                {alerts} {t('条未读')}
+              </strong>
+              <small>{t('全部提醒')} →</small>
+            </A>
+          </div>
+          {red.length > 0 && (
+            <A className="box box-pad between" to="/account?tab=health">
+              <span className="line">
+                <ShieldCheck size={17} />
+                {t(red[0].name)}
+              </span>
+              <span className="accent">
+                {t('健康与风险')} · {red.length} →
+              </span>
+            </A>
+          )}
+          <Box
+            title={t('近 7 天表现')}
+            icon={TrendingUp}
+            extra={
+              bestWeek && (
+                <A className="line link small" to="/account?tab=cards&card=week">
+                  <Share2 size={15} />
+                  {t('分享本周战报')}
+                </A>
+              )
+            }
+          >
+            <Measures
+              items={[
+                [
+                  '粉丝变化',
+                  sign(person && change(person, at, 7 * DAY)),
+                  '上周 ' + sign(person && change(person, at - 7 * DAY, 7 * DAY)),
+                ],
+                ['发帖数', week.length + ' 条', '上周 ' + before.length + ' 条'],
+                [
+                  '中位倍数',
+                  recentPerf == null ? '—' : times(recentPerf) + ' ' + t('倍'),
+                  t('上周') + ' ' + (priorPerf == null ? '—' : times(priorPerf) + ' ' + t('倍')),
+                ],
+              ]}
+            />
+            {bestWeek && (
+              <div className="inset stack-xs mt">
+                <div className="between">
+                  <b>{t('本周最好一条')}</b>
+                  <Tag>
+                    {integer(bestWeek.views)} {t('浏览')}
+                  </Tag>
+                </div>
+                <div className="clamp">{bestWeek.text}</div>
+                <div className="actions small">
+                  <A className="link" to={'/account?tab=posts&post=' + bestWeek.id}>
+                    {t('看单帖详情')}
+                  </A>
+                  <A className="link" to={studioLink(bestWeek, 'account_best')}>
+                    {t('照着写')}
+                  </A>
+                  <A className="link" to={'/account?tab=cards&card=best&post=' + bestWeek.id}>
+                    {t('生成卡片')}
+                  </A>
+                </div>
+              </div>
+            )}
+          </Box>
+        </>
+      ) : (
+        <MissingAccountData />
       )}
-      <Box
-        title={t('对标对比')}
-        icon={Eye}
-        sub={t('观察名单里的账号和你的近 7 天表现。')}
-        extra={<Next to="/watchlist">{t('去观察名单添加')}</Next>}
-      >
-        {watched.length ? (
+      {watched.length > 0 && (
+        <Box title={t('近 7 天账号对比')} icon={Eye} extra={<Next to="/watchlist">{t('观察名单')}</Next>}>
           <div className="table-scroll">
             <table>
               <thead>
@@ -259,57 +235,28 @@ function Overview() {
                 </tr>
               </thead>
               <tbody>
-                {[person, ...watched].filter(Boolean).map((p) => {
-                  const rows = byAuthor(w.posts, p.handle).filter((t) => original(t) && inRange(t, at, 7))
-                  return (
-                    <tr key={p.handle}>
-                      <td>
-                        <A className="link" to={'/u/' + p.handle}>
-                          @{p.handle}
-                        </A>
-                      </td>
-                      <td>{sign(change(p, at, 7 * DAY))}</td>
-                      <td>{rows.length}</td>
-                      <td>{integer(sum(rows, (t) => t.views))}</td>
-                    </tr>
-                  )
-                })}
+                {[person, ...watched]
+                  .filter((p) => p !== undefined)
+                  .map((p) => {
+                    const rows = byAuthor(w.posts, p.handle).filter((t) => original(t) && inRange(t, at, 7))
+                    return (
+                      <tr key={p.handle}>
+                        <td>
+                          <A className="link" to={'/u/' + p.handle}>
+                            @{p.handle}
+                          </A>
+                        </td>
+                        <td>{sign(change(p, at, 7 * DAY))}</td>
+                        <td>{rows.length}</td>
+                        <td>{integer(sum(rows, (t) => t.views))}</td>
+                      </tr>
+                    )
+                  })}
               </tbody>
             </table>
           </div>
-        ) : (
-          <span className="muted">{t('还没有添加对标账号。加入观察后可并排查看涨粉与更新节奏。')}</span>
-        )}
-      </Box>
-      <Box
-        title={t('账号命盘')}
-        icon={Sparkles}
-        extra={<Next to="/tools/account-chart">{t('生成我的命盘')}</Next>}
-      >
-        {t('把发帖节奏、触达和互动表现放到同一张五行画像上。')}
-      </Box>
-      <Box title={t('哪里要注意')} icon={ShieldCheck}>
-        <div className="cols-3">
-          {['最近 48 小时的操作', '逐项体检', '搜索可见性'].map((title, i) => (
-            <A
-              key={title}
-              className="inset stack-xs"
-              to={'/account?tab=health#' + ['risk', 'health', 'visibility'][i]}
-            >
-              <b>{title}</b>
-              <span>
-                {
-                  [
-                    health.find((p) => p.name === '最近的操作')?.detail,
-                    red.length + ' 处提醒，共 ' + health.length + ' 项',
-                    health.find((p) => p.name === '搜索可见性')?.detail,
-                  ][i]
-                }
-              </span>
-            </A>
-          ))}
-        </div>
-      </Box>
+        </Box>
+      )}
       <BoardHonors />
     </div>
   )
@@ -344,7 +291,7 @@ function Posts() {
           onChange={(sort) => patch({ sort })}
         />
         <span className="small muted">
-          {t('共')} {rows.length} {t('条原创和引用（回复不统计，不在这里）')}
+          {t('共')} {rows.length} {t('条原创与引用')}
         </span>
         <span className="line gap4 small muted">
           {t('同龄倍数')}
@@ -379,11 +326,12 @@ function Posts() {
   )
 }
 
-export function Distribution({ posts, at }: { posts: Post[]; at: number }) {
+function Distribution({ posts, at }: { posts: Post[]; at: number }) {
   const [axis, set] = useState<'structure' | 'form' | 'opening' | 'closing' | 'type'>('structure')
   const { rows, total, average } = personalDistribution(posts, at, axis)
   return (
     <Box
+      id="writing"
       title={t('你的写法分布')}
       icon={ChartLine}
       sub={
@@ -465,9 +413,10 @@ function Positioning() {
     .slice(0, 120)
     .sort((p, q) => (q.views || 0) - (p.views || 0))
   const distribution = patternStats(mine, at, 'topic').slice(0, 6)
+  const examples = top.length >= 10 ? ['高浏览作品', '低浏览作品'] : top.length ? ['近期作品'] : []
   return (
     <div className="stack-lg">
-      <Box title={t('定位')} icon={Compass} sub={t('根据公开资料和已收录帖子整理，可自行补充。')}>
+      <Box title={t('定位')} icon={Compass}>
         <div className="stack">
           <textarea
             aria-label={t('账号定位')}
@@ -535,7 +484,8 @@ function Positioning() {
           />
         </div>
       </Box>
-      {['你表现最好的 5 条', '你表现最弱的 5 条'].map((label, k) => (
+      <Distribution posts={mine} at={at} />
+      {examples.map((label, k) => (
         <Box
           title={label}
           icon={k ? ChartLine : Trophy}
@@ -550,7 +500,6 @@ function Positioning() {
           ))}
         </Box>
       ))}
-      <Distribution posts={mine} at={at} />
     </div>
   )
 }
@@ -757,7 +706,9 @@ function Trends() {
   const { person, at, w } = useMine(),
     [params, patch] = useQuery(),
     range = params.get('range') || '7d'
-  const history = person?.history || [],
+  if (!person || (!person.history.length && !Object.keys(person.dailyFollowers || {}).length))
+    return <MissingAccountData />
+  const history = person.history,
     start = range === 'all' ? history[0]?.at || at - 30 * DAY : at - (range === '24h' ? DAY : 7 * DAY)
   const rows = history.filter((p) => p.at >= start && p.at <= at)
   const recorded = Object.keys(person?.dailyFollowers || {})
@@ -806,30 +757,30 @@ function Trends() {
           sign(person && change(person, at, at - start, key)),
         ])}
       />
-      {fields.map(([key, name]) => (
-        <Box
-          title={name}
-          key={key}
-          icon={TrendingUp}
-          sub={
-            lastSnap(person, key, at)
-              ? '最后实测 ' +
-                md(lastSnap(person, key, at)!.at) +
-                ' ' +
-                clock(lastSnap(person, key, at)!.at) +
-                ' · ' +
-                t('每个点对应一次有记录的快照，点与点之间的数据未知。')
-              : '尚未取得此项公开数字。'
-          }
-        >
-          <Trend
-            rows={rows
-              .filter((x) => x[key] != null)
-              .map((x) => ({ name: md(x.at) + ' ' + clock(x.at), value: x[key] }))}
-            label={name}
-          />
-        </Box>
-      ))}
+      {fields
+        .filter(([key]) => rows.some((row) => row[key] != null))
+        .map(([key, name]) => (
+          <Box
+            title={name}
+            key={key}
+            icon={TrendingUp}
+            sub={
+              lastSnap(person, key, at)
+                ? '最后实测 ' +
+                  md(lastSnap(person, key, at)!.at) +
+                  ' ' +
+                  clock(lastSnap(person, key, at)!.at)
+                : '尚未取得此项公开数字。'
+            }
+          >
+            <Trend
+              rows={rows
+                .filter((x) => x[key] != null)
+                .map((x) => ({ name: md(x.at) + ' ' + clock(x.at), value: x[key] }))}
+              label={name}
+            />
+          </Box>
+        ))}
       <Box
         title={t('净增粉丝')}
         sub={recorded.length ? t('按自然日统计的粉丝变化') : t('按相邻快照对照，跨日记录以实际时长为准。')}
@@ -846,10 +797,7 @@ function Trends() {
                   .map((x) => ({ name: md(x.at) + ' ' + clock(x.at), value: x.followers!.change }))
           }
         />
-        <p className="small muted">
-          粉丝、关注和总帖数分别对照上次有读数的时间。—
-          表示未取得该项数字。期间发帖与回复只统计两次快照间实际收录的帖子。
-        </p>
+        <p className="small muted">{t('变化量按相邻有效快照计算，缺失数据以 — 表示。')}</p>
         <div className="table-scroll">
           <table>
             <thead>
@@ -898,38 +846,23 @@ function Trends() {
 }
 export default function Account() {
   const { id: tab, label } = activePage('account', useLocation())
-  const { w, act } = useApp(),
-    { week, at } = useMine(),
-    best = bestOf(week)
+  const { w } = useApp()
   return (
     <>
       <Header
         title={tab === 'overview' ? '账号总览' : label}
-        sub={w.me.browserOnly ? t('本机工作区') : '@' + w.me.handle + ' · ' + t(w.me.field)}
-        side={tab === 'alerts' ? null : tab === 'brief' ? <Fresh /> : <Fresh label={t('账号指标更新于')} />}
+        sub={
+          tab === 'overview' && !w.me.browserOnly ? '@' + w.me.handle + ' · ' + t(w.me.field) : undefined
+        }
+        side={
+          tab === 'brief' ? (
+            <Fresh />
+          ) : ['overview', 'trend'].includes(tab) ? (
+            <Fresh label={t('账号指标更新于')} />
+          ) : undefined
+        }
       />
       <div className="stack-lg">
-        {tab === 'overview' && best && !w.prefs.hideShare && (
-          <div className="share-note between">
-            <span className="line">
-              <PartyPopper size={18} /> {t('这条帖子跑到了平时的')} {times(multiple(best, at))}{' '}
-              {t('倍，晒一下成绩？')}
-            </span>
-            <div className="line">
-              <A className="btn primary sm" to={'/account?tab=cards&card=best&post=' + best.id}>
-                <Sparkles />
-                {t('生成卡片')}
-              </A>
-              <button
-                className="icon"
-                onClick={() => act('prefs', { hideShare: true })}
-                aria-label={t('关闭')}
-              >
-                <X size={16} />
-              </button>
-            </div>
-          </div>
-        )}
         {tab === 'alerts' ? (
           <Alerts />
         ) : tab === 'brief' ? (

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { A, t, useTitle } from '../core'
 import { Header, Segments } from '../components/ui'
+import { studioToolsUrl } from './catalog'
 import { templates } from './templates'
 import { Sample } from './Paper'
 import './textcard.css'
@@ -13,8 +14,8 @@ export default function TemplateWall() {
   return (
     <main className="template-wall">
       <div className="between">
-        <A className="link" to={entry ? '/textcard/templates/' : '/tools/textcard'}>
-          ← {entry ? t('模板墙') : t('文字卡片')}
+        <A className="link" to={entry ? '/textcard/templates/' : studioToolsUrl}>
+          ← {entry ? t('模板墙') : t('创作工具')}
         </A>
         <A to="/textcard/editor/" className="btn primary">
           {t('打开编辑器')}
@@ -38,7 +39,7 @@ export default function TemplateWall() {
         </div>
       ) : (
         <>
-          <Header title={t('模板墙')} sub={t('各比例各模板 · 选一个起手，文字与字级样式不丢')} />
+          <Header title={t('模板墙')} />
           <div className="actions">
             <b>{t('分类')}</b>
             <Segments

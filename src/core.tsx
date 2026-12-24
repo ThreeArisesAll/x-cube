@@ -219,9 +219,10 @@ export function download(data: Blob | string, name: string) {
   a.remove()
   if (typeof data !== 'string') setTimeout(() => URL.revokeObjectURL(url), 20000)
 }
+export const appName = 'X 工坊'
 export function useTitle(title: string) {
   useEffect(() => {
-    document.title = t(title) + ' · ' + t('X创意工坊')
+    document.title = title === appName ? t(appName) : t(title) + ' · ' + t(appName)
   }, [title])
 }
 export function NoData({ children }: { children: ReactNode }) {

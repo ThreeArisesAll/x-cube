@@ -7,7 +7,7 @@ import { authorView, insightView } from './insight.ts'
 import { liveAccounts, articleView } from './liveAccounts.ts'
 import { researchView } from './research.ts'
 import { evidenceFor } from './evidence.ts'
-import { draftChecks, writingMaterials, writingTopics, writingView, topicView } from './writing.ts'
+import { draftChecks, writingMaterials, writingView, topicView } from './writing.ts'
 import { personalView, cardView, peerPosts } from './personal.ts'
 import { samplesFor } from './samples.ts'
 import { selection } from '../shared/research.ts'
@@ -403,7 +403,6 @@ api.post('/draft-check/:key', (req, res) => {
     .parse(req.body)
   res.json(draftChecks(res.locals.id, req.params.key, kind, alternatives))
 })
-api.get('/writing-topics', (_, res) => res.json(writingTopics(res.locals.id)))
 api.get('/writing-view', (req, res) =>
   res.json(
     writingView(res.locals.id, providers, origin, z.string().max(1600).optional().parse(req.query.filter)),

@@ -169,7 +169,10 @@ test('雷达、简报和个人页只返回所需帖子，话题作者数、公�
       .map((p) => p.rows.slice(0, 15).map((r) => r.id)),
   )
   assert.ok(radar.posts.every((p) => p.handle === id.me.handle))
-  const briefing = researchView(id.me.id, providers, 'local', 'brief').research!.brief!
+  const daily = researchView(id.me.id, providers, 'local', 'brief').research!
+  assert.deepEqual(daily.cards, [])
+  const briefing = daily.brief!
+  assert.ok(!('hot' in briefing))
   assert.deepEqual(
     briefing.replies.map((p) => p.id),
     rankPosts(
@@ -181,6 +184,7 @@ test('雷达、简报和个人页只返回所需帖子，话题作者数、公�
       .map((p) => p.id),
   )
   const account = researchView(id.me.id, providers, 'local', 'account')
+  assert.equal(account.research, undefined)
   assert.deepEqual(
     account.posts.map((p) => p.handle),
     ['ViewMine', 'WatchMe'],
@@ -324,20 +328,12 @@ test('雷达详情在全时段汇总，按排序翻页，保留窗口外首发�
   assert.ok(s.posts.every((p) => p.handle === id.me.handle))
 })
 
-test('写作台首次打开不附加热门话题，展开时按近两天原口径选出其他作者的两个话题', async () => {
-  const { writingTopics, writingView } = await import('../server/writing.ts')
-  const { topics } = await import('../shared/radar.ts')
+test('空白起草不带入其他作者的热门话题或参考', async () => {
+  const { writingView } = await import('../server/writing.ts')
   const editor = writingView(id.me.id, providers, 'local', '')
   assert.deepEqual(editor.research?.writing, { related: [] })
-  const all = snapshotFor(id.me.id, providers, 'local')
-  const candidates = all.posts.filter(
-    (p) => p.at >= all.dataAt - 2 * DAY && p.handle.toLowerCase() !== all.me.handle.toLowerCase(),
-  )
-  const expected = topics(candidates, all.dataAt, 1)
-    .slice(0, 2)
-    .map(({ id, name, authors }) => ({ id, name, authors }))
-  assert.ok(expected.length > 0)
-  assert.deepEqual(writingTopics(id.me.id), expected)
+  assert.deepEqual(editor.research?.cards, [])
+  assert.ok(editor.posts.every((p) => p.handle === id.me.handle))
 })
 
 test('写作台按链接取参考和指定模板，草稿箱只加载已登记记录，生成材料不会夹带无关账号', async () => {

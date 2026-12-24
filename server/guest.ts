@@ -176,7 +176,6 @@ export function guestView(origin: string, screen?: string, key?: string, search 
     signals: [],
     keys: [],
     visits: [],
-    tasks: {},
     videos: [],
     providers: { video: false, grok: false, email: false },
     origin,

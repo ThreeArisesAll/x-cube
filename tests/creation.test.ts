@@ -303,7 +303,7 @@ test('互动按提及、观察与相关度推荐，私有备注隔离和提醒�
   const rows = interactions({ ...user(id), dataAt: now }, postsFor(['writer']), [])
   assert.equal(rows.length, 1)
   assert(rows[0].direct)
-  mutate(id, 'task', { key: 'comment-971111' })
+  assert.throws(() => mutate(id, 'task', { key: 'comment-971111' }), /未知操作/)
   assert(!user(id).conversations?.length)
   const c = mutate(id, 'conversation', {
     id: p.id,

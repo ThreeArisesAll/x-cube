@@ -1,8 +1,7 @@
 import { t } from '../core'
 import { useEffect, useRef, useMemo, useState } from 'react'
 import { download, notify, useLocal, useApp, useJob } from '../core'
-import { Box, Button, CopyButton, Fold } from '../components/ui'
-import { ToolIntro, ToolFooter } from './Tools'
+import { Box, Button, CopyButton } from '../components/ui'
 import { Controls } from './Writing'
 import { bitmap, savePages, copyHTML } from './export'
 import { themes, markdownHTML, divideArticle } from './markdown'
@@ -30,7 +29,7 @@ const example = `# 一次实测，怎么写得让人愿意收藏
 ## 03　最后再写开头
 
 回过头看，变化最明显的其实只有一句话。把这一句放到开头，其他内容按读者实际会做的顺序重新排好。`
-export default function Article({ id }: { id: string }) {
+export default function Article() {
   const { w } = useApp(),
     base = 'article-layout.' + w.me.id
   const [text, set] = useLocal(base + '.text', ''),
@@ -122,14 +121,6 @@ export default function Article({ id }: { id: string }) {
   }
   return (
     <>
-      <ToolIntro
-        id={id}
-        category={t('图文排版')}
-        title={t('一份 Markdown，一键生成长图、多图卡片与公众号排版')}
-        sub={t(
-          '贴入文章正文并挑一套视觉主题，输出 1080px 手机高清长图、3:4 社媒分页卡片，或可粘贴进公众号后台的富文本。',
-        )}
-      />
       <div className="stack-lg">
         <Box>
           <Controls label={t('输出形态')} choices={formats} value={format} choose={choose} />
@@ -139,7 +130,6 @@ export default function Article({ id }: { id: string }) {
           <Box
             title={t('文章正文')}
             icon={PenLine}
-            sub={t('支持 Markdown 标题、列表、引用、代码与表格')}
             extra={
               <button className="small link" onClick={() => set(example)}>
                 {t('填入示例文章')}
@@ -264,15 +254,7 @@ export default function Article({ id }: { id: string }) {
           aria-hidden="true"
           dangerouslySetInnerHTML={{ __html: html }}
         />
-        <Fold title={t('使用步骤')}>
-          <p>
-            {t(
-              '输入或粘贴 Markdown，切换输出和主题，生成后再保存。长图超过浏览器安全高度时会按段落拆分。公众号模式会把样式写入各段，外部图片可能受来源网站和平台限制，请在发布前检查。',
-            )}
-          </p>
-        </Fold>
       </div>
-      <ToolFooter />
     </>
   )
 }

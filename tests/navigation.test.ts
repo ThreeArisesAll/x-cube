@@ -1,17 +1,18 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { activePage, navigation } from '../src/navigation.ts'
+import { activePage, navigation, mergedDestination } from '../src/navigation.ts'
 
 const location = (path: string, lang = 'zh-CN') => new URL('/' + lang + path, 'http://localhost')
 
-test('写作台与个人账号的直达入口和分组链接分别指向唯一页面', () => {
+test('写作台与我的 X 的直达入口和分组链接分别指向唯一页面', () => {
+  assert.equal(navigation.account.title, '我的 X')
   const seen = new Set<string>()
   for (const section of ['studio', 'account'] as const) {
     const { direct, groups } = navigation[section]
     assert.deepEqual(
       direct.map((page) => page.id),
       section === 'studio'
-        ? ['write', 'drafts', 'ideas', 'rankings', 'radar']
+        ? ['write', 'drafts', 'ideas', 'rankings', 'radar', 'tools']
         : ['overview', 'brief', 'posts', 'articles', 'cards'],
     )
     for (const page of [...direct, ...groups.flatMap((group) => group.links)]) {
@@ -39,8 +40,11 @@ test('过滤参数、话题和榜单详情保留所属的写作台入口', () =>
     ['/polyglot', 'tools'],
     ['/studio?group=media&tab=tools', 'tools'],
     ['/studio?tab=engage&post=123456', 'engage'],
-    ['/studio?root=123456&view=readers&tab=engage', 'readers'],
-    ['/studio?tab=versions&draft=123', 'versions'],
+    ['/studio?root=123456&view=readers&tab=engage', 'engage'],
+    ['/studio?tab=versions&draft=123', 'tools'],
+    ['/studio?tab=voice', 'tools'],
+    ['/studio?tab=calendar', 'board'],
+    ['/studio?tab=trials&trial=new', 'review'],
     ['/studio?tab=unknown', 'write'],
   ]) {
     assert.equal(activePage('studio', location(path)).id, expected, path)
@@ -61,4 +65,23 @@ test('账号简报、作品、体检锚点和旧提醒链接能直接定位分�
   ]) {
     assert.equal(activePage('account', location(path)).id, expected, path)
   }
+})
+
+test('合并后的工具链接保留草稿、卡片、对比账号和页内定位', () => {
+  for (const [from, to] of [
+    ['/tools/textcard?draft=123', '/textcard/editor/?draft=123'],
+    ['/tools/de-ai?draft=123', '/tools/rewrite-text?draft=123&mode=human'],
+    ['/tools/my-cards', '/account?tab=cards'],
+    ['/studio?tab=tools&group=account', '/account?tab=cards'],
+    ['/tools/account-duel?handle=demo', '/account?handle=demo&tab=cards&card=duel'],
+    ['/radar#your-writing', '/account?tab=profile#writing'],
+  ]) {
+    for (const lang of ['zh-CN', 'zh-TW', 'en']) {
+      assert.equal(mergedDestination(location(from, lang)), to)
+      assert.equal(mergedDestination(location(to, lang)), undefined)
+    }
+  }
+  for (const kind of ['chart', 'orbit', 'duel', 'persona', 'valuation', 'hits'])
+    assert.equal(mergedDestination(location('/tools/account-' + kind)), '/account?tab=cards&card=' + kind)
+  assert.equal(mergedDestination(location('/tools/account-other')), undefined)
 })

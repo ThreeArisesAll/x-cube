@@ -66,7 +66,7 @@ async function call(path: string, payload?: unknown, headers: Record<string, str
 }
 test('未登录公开视图与受限接口分隔，跨站请求被拒绝', async () => {
   assert.equal((await call('connect', {})).v.loggedIn, false)
-  assert.equal((await call('writing-topics')).s, 401)
+  assert.equal((await call('writing-view')).s, 401)
   assert.equal((await call('state')).s, 401)
   assert.equal((await call('collection')).s, 401)
   assert.equal((await call('collection/history')).s, 401)
@@ -80,7 +80,7 @@ test('未登录公开视图与受限接口分隔，跨站请求被拒绝', async
   assert.equal((await call('v1/me')).s, 401)
   assert.equal((await call('session', { handle: 'friend1' }, { origin: 'https://other.example' })).s, 403)
   assert.equal((await call('session', { handle: 'tester', name: '本机测试' })).s, 200)
-  assert.equal((await call('action/task', { key: 'write' }, { 'x-workspace': 'wrong' })).s, 409)
+  assert.equal((await call('action/prefs', { notifications: false }, { 'x-workspace': 'wrong' })).s, 409)
 })
 test('工作区不再返回图库数据，也不接受旧的收集操作', async () => {
   const item = { name: '参考', category: '图片', author: '作者', text: '示例', images: [] }
@@ -95,7 +95,7 @@ test('工作区不再返回图库数据，也不接受旧的收集操作', async
 })
 test('空工作区没有初始样本，采集控制、文件夹与任务归属互相隔离', async () => {
   const initial = (await call('state')).v
-  assert.deepEqual((await call('writing-topics')).v, [])
+  assert.equal((await call('writing-topics')).s, 404)
   assert.equal(initial.posts.length, 0)
   const status = (await call('collection')).v
   assert.equal(status.enabled, false)
@@ -235,7 +235,7 @@ test('链接可访问，退出后数据不外泄，登录后工作区隔离', as
   const newState = (await call('state')).v
   assert(!('groups' in newState || 'members' in newState))
   assert.equal(newState.drafts.length, 0)
-  assert.equal((await call('action/task', { key: 'write' }, { 'x-workspace': owner.id })).s, 409)
+  assert.equal((await call('action/prefs', { notifications: false }, { 'x-workspace': owner.id })).s, 409)
   const upload = JSON.stringify({
     signals: [
       {

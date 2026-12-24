@@ -1,4 +1,4 @@
-import { Bookmark, ChevronRight, FileCheck2, FileText, History, Lightbulb } from 'lucide-react'
+import { Bookmark, ChevronRight, FileCheck2, History, PenLine, Lightbulb } from 'lucide-react'
 import { A, t, relative, useApp } from '../core'
 import { Box } from '../components/ui'
 import type { Post } from '../../shared/types'
@@ -6,13 +6,13 @@ import type { Post } from '../../shared/types'
 export function RecentWork({ mine }: { mine: Post[] }) {
   const { w } = useApp()
   const drafts = w.drafts
-    .filter((d) => d.status === '已发布')
+    .filter((d) => d.status !== '归档')
     .map((d) => ({
       id: d.id,
       title: d.text,
       at: d.updated,
       kind: d.status,
-      icon: FileText,
+      icon: d.status === '草稿' ? PenLine : FileCheck2,
       to: '/drafts?draft=' + d.id,
     }))
   const ideas = (w.ideas || []).map((i) => ({
@@ -34,12 +34,12 @@ export function RecentWork({ mine }: { mine: Post[] }) {
       icon: FileCheck2,
       to: w.me.browserOnly ? '/insight/' + p.id : '/account?tab=posts&post=' + p.id,
     }))
-  const recent = [...drafts, ...ideas, ...posts].sort((a, b) => b.at - a.at).slice(0, 4)
+  const recent = [...drafts, ...ideas, ...posts].sort((a, b) => b.at - a.at).slice(0, 6)
   if (!recent.length) return null
   return (
     <Box title={t('最近内容')} icon={History} flat>
       {recent.map(({ id, title, at, kind, to, icon: Icon }) => (
-        <A className="list-row line recent-work" key={id} to={to}>
+        <A className="list-row line recent-work" key={kind + id} to={to}>
           <Icon className="muted" size={16} />
           <span className="grow ellipsis">{title}</span>
           <small className="muted">

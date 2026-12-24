@@ -97,7 +97,6 @@ const userFields = [
   'media',
   'prefs',
   'watched',
-  'tasks',
   'videos',
 ] as const
 export type UserData = Pick<Workshop, (typeof userFields)[number]>
@@ -142,7 +141,6 @@ export function createProfile(account: string | null, name: string, other: Parti
     alerts: [],
     prefs: browserOnly ? { rankRegistration: false } : {},
     watched: [],
-    tasks: {},
     videos: [],
   }
   save(u)

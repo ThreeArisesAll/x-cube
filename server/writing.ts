@@ -12,7 +12,7 @@ import { discussion } from './topics.ts'
 import { same, DAY } from '../shared/types.ts'
 import type { Person, Post, Workshop } from '../shared/types.ts'
 import { enrich, sum } from '../shared/analytics.ts'
-import { examplesByAuthor, promotional, topics } from '../shared/radar.ts'
+import { examplesByAuthor, promotional } from '../shared/radar.ts'
 import { parseLink } from './ingest.ts'
 import { get, postsFor, workspace, user, requireThat } from './store.ts'
 import { authorPool } from './pool.ts'
@@ -183,18 +183,6 @@ export function writingView(
           .slice(0, 3) || []
       : []
   return { ...base, research: { cards, writing: { related } } }
-}
-
-export function writingTopics(id: string) {
-  const at = get<number>('meta', 'dataAt') || Date.now()
-  const handle = authorOf(user(id))
-  return topics(
-    rollingPosts(at - 2 * DAY).filter((p) => !same(p.handle, handle)),
-    at,
-    1,
-  )
-    .slice(0, 2)
-    .map(({ id, name, authors }) => ({ id, name, authors }))
 }
 
 export function draftChecks(

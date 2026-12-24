@@ -4,7 +4,7 @@ import { withOrigins } from './topics.ts'
 import { DAY, same } from '../shared/types.ts'
 import type { Post, Person, Workshop, Edition } from '../shared/types.ts'
 import { boardHonors } from '../shared/editions.ts'
-import { classify, enrich, trackedOriginal, rankPosts, multiple, inRange } from '../shared/analytics.ts'
+import { classify, enrich, trackedOriginal, rankPosts, inRange } from '../shared/analytics.ts'
 import { coverage, patternStats, trendingTopics } from '../shared/radar.ts'
 import type { Research } from '../shared/research.ts'
 import { formulas } from '../shared/formulas.ts'
@@ -37,11 +37,18 @@ export function researchPool(w: Pick<Workshop, 'dataAt' | 'revision' | 'patternC
     }
     p.baseline = baselines.get(p.handle.toLowerCase())
   }
-  const cards = formulas(posts, at, w.patternCopies).map((card) => ({
-    ...card,
-    examples: card.examples.map(preview),
-  }))
-  cache = { revision: w.revision, posts, cards }
+  const copies = w.patternCopies
+  let cards: Research['cards'] | undefined
+  cache = {
+    revision: w.revision,
+    posts,
+    get cards() {
+      return (cards ??= formulas(posts, at, copies).map((card) => ({
+        ...card,
+        examples: card.examples.map(preview),
+      })))
+    },
+  }
   return cache
 }
 function overview(
@@ -92,10 +99,6 @@ function brief(pool: Post[], handle: string, at: number): Research['brief'] {
     .map((t) => ({ ...t, rows: [] }))
   const replies = rankPosts(others, at, { sort: 'replies', window: '24h' }).slice(0, 5).map(preview)
   const recent = others.filter((p) => inRange(p, at, 3))
-  const hot = recent
-    .sort((a, b) => (multiple(b, at) ?? 0) - (multiple(a, at) ?? 0) || (b.views ?? 0) - (a.views ?? 0))
-    .slice(0, 6)
-    .map(preview)
   const scores = [
     (p: Post) => p.replies ?? 0,
     (p: Post) => p.bookmarks ?? 0,
@@ -105,12 +108,10 @@ function brief(pool: Post[], handle: string, at: number): Research['brief'] {
     ? scores.map((score) => others.reduce((best, p) => (score(p) > score(best) ? p : best)))
     : []
   return {
-    authors: new Set(others.map((p) => p.handle.toLowerCase())).size,
     recent: recent.length,
     topics,
     replies,
-    hot,
-    suggestions,
+    suggestions: suggestions.map(preview),
   }
 }
 
@@ -124,14 +125,16 @@ export function researchView(
   page = 1,
 ): Workshop {
   const attrs = workspace(id, providers, origin)
-  const pool = researchPool(attrs)
   const handles = screen === 'account' ? [attrs.me.handle, ...attrs.watched] : [attrs.me.handle]
   const people = handles.flatMap((h) => get<Person>('person', h.toLowerCase()) ?? [])
   const posts = enrich(postsFor(handles), attrs.dataAt)
-  const research: Research = { cards: pool.cards }
-  if (screen === 'brief') research.brief = brief(pool.posts, attrs.me.handle, attrs.dataAt)
-  if (screen === 'radar') research.radar = overview(pool.posts, attrs.dataAt, days, sort, page)
-  const honors =
-    screen === 'account' ? boardHonors(all<Edition>('edition'), posts, attrs.me.handle) : undefined
-  return { ...attrs, people, posts, editions: [], research, honors }
+  const base = { ...attrs, people, posts, editions: [] }
+  if (screen === 'account')
+    return { ...base, honors: boardHonors(all<Edition>('edition'), posts, attrs.me.handle) }
+  const pool = researchPool(attrs)
+  const research: Research =
+    screen === 'brief'
+      ? { cards: [], brief: brief(pool.posts, attrs.me.handle, attrs.dataAt) }
+      : { cards: pool.cards, radar: overview(pool.posts, attrs.dataAt, days, sort, page) }
+  return { ...base, research }
 }

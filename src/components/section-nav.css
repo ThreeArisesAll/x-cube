@@ -178,7 +178,7 @@
   .nav-toggle {
     font-size: 13px;
     padding-inline: 3px;
-    min-width: 40px;
+    min-width: 38px;
   }
   .nav-disclosure {
     margin-left: 0;
@@ -193,6 +193,13 @@
   }
   .section-nav .short-label {
     display: inline;
+  }
+}
+@media (max-width: 355px) {
+  .section-nav > a,
+  .nav-toggle {
+    padding-inline: 1px;
+    min-width: 35px;
   }
 }
 @media (max-width: 389px) {

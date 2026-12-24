@@ -1,11 +1,13 @@
+import { mergedDestination } from './navigation'
 import { dailyRoute } from '../shared/dailyLink'
-import { t } from './core'
 import { useState, useEffect, lazy, Suspense, useCallback, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import type { Workshop } from '../shared/types'
 import {
   AppContext,
+  appName,
+  t,
   setWorkspace,
   request,
   notify,
@@ -60,7 +62,7 @@ function Login() {
     <>
       <Topbar guest />
       <div className="page" style={{ padding: '52px 16px', maxWidth: 550 }}>
-        <Header title={t('X创意工坊')} sub={t('从热帖找灵感，补上自己的实测，回来看表现。')} />
+        <Header title={appName} sub={t('从热帖找灵感，补上自己的实测，回来看表现。')} />
         <Box title={t('打开本地工作区')}>
           <form
             className="stack"
@@ -113,8 +115,12 @@ function pageRequest(pathname: string, search: string) {
   if (part === 'account' && q.get('tab') === 'alerts') return 'personal'
   if (part === 'account' && q.get('tab') === 'brief') return 'research/brief'
   if (part === 'drafts') return 'writing-view'
-  if (part === 'studio')
-    return q.get('tab') === 'tools' ? 'personal' : 'writing-view?filter=' + encodeURIComponent(search)
+  if (part === 'studio') {
+    const tab = q.get('tab')
+    if (tab === 'tools') return 'personal'
+    const filter = tab === 'board' || tab === 'calendar' ? 'tab=board' : search
+    return 'writing-view?filter=' + encodeURIComponent(filter)
+  }
   if (part.startsWith('radar/topics/')) {
     const topic = part.slice('radar/topics/'.length)
     try {
@@ -138,13 +144,7 @@ function pageRequest(pathname: string, search: string) {
     )
   }
   if (part === 'account' && q.get('tab') === 'articles') return 'article-view'
-  if (
-    (part === 'account' && q.get('tab') === 'cards') ||
-    part === 'tools/account-duel' ||
-    part === 'tools/my-cards'
-  )
-    return 'cards'
-  if (part.startsWith('tools/account-')) return 'my-posts'
+  if (part === 'account' && q.get('tab') === 'cards') return 'cards'
   if (part === 'account' && q.get('tab') === 'posts') {
     const post = q.get('post') || ''
     return /^\d{5,23}$/.test(post) ? 'my-posts?post=' + post : 'my-posts'
@@ -158,7 +158,10 @@ function pageRequest(pathname: string, search: string) {
   return 'personal'
 }
 function App() {
-  const { pathname } = useLocation()
+  const loc = useLocation()
+  const { pathname } = loc
+  const destination = mergedDestination(loc)
+  if (destination) return <Navigate to={local(destination)} state={loc.state} replace />
   if (/^\/(?:(?:zh-CN|zh-TW|en)\/?)?$/.test(pathname)) return <Navigate to={local('/studio')} replace />
   return <Workspace />
 }

@@ -13,14 +13,8 @@
   gap: 4px;
   text-align: left;
 }
-.poster-item:hover:not(:disabled) {
+.poster-item:hover {
   border-color: var(--accent);
-}
-.poster-item .empty {
-  width: 100%;
-  aspect-ratio: 3/4;
-  background: var(--bg);
-  padding: 12px;
 }
 .poster {
   width: 100%;

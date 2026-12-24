@@ -1,24 +1,11 @@
 import { WriterSelect } from '../components/WriterSelect'
 import { useState, useMemo, useEffect, lazy, Suspense } from 'react'
 import { useLocation } from 'react-router-dom'
-import { Inbox, PenLine, Sparkles } from 'lucide-react'
-import type { Draft, Post } from '../../shared/types'
-import type { Topic } from '../../shared/research'
-import { byAuthor, multiple, original } from '../../shared/analytics'
-import {
-  A,
-  useApp,
-  useLocal,
-  useQuery,
-  request,
-  fmt,
-  relative,
-  t,
-  times,
-  useJob,
-  studioLink,
-} from '../core'
-import { Button, Box, Tag, Segments, Expand, Fold, Header } from '../components/ui'
+import { Inbox, Sparkles } from 'lucide-react'
+import type { Draft } from '../../shared/types'
+import { byAuthor, original } from '../../shared/analytics'
+import { A, useApp, useLocal, useQuery, request, fmt, relative, t, useJob } from '../core'
+import { Button, Box, Tag, Segments, Expand, Header } from '../components/ui'
 import { Stats, Original } from '../components/Post'
 import { writingHint } from '../../shared/feedback'
 import { Operations } from '../creation/Operations'
@@ -97,63 +84,24 @@ function Drafts() {
           <div className="empty">
             <Inbox />
             <b>{w.drafts.length ? t('没有匹配的草稿') : t('还没有草稿')}</b>
-            {t('去写作台起草，或在今日简报里选一条热帖「照这个写法起草」。')}
-            <A to="/studio" className="btn primary sm">
-              {t('去写作台')}
-            </A>
+            {w.drafts.length ? (
+              <Button
+                size="sm"
+                onClick={() => {
+                  set('')
+                  patch({ status: null, idea: null, draft: null })
+                }}
+              >
+                清除筛选
+              </Button>
+            ) : (
+              <A to="/studio" className="btn primary sm">
+                {t('新建草稿')}
+              </A>
+            )}
           </div>
         </Box>
       )}
-    </div>
-  )
-}
-function Starters({ top, at }: { top?: Post; at: number }) {
-  const [hot, set] = useState<Pick<Topic, 'id' | 'name' | 'authors'>[]>()
-  const [error, fail] = useState('')
-  useEffect(() => {
-    request<NonNullable<typeof hot>>('writing-topics')
-      .then(set)
-      .catch((e) => fail(e.message))
-  }, [])
-  return (
-    <div className="start-grid">
-      {!hot &&
-        (error ? (
-          <p role="alert" className="bad">
-            {error}
-          </p>
-        ) : (
-          <p className="muted" role="status">
-            {t('加载中…')}
-          </p>
-        ))}
-      {!top && hot?.length === 0 && (
-        <A to="/studio?tab=ideas#library">
-          <b>{t('从自己的素材开始')}</b>
-          <p className="muted">{t('整理选题、记录实测或添加参考链接。')}</p>
-          <b className="accent">{t('打开创作库 →')}</b>
-        </A>
-      )}
-      {top && (
-        <A to={studioLink(top, 'mine')}>
-          <b>{t('照我最近最好的一条再写一条')}</b>
-          <p className="clamp">{top.text}</p>
-          <small>
-            {t('平时的')} {times(multiple(top, at))} {t('倍')}
-          </small>
-          <b className="accent">{t('用这个 →')}</b>
-        </A>
-      )}
-      {hot?.map((row) => (
-        <A key={row.id} to={'/studio?topic=' + row.id + '&start=topic'}>
-          <b>{t('接今天赛道里在涨的话题')}</b>
-          <p className="clamp">「{row.name}」</p>
-          <small>
-            {row.authors} {t('位作者在发')}
-          </small>
-          <b className="accent">{t('用这个 →')}</b>
-        </A>
-      ))}
     </div>
   )
 }
@@ -167,7 +115,6 @@ function Write() {
   const chosen = w.ideas?.find((i) => i.id === q.get('idea'))
   const topic = chosen?.topic || q.get('topic'),
     mine = byAuthor(w.posts, authorOf(w)).filter(original)
-  const top = [...mine].sort((a, b) => (b.views || 0) - (a.views || 0))[0]
   const formula = w.research!.cards[0]
   const source = useLocation()
   const { related } = w.research!.writing!
@@ -253,12 +200,12 @@ function Write() {
   const write = async (manual = false) =>
     run(async () => {
       if (manual) {
-        const { result } = await request<{ result: Draft[] }>('action/draft-new', {
+        await request('action/draft-new', {
           text,
           source: ref?.id,
           brief,
         })
-        setResult(result.map((p) => p.id))
+        setResult([])
       } else {
         const { drafts } = await request<{ drafts: Draft[] }>('generate', {
           op: 'write',
@@ -284,11 +231,9 @@ function Write() {
       await reload()
       toast(manual ? '已保存手写草稿' : '3 个版本已存入草稿箱')
     })
-  const shown = result.length
-    ? w.drafts.filter((p) => result.includes(p.id))
-    : w.drafts.filter((p) => p.status === '草稿').slice(0, 4)
+  const shown = w.drafts.filter((p) => result.includes(p.id))
   return (
-    <div className="studio-grid">
+    <div className="studio-grid write-layout">
       <div className="stack-lg">
         {chosen ? (
           <Box
@@ -309,9 +254,6 @@ function Write() {
                   </a>
                 ))}
               </div>
-              <small className="muted">
-                {t('只取本机已收录的前 3 条参考帖辅助生成，不读取外部网页。')}
-              </small>
             </div>
           </Box>
         ) : ref ? (
@@ -328,7 +270,7 @@ function Write() {
                 <span className="line">
                   <b>{ref.name}</b>
                   <span className="muted small">
-                    {relative(ref.at, at)} · {t(ref.structure || '')} · {t(ref.form)}
+                    {relative(ref.at, at)} · {t(ref.form)}
                   </span>
                 </span>
                 <Stats post={ref} />
@@ -378,7 +320,7 @@ function Write() {
         <Box>
           <div className="stack">
             <label className="field">
-              <b>{t('你想说什么')}</b>
+              <b>{t('正文')}</b>
               <textarea
                 maxLength={5000}
                 rows={5}
@@ -433,7 +375,7 @@ function Write() {
             )}
             <details className="compose-options" open={!!(chosen || topic || trial || ref || formula)}>
               <summary>
-                {t('创作目标与写作要求')}{' '}
+                {t('写作要求')}{' '}
                 <span className="small muted">
                   {t(goals[plan.goal])} · {t(length)}
                 </span>
@@ -523,7 +465,7 @@ function Write() {
                 onClick={() => write()}
               >
                 <Sparkles />
-                {t('起草 3 个版本')}
+                {t('AI 起草 3 版')}
               </Button>
               <Button
                 size="big"
@@ -531,71 +473,64 @@ function Write() {
                 disabled={busy || !text.trim()}
                 onClick={() => write(true)}
               >
-                {t('保存手写草稿')}
+                {t('保存草稿')}
               </Button>
             </div>
             {error && <div className="bad">{error}</div>}
             <div className="small muted">
-              {t('主动起草会向所选订阅服务发送素材、创作要求、参考帖及档案中启用的文风样本（最多 6 条）。')}
+              {t('AI 起草会将正文、要求、参考帖和启用的文风样本发给所选服务，使用订阅额度。')}
             </div>
           </div>
         </Box>
-        {!chosen && !ref && !topic && (
-          <Fold title={t('从已有作品或热门话题开始')} defer>
-            <Starters top={top} at={at} />
-          </Fold>
-        )}
       </div>
-      <aside className="stack-lg">
-        <Box
-          title={result.length === 3 ? t('这一轮的 3 个版本') : t('最近的草稿')}
-          icon={Inbox}
-          extra={
-            !!w.drafts.length && (
-              <A className="link" to="/drafts">
-                {t('全部草稿 →')}
-              </A>
-            )
-          }
-          flat
-        >
-          {busy && <p className="list-row muted">{t('正在处理，完成后会自动保存…')}</p>}
+      {shown.length ? (
+        <Box title={t('本次起草')} icon={Inbox} flat>
           {shown.map((d) => (
             <DraftCard key={d.id + ':' + d.updated} draft={d} />
           ))}
-          {!shown.length && (
-            <div className="empty">
-              <Inbox />
-              <strong>{t('还没有草稿')}</strong>
-              {t('起草出的 3 个版本会出现在这里，复制、去 X 发布都在这一栏。')}
-            </div>
-          )}
         </Box>
+      ) : (
         <RecentWork mine={mine} />
-      </aside>
+      )}
     </div>
   )
 }
-const descriptions: Record<string, string> = {
-  write: '把选题和素材写成草稿，发布前由你确认。',
-  ideas: '结合个人方向、作品和公开讨论筛选值得写的题目。',
-  drafts: '编辑、检查和登记已发布的作品。',
-  tools: '所有工具均免费。AI 功能使用你自己的订阅额度。',
-  versions: '从同一份原稿制作短推、串推、长文、信息图、卡片和短片。',
-  board: '从灵感到复盘，查看每个选题的进展。',
-  calendar: '安排创作和发布提醒，核对已经发布的作品。',
-  review: '用相同观察时长比较作品，选出下一次要验证的写法。',
-  trials: '选择两组作品，记录差异、干扰因素和你决定沿用的写法。',
-  engage: '找到值得参与的讨论，记录回复与后续进展。',
-  ops: '核对授权、预算、投递任务和异常记录。',
-  voice: '用个人样本、受众和写作偏好指导起草。',
-  readers: '从读者的提问和反馈中找到值得跟进的话题。',
+
+const views: Record<string, [string, string, string][]> = {
+  board: [
+    ['board', '看板', '/studio?tab=board'],
+    ['calendar', '日历', '/studio?tab=calendar'],
+  ],
+  engage: [
+    ['engage', '互动跟进', '/studio?tab=engage'],
+    ['readers', '读者需求', '/studio?tab=engage&view=readers'],
+  ],
+  review: [
+    ['review', '作品表现', '/studio?tab=review'],
+    ['trials', '创作实验', '/studio?tab=trials'],
+  ],
 }
 
 export default function Studio() {
   const location = useLocation()
-  const { id: tab, label } = activePage('studio', location)
-
+  const page = activePage('studio', location)
+  const [params] = useQuery()
+  const selected = params.get('tab')
+  const options = views[page.id]
+  const tab =
+    page.id === 'engage' && params.get('view') === 'readers'
+      ? 'readers'
+      : page.id === 'tools' && (selected === 'versions' || selected === 'voice')
+        ? selected
+        : (options?.find(([id]) => id === selected)?.[0] ?? page.id)
+  const title =
+    tab === 'write'
+      ? '写作台'
+      : tab === 'versions'
+        ? '一稿多用'
+        : tab === 'voice'
+          ? '创作者档案'
+          : page.label
   const { w, reload } = useApp()
   const pending = w.drafts.some((d) => d.delivery?.state === 'queued' || d.delivery?.state === 'running')
   useEffect(() => {
@@ -608,14 +543,16 @@ export default function Studio() {
   return (
     <div className="stack-lg creation">
       <Header
-        title={tab === 'write' ? '写作台' : label}
-        sub={descriptions[tab]}
+        title={title}
         side={
-          tab !== 'write' && (
-            <A to="/studio" className="btn primary">
-              <PenLine />
-              {t('新起草')}
-            </A>
+          options && (
+            <nav className="segments" aria-label={t(title)}>
+              {options.map(([id, label, to]) => (
+                <A key={id} to={to} aria-current={id === tab ? 'page' : undefined}>
+                  {t(label)}
+                </A>
+              ))}
+            </nav>
           )
         }
       />

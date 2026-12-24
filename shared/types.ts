@@ -147,8 +147,6 @@ export type Preferences = {
   template?: string
   revenue?: Revenue
   visibility?: Visibility
-  hideCard?: boolean
-  hideShare?: boolean
   collectionLimit?: number
   balancedCollection?: boolean
   autoRefresh?: boolean
@@ -301,7 +299,6 @@ export type Workshop = {
   signals: Signal[]
   keys: KeyInfo[]
   visits: { at: number; tool: string }[]
-  tasks: Record<string, string[]>
   dataAt: number
   providers: { grok: boolean; video: boolean; email: boolean }
   videos: VideoInfo[]

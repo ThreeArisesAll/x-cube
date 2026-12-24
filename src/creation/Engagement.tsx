@@ -176,16 +176,11 @@ export function Engagement() {
       : [],
   )
   return (
-    <div className="studio-grid engagement">
+    <div className={records.length ? 'studio-grid engagement' : 'engagement'}>
       <Box
-        title="互动机会"
-        extra={
-          <A to="/studio?tab=engage&view=readers" className="btn primary sm">
-            读者需求与对话
-          </A>
-        }
+        title="讨论"
         icon={MessageCircle}
-        sub="最近 72 小时的本地提及与回复、24 小时内的公开讨论，以及你保留的历史记录。"
+        sub="近 72 小时的提及和回复、近 24 小时的公开讨论及已保存记录。"
       >
         <div className="stack">
           {focus ? (
@@ -302,63 +297,66 @@ export function Engagement() {
           {visible.length > limit && <Button onClick={() => more(limit + 12)}>查看更多</Button>}
         </div>
       </Box>
-      <div className="stack">
-        <Box title="互动复盘" sub="按手工确认统计，业务结果需指定来源原帖。">
-          <div className="cols-2">
-            {[
-              ['互动作者', contacts.length],
-              ['已确认回复', records.filter((c) => c.repliedAt).length],
-              ['待跟进', records.filter((c) => c.state === '待跟进').length],
-              ['已记录结果', records.filter((c) => c.outcome).length],
-              [
-                '确认咨询或成交',
-                new Set(records.filter((c) => c.credit).map((c) => c.handle.toLowerCase())).size,
-              ],
-              [
-                '成交读者',
-                new Set(
-                  records.filter((c) => c.credit?.stage === '成交').map((c) => c.handle.toLowerCase()),
-                ).size,
-              ],
-            ].map(([name, n]) => (
-              <div key={name} className="stack-xs">
-                <small className="muted">{t(String(name))}</small>
-                <b className="reading-value">{n}</b>
+      {records.length > 0 && (
+        <div className="stack">
+          <Box title="互动复盘" sub="仅统计手动确认的结果。">
+            <div className="cols-2">
+              {[
+                ['互动作者', contacts.length],
+                ['已确认回复', records.filter((c) => c.repliedAt).length],
+                ['待跟进', records.filter((c) => c.state === '待跟进').length],
+                ['已记录结果', records.filter((c) => c.outcome).length],
+                [
+                  '确认咨询或成交',
+                  new Set(records.filter((c) => c.credit).map((c) => c.handle.toLowerCase())).size,
+                ],
+                [
+                  '成交读者',
+                  new Set(
+                    records.filter((c) => c.credit?.stage === '成交').map((c) => c.handle.toLowerCase()),
+                  ).size,
+                ],
+              ].map(([name, n]) => (
+                <div key={name} className="stack-xs">
+                  <small className="muted">{t(String(name))}</small>
+                  <b className="reading-value">{n}</b>
+                </div>
+              ))}
+            </div>
+            {replies.length > 0 && (
+              <p className="mt small">
+                {t('已收录本人回复')} {replies.length} · {t('收到回复')}{' '}
+                {replies.some((p) => p.replies != null)
+                  ? replies.reduce((n, p) => n + (p.replies || 0), 0)
+                  : '—'}
+              </p>
+            )}
+          </Box>
+          {contacts.length > 0 && (
+            <Box title="互动作者" icon={UsersRound}>
+              <div className="stack-sm">
+                {contacts.map(([handle, items]) => (
+                  <button
+                    key={handle}
+                    className="between"
+                    onClick={() => {
+                      if (focus) patch({ post: null })
+                      set('已记录')
+                      find('@' + handle)
+                      more(12)
+                    }}
+                  >
+                    <b className="accent">@{handle}</b>
+                    <small>
+                      {items!.length} {t('条记录')}
+                    </small>
+                  </button>
+                ))}
               </div>
-            ))}
-          </div>
-          {replies.length > 0 && (
-            <p className="mt small">
-              {t('已收录本人回复')} {replies.length} · {t('收到回复')}{' '}
-              {replies.some((p) => p.replies != null)
-                ? replies.reduce((n, p) => n + (p.replies || 0), 0)
-                : '—'}
-            </p>
+            </Box>
           )}
-        </Box>
-        <Box title="互动作者" icon={UsersRound} sub="选择作者回看备注和讨论。">
-          <div className="stack-sm">
-            {!contacts.length && <p className="muted">{t('保存首条互动记录后出现在这里。')}</p>}
-            {contacts.map(([handle, items]) => (
-              <button
-                key={handle}
-                className="between"
-                onClick={() => {
-                  if (focus) patch({ post: null })
-                  set('已记录')
-                  find('@' + handle)
-                  more(12)
-                }}
-              >
-                <b className="accent">@{handle}</b>
-                <small>
-                  {items!.length} {t('条记录')}
-                </small>
-              </button>
-            ))}
-          </div>
-        </Box>
-      </div>
+        </div>
+      )}
       {current && <FollowForm p={current} close={() => edit(null)} />}
       {comment && <Comment p={comment} close={() => write(null)} />}
     </div>

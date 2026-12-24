@@ -213,16 +213,29 @@ export function Review() {
   const report = useMemo(() => performanceReview(w, goal, Date.now()), [w, goal])
   const [axis, set] = useState('')
   const { busy, run } = useJob()
+  const author = authorOf(w)
   const entries = report.findings.filter((f) => !axis || f.axis === axis).slice(0, 6)
+  if (!author && !focus)
+    return (
+      <Box flat>
+        <div className="empty">
+          <b>{t('在草稿箱登记原帖链接后即可复盘。')}</b>
+          <div className="actions">
+            <A className="btn primary sm" to="/drafts">
+              打开草稿箱
+            </A>
+            <A className="link" to="/studio?tab=voice">
+              关联公开账号
+            </A>
+          </div>
+        </div>
+      </Box>
+    )
   return (
     <>
       <div className="between">
         <p className="small muted">
-          {t(
-            (status?.publicFeed ?? w.followup?.enabled)
-              ? '公开采集已开启，已登记的近期作品会自动复查。'
-              : '公开采集已关闭。可导入历史数据，或开启后自动复查。',
-          )}{' '}
+          {t((status?.publicFeed ?? w.followup?.enabled) ? '已开启自动复查。' : '自动复查已关闭。')}{' '}
           <A className="link" to="/settings#collection">
             采集设置
           </A>
@@ -249,107 +262,107 @@ export function Review() {
           <SingleReview key={focus.id + ':' + focus.updated} d={focus} />
         </div>
       ) : (
-        <Box title="从已发布作品开始" sub="在草稿箱登记原帖链接，回来查看各时间窗口的真实表现。">
+        <Box title="从已发布作品开始" sub="在草稿箱登记原帖链接后即可复盘。">
           <A to="/drafts" className="btn">
             打开草稿箱
           </A>
         </Box>
       )}
-      <Box
-        title="哪些写法值得再试"
-        icon={ChartNoAxesCombined}
-        extra={<Segments items={goals} value={goal} onChange={(v) => patch({ goal: v })} />}
-        sub={
-          goal === 'leads'
-            ? '近 90 天本人作品，按导入或手工记录的咨询数比较。'
-            : '近 90 天本人原创与引用，按发布 24 小时后每千次曝光的目标互动数比较。'
-        }
-      >
-        <div className="stack">
-          <div className="between">
-            <div className="line wrap">
-              <Tag>{authorOf(w) ? '@' + authorOf(w) : '未关联账号'}</Tag>
-              {t('可用样本')} {report.measured} / {report.eligible}
+      {author && report.eligible > 0 && (
+        <Box
+          title="哪些写法值得再试"
+          icon={ChartNoAxesCombined}
+          extra={<Segments items={goals} value={goal} onChange={(v) => patch({ goal: v })} />}
+          sub={
+            goal === 'leads'
+              ? '近 90 天本人作品，按导入或手工记录的咨询数比较。'
+              : '近 90 天本人原创与引用，按发布 24 小时后每千次曝光的目标互动数比较。'
+          }
+        >
+          <div className="stack">
+            <div className="between">
+              <div className="line wrap">
+                <Tag>@{author}</Tag>
+                {t('可用样本')} {report.measured} / {report.eligible}
+              </div>
+              <select
+                className="dim-select"
+                aria-label={t('对比维度')}
+                value={axis}
+                onChange={(e) => set(e.target.value)}
+              >
+                {['', '开头', '结构', '选题', '形式', '时段', '角度'].map((s) => (
+                  <option key={s} value={s}>
+                    {t(s || '所有维度')}
+                  </option>
+                ))}
+              </select>
             </div>
-            <select
-              className="dim-select"
-              aria-label={t('对比维度')}
-              value={axis}
-              onChange={(e) => set(e.target.value)}
-            >
-              {['', '开头', '结构', '选题', '形式', '时段', '角度'].map((s) => (
-                <option key={s} value={s}>
-                  {t(s || '所有维度')}
-                </option>
-              ))}
-            </select>
-          </div>
-          {!authorOf(w) ? (
-            <A className="link" to="/studio?tab=voice">
-              在创作者档案关联公开账号，启用同作者比较
-            </A>
-          ) : !entries.length ? (
-            <p className="muted">{t('没有满足条件的比较组。每组和对照组至少各需 3 条有效读数。')}</p>
-          ) : (
-            <div className="cols-2">
-              {entries.map((f) => (
-                <div className="stack-sm inset" key={f.axis + f.label}>
-                  <div className="line wrap">
-                    <Tag>{f.axis}</Tag>
-                    <b>{t(f.label)}</b>
-                  </div>
-                  <div className="comparison-bar">
-                    {[
-                      [f.median, f.n],
-                      [f.other, f.otherN],
-                    ].map(([value, n], i) => (
-                      <div key={i}>
-                        <small>
-                          {t(i ? '其他' : '本组')} · {n}
-                        </small>
-                        <span style={{ width: (100 * value) / Math.max(0.001, f.median, f.other) + '%' }} />
-                        <b>{fixed(value)}</b>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="line wrap small">
-                    {f.examples.map((s, i) => (
-                      <a className="link" key={s.id} target="_blank" rel="noreferrer" href={s.url}>
-                        {t('样本')} {i + 1} ↗
-                      </a>
-                    ))}
-                  </div>
-                  <A
-                    className="link small"
-                    to="/studio?tab=trials&trial=new"
-                    state={{
-                      title: '验证' + f.axis + '「' + f.label + '」的效果',
-                      A: f.label,
-                      metric: goal,
-                    }}
-                  >
-                    创建对照实验 →
-                  </A>
-                  {f.median > f.other && (
+            {!entries.length ? (
+              <p className="muted">{t('没有满足条件的比较组。每组和对照组至少各需 3 条有效读数。')}</p>
+            ) : (
+              <div className="cols-2">
+                {entries.map((f) => (
+                  <div className="stack-sm inset" key={f.axis + f.label}>
+                    <div className="line wrap">
+                      <Tag>{f.axis}</Tag>
+                      <b>{t(f.label)}</b>
+                    </div>
+                    <div className="comparison-bar">
+                      {[
+                        [f.median, f.n],
+                        [f.other, f.otherN],
+                      ].map(([value, n], i) => (
+                        <div key={i}>
+                          <small>
+                            {t(i ? '其他' : '本组')} · {n}
+                          </small>
+                          <span
+                            style={{ width: (100 * value) / Math.max(0.001, f.median, f.other) + '%' }}
+                          />
+                          <b>{fixed(value)}</b>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="line wrap small">
+                      {f.examples.map((s, i) => (
+                        <a className="link" key={s.id} target="_blank" rel="noreferrer" href={s.url}>
+                          {t('样本')} {i + 1} ↗
+                        </a>
+                      ))}
+                    </div>
                     <A
-                      className="link"
-                      to={'/studio?goal=' + goal + '&start=experiment'}
-                      state={{ experiment: nextExperiment(f) }}
+                      className="link small"
+                      to="/studio?tab=trials&trial=new"
+                      state={{
+                        title: '验证' + f.axis + '「' + f.label + '」的效果',
+                        A: f.label,
+                        metric: goal,
+                      }}
                     >
-                      {nextExperiment(f)} →
+                      创建对照实验 →
                     </A>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-          <small className="muted">
-            {t(
-              '两行均为中位数。对照组是同维度其他有效作品。观察到的差异只用于提出假设，不能证明某个写法导致增长。时间为北京时间。',
+                    {f.median > f.other && (
+                      <A
+                        className="link"
+                        to={'/studio?goal=' + goal + '&start=experiment'}
+                        state={{ experiment: nextExperiment(f) }}
+                      >
+                        {nextExperiment(f)} →
+                      </A>
+                    )}
+                  </div>
+                ))}
+              </div>
             )}
-          </small>
-        </div>
-      </Box>
+            {!!entries.length && (
+              <small className="muted">
+                {t('按中位数比较同维度作品，差异不代表因果。时间为北京时间。')}
+              </small>
+            )}
+          </div>
+        </Box>
+      )}
     </>
   )
 }

@@ -5,10 +5,9 @@ import { useLocation } from 'react-router-dom'
 import { Diff } from '../components/Diff'
 import { A, useApp, useLocal, useGo, useQuery, request, fmt, useJob } from '../core'
 import { Button, Box, Tag, CopyButton, Segments, Modal, Fold } from '../components/ui'
-import { ToolIntro, ToolFooter } from './Tools'
 import { Measures, StyleAudit } from '../pages/Details'
 import { MiniPost } from '../components/Post'
-import { ArrowRight, PenLine, Sparkles, ScanSearch, Flame } from 'lucide-react'
+import { PenLine, Sparkles, ScanSearch, Flame } from 'lucide-react'
 import { languages } from './catalog'
 import { useSamples } from '../useSamples'
 import { median } from '../../shared/analytics'
@@ -41,31 +40,41 @@ export function Controls({
   )
 }
 const rewrite = ['标准自然', '口语接地气', '专业商务', '犀利网感', '故事叙事', '学术严谨', '精简提炼']
-const human = ['轻度自然化', '标准去 AI 味', '深度重写降 AI']
-const rewriteStrength = ['轻度润色', '中度重构', '深度洗稿']
+const human = ['轻度自然化', '标准去 AI 味', '深度润色']
+const rewriteStrength = ['轻度润色', '中度重构', '深度改写']
 const docs = ['通用文稿', '公众号 / 博客长文', '论文 / 专业报告', 'X / 小红书社媒']
-const originalLang = '保持原语种（同语种改写）'
+const originalLang = '保持原语种'
 const samples = [
   '原定于本周五下午两点召开的项目推进会议，因团队安排调整，现变更为下周一上午十点。请大家提前整理好本周的进展和遇到的问题，会上一起讨论。',
   '在当今快速发展的数字化时代，人工智能技术的不断发展为内容创作者带来了前所未有的机遇。值得一提的是，提升效率并不仅仅是节约时间，更是重塑创作流程的关键。综上所述，我们应该积极拥抱变化，持续学习。',
 ]
-function TextTool({ id }: { id: string }) {
-  const de = id === 'de-ai',
+function TextTool() {
+  const [q] = useQuery()
+  const de = q.get('mode') === 'human',
     index = Number(de),
     { w, act } = useApp(),
-    go = useGo(),
-    [q] = useQuery()
+    go = useGo()
   const draft = w.drafts.find((d) => d.id === q.get('draft'))
   const key = 'rewriter.' + w.me.id
   const loc = useLocation(),
     article = typeof loc.state?.article === 'string' ? loc.state.article : ''
+  const sourceKey = loc.state?.rewriteKey || loc.key
+  const state = article ? { ...loc.state, rewriteKey: sourceKey } : loc.state
   const [value, edit] = useLocal(
-    key + '.' + (draft?.id ? draft.id + '.' + draft.updated : article ? loc.key : 'new'),
+    key + '.' + (draft?.id ? draft.id + '.' + draft.updated : article ? sourceKey : 'new'),
     draft?.text || article.slice(0, 5000),
   )
-  const [style, choose] = useState(de ? docs[0] : rewrite[0]),
-    [strength, set] = useState(de ? human[1] : rewriteStrength[1]),
-    [language, lang] = useState(originalLang)
+  const [styles, chooseStyle] = useState([rewrite[0], docs[0]])
+  const [strengths, changeStrength] = useState([rewriteStrength[1], human[1]])
+  const [language, lang] = useState(originalLang)
+  const style = styles[index]
+  const strength = strengths[index]
+  const choose = (value: string) => chooseStyle(styles.with(index, value))
+  const set = (value: string) => changeStrength(strengths.with(index, value))
+  const target = new URLSearchParams(q)
+  target.delete('mode')
+  const base = '/tools/rewrite-text' + (target.size ? '?' + target : '')
+  target.set('mode', 'human')
   const [mode, view] = useState('highlight'),
     [out, update] = useState(''),
     [previous, source] = useState(''),
@@ -94,33 +103,33 @@ function TextTool({ id }: { id: string }) {
   }
   return (
     <>
-      <ToolIntro
-        id={id}
-        category={de ? t('内容改写 · 去 AI 味') : t('内容改写 · 在线 AI 重写文本')}
-        title={de ? t('一键去 AI 味，把 AI 文本改回真人手感') : t('在线文本改写，让每段表达都独一无二')}
-        sub={
-          de
-            ? t('把长文、推文或论文段落粘贴进来，识别常见模板表达，再按文体调整语气和节奏。')
-            : t(
-                '对文章、推文、论文段落与社媒文案进行改写。保留事实与信息，选择表达风格、改写强度和输出语言。',
-              )
-        }
-      />
       <div className="stack-lg">
-        <nav className="segments">
-          <A
-            aria-current={de ? undefined : 'page'}
-            to={'/tools/rewrite-text' + loc.search}
-            state={loc.state}
-          >
-            {t('重写文本')}
-          </A>
-          <A aria-current={de ? 'page' : undefined} to={'/tools/de-ai' + loc.search} state={loc.state}>
-            {t('去 AI 味')}
-          </A>
-        </nav>
-        <Box>
+        <div className="between rewrite-mode">
+          <nav className="segments" aria-label={t('改写模式')}>
+            <A aria-current={de ? undefined : 'page'} to={base} replace state={state}>
+              {t('重写文本')}
+            </A>
+            <A
+              aria-current={de ? 'page' : undefined}
+              to={'/tools/rewrite-text?' + target}
+              replace
+              state={state}
+            >
+              {t('去 AI 味')}
+            </A>
+          </nav>
           <WriterSelect />
+        </div>
+        <Fold
+          title={
+            <span>
+              {t('改写设置')}{' '}
+              <small className="muted">
+                {t(style)} · {t(strength)} · {t(language)}
+              </small>
+            </span>
+          }
+        >
           {de ? (
             <>
               <Controls label={t('去 AI 力度')} choices={human} value={strength} choose={set} />
@@ -136,11 +145,13 @@ function TextTool({ id }: { id: string }) {
             <label htmlFor="language">{t('输出语言')}</label>
             <select id="language" className="fit" value={language} onChange={(e) => lang(e.target.value)}>
               {[originalLang, ...languages].map((s) => (
-                <option key={s}>{s}</option>
+                <option key={s} value={s}>
+                  {t(s)}
+                </option>
               ))}
             </select>
           </div>
-        </Box>
+        </Fold>
         <div className="cols-2 writing-grid">
           <Box
             title={t('原始文本')}
@@ -173,11 +184,7 @@ function TextTool({ id }: { id: string }) {
                 onChange={(e) => {
                   edit(e.target.value)
                 }}
-                placeholder={
-                  de
-                    ? t('在此粘贴 AI 味较重、或被标红的段落（最多 5,000 字符）…')
-                    : t('在此粘贴或输入需要改写的文本（支持中、英、日等任意语种，最多 5,000 字符）…')
-                }
+                placeholder={de ? t('粘贴需要润色的段落…') : t('输入要改写的文字…')}
               />
               <div className="between">
                 <Button
@@ -194,27 +201,27 @@ function TextTool({ id }: { id: string }) {
                   {busy ? t('正在处理…') : de ? '一键去 AI 味' : '开始重写文本'}
                 </Button>
               </div>
+              <small className="muted">{t('改写会向所选服务发送原文和选项，使用订阅额度。')}</small>
               {error && <p className="bad">{error}</p>}
             </div>
           </Box>
           <Box
             title={t('改写结果')}
             extra={
-              <Segments
-                style="small"
-                items={{ highlight: '高亮改动', plain: '纯文本', diff: '增删对比' }}
-                value={mode}
-                onChange={view}
-              />
+              out && (
+                <Segments
+                  style="small"
+                  items={{ highlight: '高亮改动', plain: '纯文本', diff: '增删对比' }}
+                  value={mode}
+                  onChange={view}
+                />
+              )
             }
           >
             {!out ? (
               <div className="empty">
                 <ScanSearch />
-                <h3>{de ? t('修订示例') : t('改写示例')}</h3>
-                <span>{de ? t('就这一问题展开了深入探讨') : t('会议时间发生了变更，敬请知悉。')}</span>
-                <ArrowRight />
-                <strong>{de ? t('聊了聊这件事') : t('开会时间改了。')}</strong>
+                {t('等待改写')}
               </div>
             ) : (
               <div className="stack">
@@ -243,7 +250,9 @@ function TextTool({ id }: { id: string }) {
                   {draft && (
                     <Button
                       size="sm"
-                      onClick={() => act('draft', { id: draft.id, text: out }, '已更新原草稿')}
+                      onClick={() =>
+                        act('draft', { id: draft.id, expected: draft.updated, text: out }, '已更新原草稿')
+                      }
                     >
                       {t('更新原草稿')}
                     </Button>
@@ -253,13 +262,9 @@ function TextTool({ id }: { id: string }) {
             )}
           </Box>
         </div>
-        <p className="small muted">
-          {t(
-            '提交时仅将原文和选项发送给所选订阅服务。请核对事实、专名与数字，改写结果不保证通过任何检测。',
-          )}
-        </p>
+
         {de && value && (
-          <Box title={t('文风检查')}>
+          <Box>
             <StyleAudit text={value} />
           </Box>
         )}
@@ -281,13 +286,7 @@ function TextTool({ id }: { id: string }) {
             ))}
           </Fold>
         )}
-        <Fold title={de ? t('怎样让表达更自然？') : t('如何改写文本？')}>
-          {t(
-            '保留真实信息与限制，先选择与原文最接近的文体。用增删对比检查被删的限定条件、人名和数字，再保存草稿。',
-          )}
-        </Fold>
       </div>
-      <ToolFooter />
     </>
   )
 }
@@ -313,12 +312,6 @@ function Playbook() {
     .join('\n')
   return (
     <>
-      <ToolIntro
-        id="hot-playbook"
-        category={t('写作 · 发帖前参考')}
-        title={t('最热写法参考')}
-        sub={t('先看同主题最近数据最好的帖子怎么写，再照着起稿。建议来自实际样本，每条都能点开证据帖。')}
-      />
       <div className="stack-lg">
         <Box>
           <Controls
@@ -384,11 +377,7 @@ function Playbook() {
                   ['指标最高', fmt(used[0]?.[key])],
                 ]}
               />
-              <p>
-                {used.length >= 5
-                  ? t('可以参考多篇作品的共性，请注意账号体量和主题差异。')
-                  : t('相似样本较少，请更换关键词或补充公开数据后再试。')}
-              </p>
+              {used.length < 5 && <p>{t('相似样本较少，请更换关键词或补充公开数据后再试。')}</p>}
               <div className="actions">
                 {used.map((p) => (
                   <Button size="sm" key={p.id} onClick={() => select(p)}>
@@ -412,21 +401,15 @@ function Playbook() {
             </div>
           </Box>
         )}
-        <Fold title={t('为什么每条建议要附证据帖？')}>
-          {t(
-            '查看原帖的上下文、受众和发布时间。只把切入点、结构和节奏用于自己的素材，不要用别人的经历替代自己的事实。',
-          )}
-        </Fold>
       </div>
       {focus && (
         <Modal title={t('证据帖')} close={() => select(undefined)}>
           <MiniPost p={focus} />
         </Modal>
       )}
-      <ToolFooter />
     </>
   )
 }
 export default function Writing({ id }: { id: string }) {
-  return id === 'hot-playbook' ? <Playbook /> : <TextTool id={id} key={id} />
+  return id === 'hot-playbook' ? <Playbook /> : <TextTool />
 }

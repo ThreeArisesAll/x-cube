@@ -387,7 +387,6 @@ function Watchlist() {
     <>
       <Header
         title={t('观察名单')}
-        sub={t('把你要对标的账号放在一起看，比较最近的帖子、粉丝变化、代表作和上榜表现。')}
         side={
           <Tag tone="plain">
             {t('观察')} {w.watched.length} {t('个')}
@@ -417,7 +416,7 @@ function Watchlist() {
           </form>
           <div className="between mt">
             <small className="muted">
-              {t('只在本机观察，不会在 X 上关注。首次识别失败时，可重新提交该作者的一条公开原帖链接。')}
+              {t('仅在本机观察，不会在 X 上关注。识别失败时请粘贴一条原帖链接。')}
             </small>
             <Segments value={days} onChange={range} items={{ '7': '7 天', '30': '30 天' }} />
           </div>
@@ -427,7 +426,6 @@ function Watchlist() {
             <div className="empty">
               <Eye />
               <strong>{t('还没有观察的账号')}</strong>
-              {t('在上面输入用户名，或在账号页、榜单行点「加入观察」。')}
               <Next to="/rankings/accounts">{t('去账号榜看看')}</Next>
             </div>
           </Box>
@@ -437,7 +435,7 @@ function Watchlist() {
             {status?.masterEnabled === false
               ? t('采集已关闭')
               : status?.publicFeed
-                ? '已核对的账号优先检查公开时间线。订阅检索与公开作者池独立运行。'
+                ? '优先更新已核对账号的公开时间线。'
                 : status?.enabled && !status.paused
                   ? status.balanced
                     ? '观察名单中的账号按当前均衡间隔分批更新。'
@@ -513,19 +511,24 @@ function Watchlist() {
                   <>
                     <h3>{t('最好的一条')}</h3>
                     <MiniPost p={best} />
-                    <details>
-                      <summary>{t('近期帖子')}</summary>
-                      {rows.slice(0, 5).map((post) => (
-                        <div key={post.id} className="list-row">
-                          <MiniPost p={post} />
-                        </div>
-                      ))}
-                      {rows.length > 5 && (
-                        <Next to={'/u/' + h + '?sort=time&window=' + days + '#recent-posts'}>
-                          查看全部 {rows.length} 条
-                        </Next>
-                      )}
-                    </details>
+                    {rows.length > 1 && (
+                      <details>
+                        <summary>{t('其他近期帖子')}</summary>
+                        {rows
+                          .filter((post) => post.id !== best.id)
+                          .slice(0, 5)
+                          .map((post) => (
+                            <div key={post.id} className="list-row">
+                              <MiniPost p={post} />
+                            </div>
+                          ))}
+                        {rows.length > 6 && (
+                          <Next to={'/u/' + h + '?sort=time&window=' + days + '#recent-posts'}>
+                            查看全部 {rows.length} 条
+                          </Next>
+                        )}
+                      </details>
+                    )}
                   </>
                 ) : (
                   <p className="muted">

@@ -430,30 +430,23 @@ export function Readers() {
               ))
   return (
     <div className="stack">
-      <Box
-        title="读者需求"
-        icon={UsersRound}
-        sub="汇总近 72 小时已收录的公开讨论、保留的提及与跟进记录和手工导入的评论。仅统计可见样本。"
-        extra={
-          <A className="link" to="/studio?tab=engage">
-            返回互动中心
-          </A>
-        }
-      >
+      <Box title="读者需求" icon={UsersRound} sub="近 72 小时公开讨论、已保存的互动和导入的评论。">
         <div className="stack">
-          <div className="growth-metrics">
-            {[
-              ['读者', people.length],
-              ['提及与留言', inbox.length],
-              ['需求分组', demands.length],
-              ['待回应', pending.length],
-            ].map(([k, v]) => (
-              <div className="stack-xs" key={k}>
-                <small className="muted">{t(String(k))}</small>
-                <b>{v}</b>
-              </div>
-            ))}
-          </div>
+          {!!inbox.length && (
+            <div className="growth-metrics">
+              {[
+                ['读者', people.length],
+                ['提及与留言', inbox.length],
+                ['需求分组', demands.length],
+                ['待回应', pending.length],
+              ].map(([k, v]) => (
+                <div className="stack-xs" key={k}>
+                  <small className="muted">{t(String(k))}</small>
+                  <b>{v}</b>
+                </div>
+              ))}
+            </div>
+          )}
           {!!keywords.length && (
             <div className="line wrap small">
               <b>{t('高频词')}</b>
@@ -468,45 +461,41 @@ export function Readers() {
           <CommentImport />
         </div>
       </Box>
-      <Box
-        title="讨论与跟进"
-        icon={MessagesSquare}
-        sub="按父帖追溯对话，同一条留言可以包含多个需求。参与不同对话两次以上标作长期读者，可自行修改。"
-      >
-        <div className="stack">
-          <div className="between">
-            <Segments
-              items={{ 需求: '需求', 待回应: '待回应', 对话: '对话', 读者: '读者' }}
-              value={tab}
-              onChange={(mode) => {
-                filter('')
-                more(12)
-                patch({ mode, root: null })
-              }}
-            />
-            <input
-              className="grow"
-              type="search"
-              value={q}
-              onChange={(e) => {
-                filter(e.target.value)
-                more(12)
-              }}
-              placeholder={t('搜索原话、作者、标签和备注')}
-            />
+      {(inbox.length > 0 || people.length > 0 || threads.length > 0) && (
+        <Box title="讨论与跟进" icon={MessagesSquare} sub="参与两段以上对话会标为长期读者，可手动调整。">
+          <div className="stack">
+            <div className="between">
+              <Segments
+                items={{ 需求: '需求', 待回应: '待回应', 对话: '对话', 读者: '读者' }}
+                value={tab}
+                onChange={(mode) => {
+                  filter('')
+                  more(12)
+                  patch({ mode, root: null })
+                }}
+              />
+              <input
+                className="reader-search"
+                type="search"
+                value={q}
+                onChange={(e) => {
+                  filter(e.target.value)
+                  more(12)
+                }}
+                placeholder={t('搜索原话、作者、标签和备注')}
+              />
+            </div>
+            {params.get('root') && (
+              <Button size="sm" onClick={() => patch({ root: null })}>
+                查看全部对话
+              </Button>
+            )}
+            {cards.slice(0, limit)}
+            {cards.length > limit && <Button onClick={() => more(limit + 12)}>显示更多</Button>}
+            {!cards.length && <p className="muted">{t('没有匹配的留言。')}</p>}
           </div>
-          {params.get('root') && (
-            <Button size="sm" onClick={() => patch({ root: null })}>
-              查看全部对话
-            </Button>
-          )}
-          {cards.slice(0, limit)}
-          {cards.length > limit && <Button onClick={() => more(limit + 12)}>显示更多</Button>}
-          {!cards.length && (
-            <p className="muted">{t('没有匹配的内容。可导入评论，或在互动中心记录需要跟进的讨论。')}</p>
-          )}
-        </div>
-      </Box>
+        </Box>
+      )}
       {item && <IdeaForm initial={item} close={() => idea(undefined)} />}
       {reader && <EditReader {...reader} close={() => edit(undefined)} />}
     </div>

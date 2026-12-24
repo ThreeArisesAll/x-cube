@@ -95,7 +95,6 @@ export function Original({ p, label }: { p: Post; label?: string }) {
   )
 }
 export function Comment({ p, close }: { p: Post; close: () => void }) {
-  const { act } = useApp()
   const [text, set] = useState(''),
     [ideas, update] = useState<string[]>([])
   const { busy, error, run } = useJob()
@@ -141,13 +140,7 @@ export function Comment({ p, close }: { p: Post; close: () => void }) {
           </span>
           <div className="line">
             <CopyButton value={text} />
-            <a
-              className="btn primary"
-              href={intent(text, p.id)}
-              target="_blank"
-              rel="noreferrer"
-              onClick={() => act('task', { key: 'comment-' + p.id })}
-            >
+            <a className="btn primary" href={intent(text, p.id)} target="_blank" rel="noreferrer">
               <Send />
               {t('去 X 评论')}
             </a>

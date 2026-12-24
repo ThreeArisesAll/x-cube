@@ -6,7 +6,7 @@ import { trialAction, checkTrial } from './trials.ts'
 import { importResults, recordDiscovered } from './tracking.ts'
 import { conversation } from './engagement.ts'
 import { z } from 'zod'
-import { dateKey, slug, same } from '../shared/types.ts'
+import { slug, same } from '../shared/types.ts'
 import type { Draft } from '../shared/types.ts'
 import {
   get,
@@ -21,7 +21,6 @@ import {
   recordChanges,
   transaction,
 } from './store.ts'
-import type { UserData } from './store.ts'
 import { draftText, briefSchema, updateCreator, editDraft, postId } from './drafts.ts'
 const num = z.number().nonnegative().max(1e12)
 const timestamp = z.number().int().positive().max(8640000000000000)
@@ -36,11 +35,9 @@ const prefs = z
     news: z.boolean(),
     notifications: z.boolean(),
     template: z.string().max(2000),
-    hideCard: z.boolean(),
     trackWorks: z.boolean(),
     trackReplies: z.boolean(),
     rankRegistration: z.boolean(),
-    hideShare: z.boolean(),
     visibility: z.object({
       at: timestamp,
       checks: z.record(z.string(), z.string().max(90)),
@@ -82,14 +79,8 @@ export function addDrafts(id: string, versions: string[], mode: string, source?:
     status: '草稿',
   }))
   u.drafts.unshift(...drafts)
-  task(u, 'write')
   save(u)
   return drafts
-}
-function task(u: UserData, key: string) {
-  const day = dateKey()
-  u.tasks[day] ??= []
-  if (!u.tasks[day].includes(key)) u.tasks[day].push(key)
 }
 export function mutate(id: string, op: string, body: Record<string, unknown>) {
   const u = user(id),
@@ -120,15 +111,6 @@ export function mutate(id: string, op: string, body: Record<string, unknown>) {
             })
             .partial()
             .parse(body),
-        )
-        break
-      case 'task':
-        task(
-          u,
-          z
-            .string()
-            .regex(/^(?:write|review|comment-\d{5,23})$/)
-            .parse(body.key),
         )
         break
       case 'hide-signal': {

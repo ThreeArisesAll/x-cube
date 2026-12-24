@@ -219,9 +219,7 @@ export function StyleAudit({ text }: { text: string }) {
         </Tag>
       </div>
       <Meter value={report.score} />
-      <p className="small muted">
-        {t('依据本地 13 组文字特征检查套话和结构重复。仅作编辑提示，不能判断文本作者，也不代表朱雀结果。')}
-      </p>
+      <p className="small muted">{t('仅检查套话与重复表达，不能判断作者身份。')}</p>
       {report.flags
         .filter((f) => f.hits.length)
         .map((f) => (
@@ -556,11 +554,7 @@ function Insight({ p }: { p: Post }) {
           </p>
         )}
       </Box>
-      <Box
-        title={t('完整报告')}
-        icon={Sparkles}
-        sub={t('用帖子原文或已收录的摘要分析，报告生成后保存在本机。')}
-      >
+      <Box title={t('完整报告')} icon={Sparkles}>
         <div className="stack">
           <div className="cols-2">
             <div className="inset">
@@ -690,7 +684,7 @@ export function PersonPage({ handle }: { handle: string }) {
               value={win}
               onChange={(v) => patch({ window: v })}
             />
-            <A className="link" to={'/tools/account-duel?handle=' + handle}>
+            <A className="link" to={'/account?tab=cards&card=duel&handle=' + handle}>
               {t('双人合盘 PK →')}
             </A>
           </div>
@@ -818,7 +812,6 @@ export default function Details() {
     <>
       <Header
         title={t('长文详情')}
-        sub={t('查看内容摘要、原帖与传播表现')}
         side={
           <A className="link" to="/rankings/articles">
             {t('← 长文榜')}

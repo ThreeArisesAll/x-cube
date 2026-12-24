@@ -27,14 +27,6 @@ export const cardNames: Record<string, string> = {
   award: '上榜证书',
   health: '体检全部正常',
 }
-export const cardAction: Record<string, string> = {
-  chart: '立即生成命盘',
-  orbit: '生成星轨图',
-  duel: '开始合盘 PK',
-  persona: '抽取人设卡',
-  valuation: '测算账号身价',
-  hits: '生成代表作卡',
-}
 export function measures(posts: Post[], at: number) {
   const recent = posts.filter((p) => inRange(p, at, 30)),
     views = recent.flatMap((p) => (p.views == null ? [] : [p.views]))
@@ -178,7 +170,9 @@ export function cardModel(w: Workshop, kind: string, opponent = '', postId = '')
       hero = '契合度 ' + compatibility + '%'
       desc = '与 @' + opponent + ' · 契合 ' + compatibility + '%'
       note = '五项标准化表现的平均差值 · 娱乐参考'
-      if (!other.length || same(opponent, me.handle)) lock = '请先选择另一个有公开帖子的账号'
+      if (!stats.pace) lock = '需要本人近 30 天的公开帖子'
+      else if (!other.length || same(opponent, me.handle) || !vs.pace)
+        lock = '请选择近 30 天有公开帖子的其他账号'
       break
     case 'persona':
       hero = persona

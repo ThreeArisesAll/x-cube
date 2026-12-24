@@ -1,14 +1,7 @@
 import { t } from '../core'
 import { useState, useEffect } from 'react'
 import { A, useApp, integer, fmt, relative, DAY, useQuery, useLocal, dateKey, NoData, md } from '../core'
-import {
-  BookOpen,
-  ArrowRight,
-  SlidersHorizontal,
-  BadgeDollarSign,
-  ClipboardCheck,
-  ChartNoAxesCombined,
-} from 'lucide-react'
+import { BookOpen, ArrowRight, SlidersHorizontal, BadgeDollarSign, ChartNoAxesCombined } from 'lucide-react'
 import { Box, Tag, Button, Modal, Segments, Meter, Next, Fold } from '../components/ui'
 import { Stats, Original } from '../components/Post'
 import { Trend } from '../components/Trends'
@@ -29,8 +22,7 @@ export function Articles() {
     'article-review.' + w.me.id,
     {},
   )
-  const [show, preview] = useState(false),
-    [inspect, setInspect] = useState('')
+  const [show, preview] = useState(false)
   const items = target && !mine.includes(target) ? [target, ...mine] : mine
   const current = items.find((p) => p.id === id)
   const key = mode === 'draft' ? 'draft' : id || 'published'
@@ -45,23 +37,16 @@ export function Articles() {
   const check = (id: string) => {
     choose(id)
     preview(false)
-    setInspect('')
   }
   useEffect(() => {
     if (target) {
       switchMode('published')
-      choose(target.id)
+      check(target.id)
     }
   }, [target?.id])
   return (
     <div className="stack-lg">
-      <Box
-        title={t('长文深度体检（多维打分 + AI 味融合）')}
-        icon={ClipboardCheck}
-        sub={t(
-          '结合信息密度、原创深度、实操价值、论证严谨、传播表现与 13 项文风特征，给出可执行改稿清单。',
-        )}
-      >
+      <Fold key={target?.id || 'new'} id="article-check" title={t('长文体检')} open={!!target}>
         <div className="stack">
           <Segments
             items={{ draft: '发前草稿体检', published: '已发长文体检' }}
@@ -96,7 +81,7 @@ export function Articles() {
             value={text}
             maxLength={24000}
             onChange={(e) => set(e.target.value)}
-            placeholder={t('把准备发布的长文正文粘贴到这里（至少 300 字）……')}
+            placeholder={t('粘贴长文正文…')}
           />
           <div className="between">
             <span className="muted small">
@@ -106,7 +91,11 @@ export function Articles() {
               <Button disabled={!text.trim()} onClick={() => preview(!show)}>
                 {t('AI 味自检')}
               </Button>
-              <A className="link" to="/tools/de-ai?from=article" state={{ article: text }}>
+              <A
+                className="link"
+                to="/tools/rewrite-text?mode=human&from=article"
+                state={{ article: text }}
+              >
                 {t('去 AI 味 →')}
               </A>
             </div>
@@ -122,9 +111,9 @@ export function Articles() {
             label={t('开始深度体检')}
           />
         </div>
-      </Box>
+      </Fold>
       <Box
-        title={t('我的长文')}
+        title={t('已发布长文')}
         icon={BookOpen}
         sub={mine.length + ' 篇 · 按发表时间倒序'}
         extra={<Next to="/rankings/articles">{t('去长文榜')}</Next>}
@@ -160,19 +149,9 @@ export function Articles() {
                   </A>
                 </div>
                 <div className="actions">
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      if (p.article) setInspect(inspect === p.id ? '' : p.id)
-                      else {
-                        switchMode('published')
-                        check(p.id)
-                        window.scrollTo({ top: 0, behavior: 'smooth' })
-                      }
-                    }}
-                  >
-                    {t('AI 味自检')}
-                  </Button>
+                  <A className="btn sm" to={'/account?tab=articles&check=' + p.id + '#article-check'}>
+                    {t('体检')}
+                  </A>
                   <Button
                     size="sm"
                     onClick={() => act('article-reminder', { id: p.id }, '已添加长文再推提醒')}
@@ -181,7 +160,6 @@ export function Articles() {
                   </Button>
                 </div>
               </div>
-              {inspect === p.id && p.article && <StyleAudit text={p.article} />}
             </div>
           )
         })}
@@ -264,14 +242,14 @@ export function Revenue() {
   return (
     <div className="stack-lg">
       <Box
-        title={t('你的设置')}
+        title={t('收益设置')}
         icon={SlidersHorizontal}
         extra={
           <button className="link" onClick={() => edit(!editing)}>
-            {t('修改设置')}
+            {t(editing ? '收起' : '修改设置')}
           </button>
         }
-        sub={rev.active == null ? t('还没告诉我们是否开通') : rev.active ? '已开通原创奖励' : '还没有开通'}
+        sub={!editing && rev.active != null ? t(rev.active ? '已开通原创奖励' : '还没有开通') : undefined}
       >
         <div className="stack">
           <p className="muted">
@@ -281,7 +259,7 @@ export function Revenue() {
           </p>
           {editing && (
             <>
-              <h2>{t('你已经开通 X 的创作者收益（原创奖励）了吗？')}</h2>
+              <b>{t('原创奖励')}</b>
               <Segments
                 items={{ yes: '已开通', no: '还没有' }}
                 value={rev.active === undefined ? '' : rev.active ? 'yes' : 'no'}
@@ -432,7 +410,7 @@ export function Revenue() {
               {fmt(Math.round(total * 0.25))}
               {t('。这些比例是假设值。')}
             </p>
-            <h3>{t('从 Creator Studio 抄两个数（最准）')}</h3>
+            <h3>{t('Creator Studio 数据')}</h3>
             <div className="cols-2">
               {(['verified', 'impressions'] as const).map((k, i) => (
                 <label className="field" key={k}>

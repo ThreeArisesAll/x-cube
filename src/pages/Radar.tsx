@@ -2,8 +2,21 @@ import { useCollection } from '../collection'
 import { useState, useEffect } from 'react'
 import { useParams, useLocation } from 'react-router-dom'
 import { BarChart2, Crown, Flame, Lightbulb, PenLine, TrendingUp, Users } from 'lucide-react'
-import { A, request, fmt, clock, md, relative, t, sign, useApp, useGo, useQuery, NoData } from '../core'
-import { byAuthor, original } from '../../shared/analytics'
+import {
+  A,
+  request,
+  message,
+  fmt,
+  clock,
+  md,
+  relative,
+  t,
+  sign,
+  useApp,
+  useGo,
+  useQuery,
+  NoData,
+} from '../core'
 import type { EvidenceRow } from '../../shared/research'
 import type { Axis } from '../../shared/radar'
 import { DAY } from '../../shared/types'
@@ -23,7 +36,6 @@ import {
 } from '../components/ui'
 import { MiniPost } from '../components/Post'
 import { Report } from '../components/AI'
-import { Distribution } from './Account'
 import { Measures } from './Details'
 import './radar.css'
 type Formula = ReturnType<typeof formulas>[number]
@@ -384,7 +396,6 @@ function Overview({ loading }: { loading: boolean }) {
   const at = w.dataAt,
     win = q.get('window') || '7d',
     sort = q.get('sort') || 'authors'
-  const mine = byAuthor(w.posts, w.me.handle).filter(original)
   const { weekly, compare, topics: rows, topicCount, topicPosts, page, pages, table } = w.research!.radar!
   const { status } = useCollection()
   const patterns = status?.queue.find((feed) => feed.kind === 'patterns')
@@ -405,7 +416,6 @@ function Overview({ loading }: { loading: boolean }) {
     ['radar-formulas', '本周公式', liveCount + ' 组趋势 · ' + (cards.length - liveCount) + ' 个模板'],
     ['patterns', '四个榜', '这周比上周'],
     ['topics', '话题', topicCount + ' 个话题'],
-    ['your-writing', '你的写法', '按你的帖子对照'],
     ['evidence', '依据', '统计细节'],
   ]
   const axes: Record<string, string> = {
@@ -447,24 +457,18 @@ function Overview({ loading }: { loading: boolean }) {
         <b>0{i}</b>
         <h2>{title}</h2>
       </div>
-      <p className="muted">{sub}</p>
+      <p className="muted">{t(sub)}</p>
     </header>
   )
   return (
     <>
       <Header
         title={t('范式雷达')}
-        sub={
-          '这周什么公式在起量 · 近 7 天收录 ' +
-          weekly.current.authors +
-          ' 位作者的 ' +
-          weekly.current.count +
-          ' 条原创和引用。对照上期 ' +
-          weekly.previous.authors +
-          ' 位作者、' +
-          weekly.previous.count +
-          ' 条。'
-        }
+        sub={message(
+          '近 7 天 · {0} 位作者 · {1} 条原创和引用',
+          weekly.current.authors,
+          weekly.current.count,
+        )}
         side={<Fresh />}
       />
       <nav className="radar-nav" aria-label={t('雷达分区')}>
@@ -479,20 +483,13 @@ function Overview({ loading }: { loading: boolean }) {
         ))}
       </nav>
       <div className="radar-block stack" id="radar-formulas">
-        {section(
-          1,
-          '本周爆款公式',
-          '只用近 7 天跑赢各自作者平时水平的作品归纳。每组至少两位作者，例子按作者去重。',
-        )}
+        {section(1, '本周爆款公式', '仅统计高于作者平时水平的作品，每组至少两位作者。')}
         <div className="small muted line wrap">
-          {t('样本更新于')} {md(at)}{' '}
-          {new Date(at).toLocaleTimeString('zh-CN', {
-            hour: '2-digit',
-            minute: '2-digit',
-            timeZone: 'Asia/Shanghai',
-          })}{' '}
-          · 每天至少两位作者的时段，本周 {weekly.current.observed}/7 天，上周 {weekly.previous.observed}/7
-          天
+          {message(
+            '样本覆盖 · 本周 {0}/7 天 · 上周 {1}/7 天',
+            weekly.current.observed,
+            weekly.previous.observed,
+          )}
           {!weekly.comparable && (
             <A className="link" to="/settings#collection">
               有缺口，查看回补进度 →
@@ -509,7 +506,6 @@ function Overview({ loading }: { loading: boolean }) {
                 {t('上次成功提炼')} {md(patterns.success)} {clock(patterns.success)}
               </span>
             )}
-            <span className="muted">{t('话题和统计按当前样本计算，模板单独标注来源。')}</span>
           </div>
         )}
         {!live.length && (
@@ -596,7 +592,7 @@ function Overview({ loading }: { loading: boolean }) {
         </div>
       </div>
       <div className="radar-block stack" id="topics" aria-busy={loading}>
-        {section(3, '大家在发什么', '同话题的不同作者和代表帖。样本覆盖有限，数量不代表全网。')}
+        {section(3, '大家在发什么', '每位作者仅展示一条代表帖，按相对浏览量排序。')}
         <div className="between">
           <Segments
             value={win}
@@ -654,11 +650,7 @@ function Overview({ loading }: { loading: boolean }) {
               }
             >
               <div className="stack-sm">
-                <small className="muted">
-                  {t(
-                    r.rows.length ? '按相对作者平时的浏览倍数排序，每位作者一条。' : '暂无符合条件的证据帖',
-                  )}
-                </small>
+                {!r.rows.length && <small className="muted">{t('暂无符合条件的证据帖')}</small>}
                 {r.rows.map((p) => (
                   <MiniPost key={p.id} p={p} detail={false} />
                 ))}
@@ -699,14 +691,9 @@ function Overview({ loading }: { loading: boolean }) {
           </form>
         )}
       </div>
-      <div id="your-writing" className="radar-block stack">
-        {section(4, '你的写法', '把这周的发布记录和榜单中的写法对照。')}
-        <Distribution posts={mine} at={at} />
-        <Next to="/account?tab=profile">{t('定位与写法')}</Next>
-      </div>
       <div id="evidence" className="radar-block stack">
-        {section(5, '依据', '读数据时，先看覆盖了多少位作者。')}
-        <Fold defer title={t('展开依据：同作者对比、标签可信度、样本说明、统计表')}>
+        <Next to="/account?tab=profile#writing">{t('查看我的写法分布')}</Next>
+        <Fold defer open={hash === '#evidence'} title={t('样本与统计依据')}>
           <Evidence />
         </Fold>
       </div>

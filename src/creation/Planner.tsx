@@ -10,7 +10,15 @@ import { A, useApp, t, useGo } from '../core'
 import { Box, Button, Modal, Tag } from '../components/ui'
 import { IdeaForm, localTime } from './IdeaForm'
 
-function TimeForm({ item, initial, close }: { item: PlanItem; initial: number; close: () => void }) {
+export function TimeForm({
+  item,
+  initial,
+  close,
+}: {
+  item: Omit<PlanItem, 'stage'>
+  initial: number
+  close: () => void
+}) {
   const { act } = useApp()
   const [when, choose] = useState(localTime(initial))
   const due = Date.parse(when)
@@ -113,12 +121,9 @@ function ItemCard({
             开始写
           </A>
         )}
-        {d && (
-          <A
-            className="link small"
-            to={published ? '/studio?tab=review&draft=' + d.id : '/drafts?draft=' + item.id}
-          >
-            {t(published ? '复盘' : '打开稿件')}
+        {published && (
+          <A className="link small" to={'/studio?tab=review&draft=' + d.id}>
+            复盘
           </A>
         )}
         {!published && !frozen && (
@@ -139,7 +144,8 @@ export function Planner({ calendar }: { calendar: boolean }) {
   const [date, select] = useState(dayStamp(new Date()))
   const [view, set] = useState('全部')
   const [search, find] = useState('')
-  const rows = planItems(w, Date.now()).filter((item) =>
+  const items = planItems(w, Date.now())
+  const rows = items.filter((item) =>
     [item.title, item.idea?.notes, item.draft?.text].join(' ').toLowerCase().includes(search.toLowerCase()),
   )
   const byDay = Object.groupBy(rows, (r) => (r.at ? dayStamp(new Date(r.at)) : 'unscheduled'))
@@ -180,57 +186,47 @@ export function Planner({ calendar }: { calendar: boolean }) {
   )
   const today = dayStamp(new Date())
   const days = monthDays(month)
+  const stage = ideaStages.find((s) => s === view)
+  const newIdea = (
+    <Button
+      tone="primary"
+      onClick={() => edit(calendar ? { due: +new Date(date + 'T18:00') } : stage ? { stage } : {})}
+    >
+      <Plus />
+      {t('新建选题')}
+    </Button>
+  )
   return (
     <div className="stack">
-      <div className="between">
-        <div className="line studio-search">
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => find(e.target.value)}
-            placeholder={t('搜索选题和稿件')}
-          />
-          {!calendar && (
-            <select aria-label={t('筛选阶段')} value={view} onChange={(e) => set(e.target.value)}>
-              {['全部', ...columns].map((c) => (
-                <option key={c} value={c}>
-                  {t(c)}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-        <div className="actions">
-          <A className="btn" to={calendar ? '/studio?tab=board' : '/studio?tab=calendar'}>
-            {t(calendar ? '看板视图' : '日历视图')}
-          </A>
-          <Button tone="primary" onClick={() => edit(calendar ? { due: +new Date(date + 'T18:00') } : {})}>
-            <Plus />
-            {t('新建选题')}
-          </Button>
-        </div>
-      </div>
-      {calendar && (
-        <details className="inset">
-          <summary>{t(w.canPublish ? '本账号已启用可选的自动发布' : '发布方式与设置')}</summary>
-          <div className="stack-sm mt">
-            <p>{t('日历排期只设置提醒。可随时在草稿箱打开 X 手动发布，再登记链接。')}</p>
-            {w.canPublish ? (
-              <p>
-                {t('需要自动发送时，在草稿箱逐稿输入确认码并确认费用。排队中可取消，发送后请核对回执。')}
-              </p>
-            ) : (
-              <p>
-                {t(
-                  '自动发布默认关闭。仅在可信电脑配置发布账号、用户令牌和独立确认码后，可在对应具名工作区逐稿授权。详见项目 README 的「可选自动发布」。',
-                )}
-              </p>
+      {(calendar || items.length > 0) && (
+        <div className="between">
+          <div className="line studio-search">
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => find(e.target.value)}
+              placeholder={t('搜索选题和稿件')}
+            />
+            {!calendar && (
+              <select aria-label={t('筛选阶段')} value={view} onChange={(e) => set(e.target.value)}>
+                {['全部', ...columns].map((c) => (
+                  <option key={c} value={c}>
+                    {t(c)}
+                  </option>
+                ))}
+              </select>
             )}
-            <A className="link" to="/drafts">
-              打开草稿箱
-            </A>
           </div>
-        </details>
+          {newIdea}
+        </div>
+      )}
+      {calendar && (
+        <p className="small muted">
+          {t('日历只设置提醒，不会自动发布。')}{' '}
+          <A className="link" to="/studio?tab=ops">
+            发布管理
+          </A>
+        </p>
       )}
       {calendar ? (
         <div className="calendar-layout">
@@ -296,9 +292,7 @@ export function Planner({ calendar }: { calendar: boolean }) {
                 )
               })}
             </div>
-            <p className="muted small mt">
-              {t('按本机时间显示。已发布优先按原帖时间，未收录时用登记时间。选择日期可查看当天计划。')}
-            </p>
+            <p className="muted small mt">{t('本机时间。未收录的原帖使用登记时间。')}</p>
           </Box>
           <div className="stack">
             <Box title={date}>
@@ -306,20 +300,41 @@ export function Planner({ calendar }: { calendar: boolean }) {
                 {byDay[date]?.map(card) || <span className="muted">{t('当天暂无安排')}</span>}
               </div>
             </Box>
-            <Box title={t('未安排') + ' · ' + (byDay.unscheduled?.length || 0)}>
-              <div className="stack-sm">
-                {byDay.unscheduled?.map(card) || <span className="muted">{t('暂无待排期稿件')}</span>}
-              </div>
-            </Box>
+            {byDay.unscheduled && (
+              <Box title={t('未安排') + ' · ' + byDay.unscheduled.length}>
+                <div className="stack-sm">{byDay.unscheduled.map(card)}</div>
+              </Box>
+            )}
           </div>
         </div>
+      ) : !rows.some((r) => view === '全部' || r.stage === view) ? (
+        <Box flat>
+          <div className="empty">
+            {items.length ? (
+              <>
+                <b>{t('暂无匹配的内容')}</b>
+                <Button
+                  onClick={() => {
+                    set('全部')
+                    find('')
+                  }}
+                >
+                  清除筛选
+                </Button>
+              </>
+            ) : (
+              <>
+                <b>{t('还没有内容计划')}</b>
+                {newIdea}
+              </>
+            )}
+          </div>
+        </Box>
       ) : (
         <>
-          <p className="muted small">
-            {t(
-              '拖动卡片或用下拉框调整阶段。选定版本后隐藏同组未选稿，可在草稿箱查看。发布满 24 小时后进入待复盘。',
-            )}
-          </p>
+          {w.drafts.some((d) => d.selected) && (
+            <small className="muted">{t('同组选稿只显示已选版，其他版本保留在草稿箱。')}</small>
+          )}
           <div className={'pipeline ' + (view === '全部' ? '' : 'single')}>
             {columns
               .filter((c) => view === '全部' || view === c)
@@ -340,13 +355,6 @@ export function Planner({ calendar }: { calendar: boolean }) {
                       {t(c)} <span className="muted small">{items.length}</span>
                     </h2>
                     <div className="pipeline-items">{items.map(card)}</div>
-                    {!items.length && <span className="small muted">{t('暂无内容')}</span>}
-                    {ideaStages.some((x) => x === c) && (
-                      <button className="link small" onClick={() => edit({ stage: c as Idea['stage'] })}>
-                        <Plus size={14} />
-                        {t('选题')}
-                      </button>
-                    )}
                   </section>
                 )
               })}
