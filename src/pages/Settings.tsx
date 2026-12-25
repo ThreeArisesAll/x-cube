@@ -1,3 +1,4 @@
+import { PasswordSettings } from '../components/WorkspacePassword'
 import { WorkspaceStorage } from '../components/WorkspaceStorage'
 import { McpSettings } from '../components/McpSettings'
 import { CollectionPanel } from '../components/CollectionPanel'
@@ -589,6 +590,7 @@ function ProfileSettings() {
           </>
         )}
       </Box>
+      <PasswordSettings />
       <WorkspaceStorage />
       <CollectionPanel />
       <Data />

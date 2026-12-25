@@ -7,7 +7,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import type { Workshop } from '../shared/types'
 import {
   AppContext,
-  appName,
+  sessionChanged,
   t,
   setWorkspace,
   request,
@@ -15,11 +15,11 @@ import {
   Notices,
   initLanguage,
   errText,
-  useJob,
   local,
 } from './core'
-import { Shell, Topbar } from './components/Shell'
-import { Box, Button, Busy, Header } from './components/ui'
+import { Shell } from './components/Shell'
+import { Login } from './components/WorkspacePassword'
+import { Box, Button, Busy } from './components/ui'
 import './styles/base.css'
 import './styles/shell.css'
 import './components/collection.css'
@@ -35,68 +35,6 @@ const TemplateWall = lazy(() => import('./tools/TemplateWall'))
 const Polyglot = lazy(() => import('./pages/Polyglot'))
 const Settings = lazy(() => import('./pages/Settings'))
 const Docs = lazy(() => import('./pages/Docs'))
-function Login() {
-  const [handles, set] = useState<{ name: string; handle: string }[]>([]),
-    [handle, choose] = useState(''),
-    [name, rename] = useState('')
-  const { busy, error, run } = useJob()
-  const loc = useLocation(),
-    params = new URLSearchParams(loc.search)
-  useEffect(() => {
-    request<typeof handles>('profiles').then(set)
-  }, [])
-  function enter(h: string) {
-    run(async () => {
-      await request('session', { handle: h, name })
-      localStorage.setItem('xw.sessionChanged', String(Date.now()))
-      const next = params.get('next')
-      location.replace(local(next?.match(/^\/[a-z]/) ? next : '/studio'))
-    })
-  }
-  return (
-    <>
-      <Topbar guest />
-      <div className="page" style={{ padding: '52px 16px', maxWidth: 550 }}>
-        <Header title={appName} sub={t('从热帖找灵感，补上自己的实测，回来看表现。')} />
-        <Box title={t('打开本地工作区')}>
-          <form
-            className="stack"
-            onSubmit={(e) => {
-              e.preventDefault()
-              enter(handle)
-            }}
-          >
-            {handles.map((h) => (
-              <Button disabled={busy} key={h.handle} onClick={() => enter(h.handle)}>
-                {h.name} · @{h.handle}
-              </Button>
-            ))}
-            <label className="field">
-              {t('X 用户名')}
-              <input
-                value={handle}
-                onChange={(e) => choose(e.target.value)}
-                placeholder={t('@用户名')}
-                required
-              />
-            </label>
-            <label className="field">
-              {t('显示名称（选填）')}
-              <input value={name} onChange={(e) => rename(e.target.value)} />
-            </label>
-            <Button type="submit" tone="primary" busy={busy}>
-              {t('进入工作区')}
-            </Button>
-            {error && <p className="bad">{error}</p>}
-            <p className="small muted">
-              {t('仅本机使用，不会收集 X 密码或登录凭证。用户名用于整理公开数据，不验证身份。')}
-            </p>
-          </form>
-        </Box>
-      </div>
-    </>
-  )
-}
 function pageRequest(pathname: string, search: string) {
   const part = pathname.replace(/^\/(?:zh-CN|zh-TW|en)(?:\/|$)/, '').replace(/\/$/, '')
   const q = new URLSearchParams(search)
@@ -160,10 +98,9 @@ function App() {
 }
 function Workspace() {
   const loc = useLocation()
-  const [signedIn, setSignedIn] = useState<boolean>()
-  const screen = pageRequest(loc.pathname, loc.search)
+  const [access, connected] = useState<{ loggedIn: boolean; locked: boolean; setupRequired: boolean }>()
+  const route = pageRequest(loc.pathname, loc.search)
   const isLogin = loc.pathname.endsWith('/login')
-  const route = signedIn === false ? 'public' : screen
   const scope = useRef(route)
   const loaded = useRef('')
   scope.current = route
@@ -186,12 +123,13 @@ function Workspace() {
   }, [])
   useEffect(() => {
     let active = true
-    const connect = () => request<{ loggedIn: boolean }>('connect', { open: !isLogin })
+    const connect = () =>
+      request<{ loggedIn: boolean; locked: boolean; setupRequired: boolean }>('connect', { open: !isLogin })
     // Serialize first use in concurrent tabs so both receive the same local session.
     const ready = isLogin ? connect() : navigator.locks.request('workshop-open', connect)
     ready
-      .then(({ loggedIn }) => {
-        if (active) setSignedIn(loggedIn)
+      .then((result) => {
+        if (active) connected(result)
       })
       .catch((e) => {
         if (active) fail(errText(e))
@@ -201,19 +139,26 @@ function Workspace() {
     }
   }, [isLogin])
   useEffect(() => {
-    if (signedIn === undefined || route === loaded.current) return
+    if (isLogin || !access?.loggedIn || route === loaded.current) return
     const timer = setTimeout(
       () => void reload().catch((e) => fail(errText(e))),
       route.includes('live-board') && loc.search.includes('q=') ? 160 : 0,
     )
     return () => clearTimeout(timer)
-  }, [route, reload, signedIn])
+  }, [route, reload, access, isLogin])
   useEffect(() => {
     const sync = (e: StorageEvent) => {
       if (e.key === 'xw.sessionChanged') location.reload()
     }
+    const resumed = (event: PageTransitionEvent) => {
+      if (event.persisted) location.reload()
+    }
+    window.addEventListener('pageshow', resumed)
     window.addEventListener('storage', sync)
-    return () => window.removeEventListener('storage', sync)
+    return () => {
+      window.removeEventListener('pageshow', resumed)
+      window.removeEventListener('storage', sync)
+    }
   }, [])
   const user = w?.me.id
   async function act<T = unknown>(op: string, body: object = {}, success?: string) {
@@ -228,9 +173,13 @@ function Workspace() {
     }
   }
   async function logout() {
-    await request('session', { action: 'logout' })
-    localStorage.setItem('xw.sessionChanged', String(Date.now()))
-    location.href = local('/studio')
+    try {
+      await request('session', { action: 'logout' })
+      sessionChanged()
+      location.replace(local('/login'))
+    } catch {
+      notify('退出失败，请检查本机服务后重试。')
+    }
   }
   if (error)
     return (
@@ -239,11 +188,16 @@ function Workspace() {
         <Button onClick={() => location.reload()}>{t('重新加载')}</Button>
       </div>
     )
+  if (!access) return <Busy />
+  if (isLogin) return <Login setupRequired={access.setupRequired} locked={access.locked} />
+  if (!access.loggedIn) {
+    const next = loc.pathname.replace(/^\/(?:zh-CN|zh-TW|en)\//, '/') + loc.search + loc.hash
+    return <Navigate to={local('/login?next=' + encodeURIComponent(next))} replace />
+  }
   if (!w) return <Busy />
   const pending =
     loaded.current.split('?')[0] !== route.split('?')[0] ||
     (/^(?:writing|topic)-view/.test(route) && loaded.current !== route)
-  if (isLogin) return <Login />
   if (!user) return <Busy />
   return (
     <AppContext.Provider
@@ -255,7 +209,7 @@ function Workspace() {
         logout,
       }}
     >
-      <CollectionProvider publicData={route.startsWith('public/')}>
+      <CollectionProvider>
         <Suspense fallback={<Busy />}>
           <Routes>
             <Route path="/textcard/editor/" element={<TextEditor />} />

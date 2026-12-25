@@ -8,17 +8,28 @@ let activeWorkspace = ''
 export function setWorkspace(id: string) {
   activeWorkspace = id
 }
+export function sessionChanged() {
+  try {
+    localStorage.setItem('xw.sessionChanged', crypto.randomUUID())
+  } catch {}
+}
+export function checkSession(status: number) {
+  if ((status === 401 || status === 409) && activeWorkspace) {
+    setWorkspace('')
+    location.reload()
+  }
+}
 export async function request<T = unknown>(path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {}
   if (body !== undefined) headers['Content-Type'] = 'application/json'
-  if (activeWorkspace && path !== 'session' && path !== 'connect' && path !== 'state')
-    headers['X-Workspace'] = activeWorkspace
+  if (activeWorkspace && path !== 'connect' && path !== 'state') headers['X-Workspace'] = activeWorkspace
   const response = await fetch('/api/' + path, {
     method: body === undefined ? 'GET' : 'POST',
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   const value = await response.json().catch(() => ({ error: '无法读取服务响应，请检查本机服务。' }))
+  if (path !== 'session') checkSession(response.status)
   if (!response.ok) throw new Error(value.error || '请求未完成')
   return value
 }

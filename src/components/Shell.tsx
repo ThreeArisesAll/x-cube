@@ -176,11 +176,7 @@ export function Topbar({ guest = false, section }: { guest?: boolean; section?: 
         >
           <Settings size={18} />
         </A>
-        {guest ? (
-          <A to="/login" className="btn sm">
-            {t('切换账号')}
-          </A>
-        ) : (
+        {!guest && (
           <div className="menu-holder">
             <button
               className="top-trigger"
@@ -212,11 +208,13 @@ export function Topbar({ guest = false, section }: { guest?: boolean; section?: 
                   {t('观察名单')}
                 </A>
                 <hr />
-                {w.me.browserOnly ? (
-                  <A role="menuitem" className="menu-action" to="/login">
-                    {t('切换或添加账号 →')}
-                  </A>
-                ) : (
+                <A role="menuitem" className="menu-action" to="/settings#password">
+                  {t('密码保护')}
+                </A>
+                <A role="menuitem" className="menu-action" to="/login">
+                  {t('切换或添加账号 →')}
+                </A>
+                {!w.me.browserOnly && (
                   <button role="menuitem" className="menu-action" onClick={logout}>
                     <LogOut size={16} />
                     {t('退出登录')}

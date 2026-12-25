@@ -39,29 +39,14 @@ import {
 } from './collection.ts'
 import { stateUpdates } from './updates.ts'
 import { collectReplies } from './feed/replies.ts'
+import { authRoutes } from './auth.ts'
 import { editorRoutes } from './editors.ts'
 import { videoRoutes } from './videos.ts'
 import { resolve } from 'node:path'
 import { existsSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { z } from 'zod'
-import {
-  all,
-  createProfile,
-  dataDir,
-  get,
-  newSession,
-  session,
-  signOut,
-  requireThat,
-  user,
-  save,
-  snapshotFor,
-  workspace,
-  syncFor,
-  ingest,
-} from './store.ts'
-import type { UserData } from './store.ts'
+import { dataDir, get, requireThat, user, save, snapshotFor, workspace, syncFor, ingest } from './store.ts'
 import { aiRequest, generate, available, grok, exactPost, visibilityEvidence } from './grok.ts'
 import { breakdown, apiRouter } from './interface.ts'
 import { parseInput, parseLink } from './ingest.ts'
@@ -91,7 +76,7 @@ app.use((req, res, next) => {
     'Referrer-Policy': 'no-referrer',
     'X-Frame-Options': 'DENY',
   })
-  if (req.path.startsWith('/api/')) {
+  if (/^\/api\//i.test(req.path)) {
     res.set('Cache-Control', 'no-store')
     const from = req.headers.origin
     const extension = from && /^(?:chrome|moz)-extension:\/\//.test(from) && req.path.startsWith('/api/v1/')
@@ -114,34 +99,14 @@ app.use((req, res, next) => {
   next()
 })
 app.get('/api/health', (_, res) => res.json({ service: serviceName, instance, status: 'ok' }))
+app.use('/api/session', express.json({ limit: '8kb' }))
 app.use('/api', express.json({ limit: '24mb' }))
 const integrations = apiRouter((id) => workspace(id, providers, origin))
 app.use('/api', (req, res, next) =>
   /^\/(?:v1\/|mcp(?:\/|$))/.test(req.path) ? integrations(req, res, next) : next(),
 )
-const cookie = 'workshop_session_' + port
-const browserCookie = cookie + '_local'
-const sessionOptions = { httpOnly: true, sameSite: 'strict' as const, maxAge: 180 * 86400000, path: '/' }
 const api = express.Router()
-api.use((req, res, next) => {
-  const cookies = String(req.headers.cookie || '').split(/;\s*/)
-  const read = (name: string) => cookies.find((s) => s.startsWith(name + '='))?.slice(name.length + 1)
-  const token = read(cookie)
-  const device = read(browserCookie)
-  const named = token && session(token)
-  const browserId = !named && device ? session(device) : undefined
-  const id = named || (browserId && user(browserId)?.me.browserOnly ? browserId : undefined)
-  res.locals = {
-    token,
-    id,
-    login: (u: UserData) => {
-      if (token) signOut(token)
-      res.cookie(cookie, newSession(u.me.id), sessionOptions)
-      res.locals.id = u.me.id
-    },
-  }
-  next()
-})
+api.use(authRoutes(port))
 api.get(['/public', '/public/:screen', '/public/:screen/:key'], (req, res) => {
   const { screen, key } = z
     .object({
@@ -157,46 +122,9 @@ api.get(['/public', '/public/:screen', '/public/:screen/:key'], (req, res) => {
     .parse(req.query.filter || '')
   res.json(guestView(origin, screen, key, filter))
 })
-api.get('/profiles', (_req, res) => {
-  res.json(
-    all<UserData>('user')
-      .filter((u) => !u.me.browserOnly)
-      .map(({ me: { name, handle, avatar } }) => ({ name, handle, avatar })),
-  )
-})
-api.post('/session', (req, res) => {
-  const { action, handle = '', name } = req.body
-  if (action === 'logout') {
-    signOut(res.locals.token || '')
-    res.cookie(cookie, 'signed-out', { httpOnly: true, sameSite: 'strict', path: '/' })
-    return void res.json({ ok: true })
-  }
-  const h = slug(String(handle))
-  let u = all<UserData>('user').find((p) => !p.me.browserOnly && same(p.me.handle, h))
-  if (!u)
-    u = createProfile(
-      h,
-      z
-        .string()
-        .max(60)
-        .parse(name || h),
-    )
-  res.locals.login(u)
-  const proof = parseLink(String(handle))
-  if (proof) syncWatchlist(proof)
-  res.json({ ok: true })
-})
-api.post('/connect', (req, res) => {
-  if (req.body?.open === true && !res.locals.id) {
-    const u = createProfile(null, '本机工作区')
-    res.cookie(browserCookie, newSession(u.me.id), sessionOptions)
-    res.locals.id = u.me.id
-  }
-  res.json({ loggedIn: !!res.locals.id })
-})
 api.use((req, res, next) => {
   if (!res.locals.id || !user(res.locals.id)) {
-    res.status(401).json({ error: '请打开本地工作区' })
+    res.status(401).json({ error: res.locals.locked ? '登录已失效，请重新登录。' : '请打开本地工作区' })
     return
   }
   const current = req.headers['x-workspace']

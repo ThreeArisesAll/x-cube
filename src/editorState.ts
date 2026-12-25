@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useSyncExternalStore, type SetStateAction } from 'react'
 import { editorKey, type EditorChange, type EditorEntry, type EditorResult } from '../shared/editors'
-import { notify, useApp } from './core'
+import { checkSession, notify, useApp } from './core'
 
 const sessions = new Map<string, EditorSession>()
 const tab = crypto.randomUUID()
@@ -13,6 +13,7 @@ async function access<T>(owner: string, change?: EditorChange) {
     body: change ? JSON.stringify(change) : undefined,
     keepalive: !!change && change.raw.length < 12000,
   })
+  checkSession(response.status)
   if (!response.ok) throw Error('工作区保存失败，请检查本机服务和当前账号。')
   return (await response.json()) as T
 }

@@ -37,7 +37,12 @@ CREATE TABLE IF NOT EXISTS system.workspaces(id TEXT PRIMARY KEY,version TEXT);
 CREATE TABLE IF NOT EXISTS system.keys(hash TEXT PRIMARY KEY, uid TEXT, id TEXT UNIQUE, name TEXT, prefix TEXT, at INTEGER, last INTEGER);
 CREATE TABLE IF NOT EXISTS system.calls(uid TEXT, tool TEXT, at INTEGER);
 CREATE INDEX IF NOT EXISTS system.by_user ON calls(uid,at);
-CREATE TABLE IF NOT EXISTS system.sessions(hash TEXT PRIMARY KEY, uid TEXT,created INTEGER);`
+CREATE TABLE IF NOT EXISTS system.sessions(hash TEXT PRIMARY KEY, uid TEXT,created INTEGER);
+CREATE INDEX IF NOT EXISTS system.sessions_by_uid ON sessions(uid);
+CREATE TABLE IF NOT EXISTS system.passwords(
+  uid TEXT PRIMARY KEY, salt BLOB, verifier BLOB, codeHash TEXT, expires INTEGER NOT NULL DEFAULT 0,
+  failures INTEGER NOT NULL DEFAULT 0, blockedUntil INTEGER NOT NULL DEFAULT 0
+);`
 export const workspaceSchema = `${docsSchema};
 CREATE TABLE IF NOT EXISTS undo(token TEXT, collection TEXT, id TEXT, oldRow INTEGER, value TEXT, PRIMARY KEY(collection,id));
 CREATE TABLE IF NOT EXISTS editors(key TEXT PRIMARY KEY, value TEXT NOT NULL, version INTEGER NOT NULL, updated INTEGER NOT NULL);

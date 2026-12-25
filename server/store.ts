@@ -182,10 +182,31 @@ export function createProfile(account: string | null, name: string, other: Parti
     videos: [],
   }
   save(u)
-  if (browserOnly) return u
+  if (!browserOnly) registerProfile(me)
+  return u
+}
+function registerProfile(me: Profile) {
   if (revision() > 0) recordChanges({ posts: [], people: [] })
+  const handle = me.handle
   if (!get('person', handle.toLowerCase()))
     put('person', handle.toLowerCase(), { handle, name: me.name, avatar: me.avatar, history: [] })
+}
+export function nameWorkspace(id: string, handle: string) {
+  const u = user(id)
+  requireThat(u?.me.browserOnly && /^\w{1,15}$/.test(handle), '请从当前匿名工作区设置密码')
+  const profiles = all<UserData>('user')
+  requireThat(!profiles.some((row) => same(row.me.handle, handle)), '此账号已有本地工作区')
+  requireThat(
+    !u.creator?.publicHandle || same(u.creator.publicHandle, handle),
+    '请使用创作者档案中关联的 X 用户名，或先解除关联。',
+  )
+  u.me.handle = handle
+  if (u.me.name === '本机工作区') u.me.name = handle
+  delete u.me.browserOnly
+  u.me.owner = !profiles.some((row) => row.me.owner)
+  if (u.creator) u.creator.publicHandle = ''
+  save(u)
+  registerProfile(u.me)
   return u
 }
 export function newSession(id: string) {
@@ -193,10 +214,10 @@ export function newSession(id: string) {
   db.prepare('INSERT INTO system.sessions VALUES (?,?,?)').run(hash(token), id, Date.now())
   return token
 }
-export function session(token: string) {
+export function session(token: string, lifetime = DAY * 180) {
   return db
     .prepare('SELECT uid FROM system.sessions WHERE hash=? AND created>?')
-    .get(hash(token), Date.now() - DAY * 180)?.uid as string | undefined
+    .get(hash(token), Date.now() - lifetime)?.uid as string | undefined
 }
 export function signOut(token: string) {
   db.prepare('DELETE FROM system.sessions WHERE hash=?').run(hash(token))

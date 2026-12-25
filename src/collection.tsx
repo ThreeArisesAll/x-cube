@@ -25,7 +25,7 @@ type CollectionContextValue = {
 const CollectionContext = createContext<CollectionContextValue>(null!)
 export const useCollection = () => useContext(CollectionContext)
 
-export function CollectionProvider({ children, publicData }: { children: ReactNode; publicData: boolean }) {
+export function CollectionProvider({ children }: { children: ReactNode }) {
   const { w, reload } = useApp()
   const [status, store] = useState<CollectionStatus>()
   const [switching, setSwitching] = useState(false)
@@ -35,26 +35,20 @@ export function CollectionProvider({ children, publicData }: { children: ReactNo
     lastNotification = useRef(w.alerts[0]?.id)
   version.current = w.revision
   const refresh = useCallback(async () => {
-    if (reading.current || (!w.me.id && !publicData)) return
+    if (reading.current) return
     reading.current = true
     try {
-      if (w.me.id) {
-        const next = await request<CollectionStatus>('collection')
-        store((prev) => (!prev || next.now >= prev.now ? next : prev))
-        if (next.revision !== version.current) await reload()
-      } else {
-        const next = await request<{ revision: number }>('public')
-        if (next.revision !== version.current) await reload()
-      }
+      const next = await request<CollectionStatus>('collection')
+      store((prev) => (!prev || next.now >= prev.now ? next : prev))
+      if (next.revision !== version.current) await reload()
       fail(false)
     } catch {
       fail(true)
     } finally {
       reading.current = false
     }
-  }, [w.me.id, reload, publicData])
+  }, [w.me.id, reload])
   useEffect(() => {
-    if (!w.me.id && !publicData) return
     const poll = () => {
       if (document.visibilityState === 'visible') void refresh()
     }
@@ -74,7 +68,7 @@ export function CollectionProvider({ children, publicData }: { children: ReactNo
       document.removeEventListener('visibilitychange', poll)
       window.removeEventListener('focus', poll)
     }
-  }, [w.me.id, w.prefs.notifications, w.watched.length, reload, refresh, publicData])
+  }, [w.me.id, w.prefs.notifications, w.watched.length, reload, refresh])
   useEffect(() => {
     const a = w.alerts[0]
     if (

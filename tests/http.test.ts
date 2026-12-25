@@ -11,6 +11,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { tools, isPostTool } from '../shared/interface.ts'
 import { DAY } from '../shared/types.ts'
+const password = 'workshop tests use a long phrase'
 const dir = mkdtempSync(join(tmpdir(), 'xw-http-'))
 let base: string,
   port: number,
@@ -79,7 +80,10 @@ test('未登录公开视图与受限接口分隔，跨站请求被拒绝', async
   assert.equal((await call('public/live-accounts')).v.liveAccounts.total, 0)
   assert.equal((await call('v1/me')).s, 401)
   assert.equal((await call('session', { handle: 'friend1' }, { origin: 'https://other.example' })).s, 403)
-  assert.equal((await call('session', { handle: 'tester', name: '本机测试' })).s, 200)
+  assert.equal(
+    (await call('session', { action: 'register', password, handle: 'tester', name: '本机测试' })).s,
+    200,
+  )
   assert.equal((await call('action/prefs', { notifications: false }, { 'x-workspace': 'wrong' })).s, 409)
 })
 test('工作区不再返回图库数据，也不接受旧的收集操作', async () => {
@@ -228,7 +232,7 @@ test('退出后数据不外泄，登录后工作区隔离', async () => {
   assert.equal((await call('collection/history')).s, 401)
   assert.equal((await call('sync?since=0')).s, 401)
   assert.equal((await call('connect', {})).v.loggedIn, false)
-  await call('session', { handle: 'guest_2' })
+  await call('session', { action: 'register', password, handle: 'guest_2' })
   const newState = (await call('state')).v
   assert(!('groups' in newState || 'members' in newState))
   assert.equal(newState.drafts.length, 0)
@@ -245,11 +249,11 @@ test('退出后数据不外泄，登录后工作区隔离', async () => {
     ],
   })
   assert.equal((await call('import', { content: upload })).s, 400)
-  await call('session', { handle: owner.handle })
+  await call('session', { action: 'login', password, handle: owner.handle })
 })
 test('工作区不提供奖励操作，切换账号可以直接保存草稿', async () => {
   assert.equal((await call('review')).s, 404)
-  await call('session', { handle: 'new_user' })
+  await call('session', { action: 'register', password, handle: 'new_user' })
   const initial = (await call('personal')).v
   assert.equal(initial.me.handle, 'new_user')
   for (const op of ['checkin', 'reward', 'review']) {
@@ -292,7 +296,8 @@ test('旧邀请与分享页面、样片和相关接口不再提供内容', async
     const response = await fetch(base + path, { headers: { accept: 'text/html' } })
     assert.equal(response.status, 404, path)
   }
-  await call('session', { handle: 'direct_user', invite: 'OLD1234' })
+  assert.equal((await call('session', { handle: 'direct_user', invite: 'OLD1234' })).s, 400)
+  await call('session', { action: 'register', password, handle: 'direct_user' })
   const w = (await call('state')).v
   assert.equal(w.me.handle, 'direct_user')
   assert(!('code' in w.me || 'email' in w.providers || 'shares' in w))
@@ -316,7 +321,7 @@ test('旧邀请与分享页面、样片和相关接口不再提供内容', async
 })
 test('逐个运行全部只读命令并与对应 REST 结果比较，参数错误在发请求前报告', async () => {
   cookie = ''
-  await call('session', { handle: 'clireader' })
+  await call('session', { action: 'register', password, handle: 'clireader' })
   const key = (await call('action/key', { name: '命令行检查' })).v.result
   const env = { ...process.env, XWM_KEY: key, PORT: String(port) }
   const run = (args: string[]) =>
@@ -495,7 +500,7 @@ test('创作资料随 Cookie 隔离，发布登记和素材可重启恢复，访
 
 test('创作 MCP 权限按密钥分离、客户端实连、12 项工具、重复写入与立即撤销', async () => {
   const { studioTools, writesStudio } = await import('../shared/interface.ts')
-  await call('session', { handle: 'authorlab', name: '实验' })
+  await call('session', { action: 'register', password, handle: 'authorlab', name: '实验' })
   const now = Date.now() - DAY * 2
   const post = {
     handle: 'authorlab',
@@ -585,7 +590,7 @@ test('创作 MCP 权限按密钥分离、客户端实连、12 项工具、重复
 })
 
 test('执行全部创作 CLI，保存草稿和实验后不会创建任何发布任务', async () => {
-  await call('session', { handle: 'cli_ideas' })
+  await call('session', { action: 'register', password, handle: 'cli_ideas' })
   const token = (await call('action/key', { name: '命令行', right: 'write' })).v.result
   const exec = (...args: string[]) =>
     JSON.parse(
@@ -643,7 +648,7 @@ test('执行全部创作 CLI，保存草稿和实验后不会创建任何发布�
 test('视频导入拒绝无效轨道和跨工作区访问，删除需先解除关联', async (t) => {
   const { spawnSync } = await import('node:child_process')
   if (spawnSync('ffprobe', ['-version']).status !== 0) return t.skip('本机未安装 ffprobe')
-  await call('session', { handle: 'video_test' })
+  await call('session', { action: 'register', password, handle: 'video_test' })
   const w = (await call('state')).v
   const upload = (bytes: Buffer, workspace = w.me.id) =>
     fetch(base + '/api/videos/import', {
@@ -680,10 +685,10 @@ test('视频导入拒绝无效轨道和跨工作区访问，删除需先解除�
   const d = (await call('action/draft-new', { text: '已上传短片' })).v.result[0]
   await call('action/draft', { id: d.id, parts: [{ text: d.text, images: [], video: v.id }] })
   assert.equal((await call('videos/remove', { id: v.id })).s, 400)
-  await call('session', { handle: 'video_alt' })
+  await call('session', { action: 'register', password, handle: 'video_alt' })
   assert.equal((await call('videos/' + v.id + '/video.mp4')).s, 400)
   assert.equal((await call('videos/remove', { id: v.id })).s, 400)
-  await call('session', { handle: 'video_test' })
+  await call('session', { action: 'login', password, handle: 'video_test' })
   await call('action/draft', { id: d.id, parts: [{ text: d.text, images: [] }] })
   assert.equal((await call('videos/remove', { id: v.id })).s, 200)
 })
@@ -691,7 +696,7 @@ test('视频导入拒绝无效轨道和跨工作区访问，删除需先解除�
 test('创作编辑内容按工作区保存，旧版本和冲突可找回，跨区请求不能读取或覆盖', async () => {
   cookie = ''
   assert.equal((await call('editors')).s, 401)
-  assert.equal((await call('session', { handle: 'space_editor' })).s, 200)
+  assert.equal((await call('session', { action: 'register', password, handle: 'space_editor' })).s, 200)
   const personal = (await call('personal')).v
   const id = personal.me.id
   const headers = { 'x-workspace': id }
@@ -734,13 +739,13 @@ test('创作编辑内容按工作区保存，旧版本和冲突可找回，跨�
   )
   assert(!JSON.stringify((await call('public')).v).includes('未提交的正文'))
   assert(!JSON.stringify((await call('personal')).v).includes('未提交的正文'))
-  await call('session', { handle: 'other_editor' })
+  await call('session', { action: 'register', password, handle: 'other_editor' })
   const other = { 'x-workspace': (await call('personal')).v.me.id }
   assert.equal((await call('editors', undefined, headers)).s, 409)
   assert.equal((await call('editors', original, other)).s, 400)
   assert.deepEqual((await call('editors', undefined, other)).v, [])
   assert.deepEqual((await call('editors/copies', undefined, other)).v, [])
-  assert.equal((await call('session', { handle: 'space_editor' })).s, 200)
+  assert.equal((await call('session', { action: 'login', password, handle: 'space_editor' })).s, 200)
   service.kill()
   await once(service, 'exit')
   await start()

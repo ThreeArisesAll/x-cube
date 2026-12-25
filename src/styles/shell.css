@@ -202,9 +202,6 @@
   .top-actions {
     gap: 2px;
   }
-  .top .top-actions > .btn.sm {
-    padding: 3px 8px;
-  }
   .top-actions > a:not(.top-trigger),
   .top-actions .collection-switch {
     margin-inline: 0;
@@ -256,9 +253,6 @@
   .top-actions .top-trigger {
     min-width: 32px;
     padding: 2px;
-  }
-  .top-actions > .btn.sm {
-    padding-inline: 6px;
   }
   .brand img {
     width: 24px;
