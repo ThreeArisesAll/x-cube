@@ -1,6 +1,7 @@
+import { useWorkspace } from '../editorState'
 import { useState, useRef, useMemo, useEffect } from 'react'
 import { Layers, Download } from 'lucide-react'
-import { A, t, useApp, useQuery, useJob, useLocal, request, download } from '../core'
+import { A, t, useApp, useQuery, useJob, request, download } from '../core'
 import { Box, Button, Segments, CopyButton, Tag, Meter } from '../components/ui'
 import { type Draft } from '../../shared/types'
 import { authorOf } from '../../shared/creator'
@@ -91,15 +92,15 @@ function Make({ d, f }: { d: Draft; f: Format }) {
     (x) => x.derivation?.sourceId === d.id || x.id === d.derivation?.sourceId,
   )
   const key = 'edition.' + w.me.id + '.' + d.id + '.' + d.updated + '.' + f + '.'
-  const [text, edit] = useLocal(key + 'text', initialText(d, f))
-  const [title, rename] = useLocal(key + 'title', sourceTitle(d).slice(0, 160))
-  const [caption, describe] = useLocal(key + 'caption', shortVersion(d.text))
-  const [theme, style] = useLocal(key + 'theme', themes[0][0])
+  const [text, edit] = useWorkspace(key + 'text', initialText(d, f))
+  const [title, rename] = useWorkspace(key + 'title', sourceTitle(d).slice(0, 160))
+  const [caption, describe] = useWorkspace(key + 'caption', shortVersion(d.text))
+  const [theme, style] = useWorkspace(key + 'theme', themes[0][0])
   const [saved, done] = useState('')
   const { run, error, busy } = useJob()
   const [pages, assign] = useState<string[]>([])
   const [index, pick] = useState(0)
-  const [videoId, play] = useLocal(key + 'videoId', '')
+  const [videoId, play] = useWorkspace(key + 'videoId', '')
   const hidden = useRef<HTMLDivElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
   const surface = useRef<HTMLDivElement>(null)

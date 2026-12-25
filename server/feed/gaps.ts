@@ -2,10 +2,10 @@ import { db } from '../store.ts'
 import { DAY, HOUR } from '../../shared/types.ts'
 import type { Scanned, Target } from './roster.ts'
 
-db.exec(`CREATE TABLE IF NOT EXISTS feed_tails (
+db.exec(`CREATE TABLE IF NOT EXISTS system.feed_tails (
  handle TEXT PRIMARY KEY COLLATE NOCASE, userId TEXT NOT NULL, checked INTEGER, due INTEGER,
  cursor TEXT, pages INTEGER, failures INTEGER, reason TEXT, complete INTEGER, oldest INTEGER);
- CREATE INDEX IF NOT EXISTS tail_retry ON feed_tails(due);`)
+ CREATE INDEX IF NOT EXISTS system.tail_retry ON feed_tails(due);`)
 
 export function saveTail(scan: Scanned, now: number) {
   const { target, depth, page, account } = scan

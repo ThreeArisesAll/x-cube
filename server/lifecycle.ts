@@ -1,13 +1,16 @@
-import { readFileSync, writeFileSync, unlinkSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 
 export const serviceName = 'x-creative-workshop'
 export const instance = randomUUID()
-export const marker = (dir: string, port: number) => join(dir, '.service-' + port + '.json')
+export const marker = (dir: string, port: number) => join(dir, 'system', '.service-' + port + '.json')
 export function loadMarker(dir: string, port: number): { pid: number; instance: string } | undefined {
   try {
-    const data = JSON.parse(readFileSync(marker(dir, port), 'utf8'))
+    const current = marker(dir, port)
+    const data = JSON.parse(
+      readFileSync(existsSync(current) ? current : join(dir, '.service-' + port + '.json'), 'utf8'),
+    )
     if (Number.isSafeInteger(data.pid) && data.pid > 1 && typeof data.instance === 'string') return data
   } catch {}
 }

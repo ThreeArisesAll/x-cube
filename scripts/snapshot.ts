@@ -1,7 +1,7 @@
 import { indexAt } from '../server/feed/indexed.ts'
 import { directoryAt } from '../server/directoryEvidence.ts'
 import { buildAudience, type Policy } from '../shared/audience.ts'
-import { DatabaseSync } from 'node:sqlite'
+import { openMarket, readAudience } from '../server/storage.ts'
 import { strict as assert } from 'node:assert'
 import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -14,7 +14,7 @@ import { archiveData, readArchive } from '../shared/archive.ts'
 import { parseInput, parseLink, snowflake } from '../server/ingest.ts'
 
 const root = resolve(process.env.WORKSHOP_DATA || 'data')
-const src = new DatabaseSync(join(root, 'workshop.sqlite'), { readOnly: true })
+const src = openMarket(root, true)
 src.exec('BEGIN')
 const at = Number(
   src.prepare("SELECT value FROM docs WHERE collection='meta' AND id='dataAt'").get()?.value,
@@ -28,7 +28,9 @@ assert(
   switches.length <= 1 && switches.every((v) => v === '--expanded' || v === '--strict'),
   '只允许 --expanded 或 --strict',
 )
-const config = src.prepare("SELECT value FROM docs WHERE collection='meta' AND id='ranking-policy'").get()
+const config = src
+  .prepare("SELECT value FROM system.settings WHERE collection='meta' AND id='ranking-policy'")
+  .get()
 const policy: Policy = config
   ? JSON.parse(String(config.value))
   : { mode: 'expanded', ai: [], general: [], excluded: [] }
@@ -46,16 +48,7 @@ function* week() {
   )
   for (const row of prior.iterate(at - 7 * DAY, at - DAY)) yield JSON.parse(String(row.value)) as Post
 }
-const history = src
-  .prepare("SELECT json_extract(value,'$.recent') r FROM docs WHERE collection='collectors'")
-  .all()
-  .flatMap((r) => JSON.parse(String(r.r)))
-const users = src
-  .prepare(
-    "SELECT json_extract(value,'$.me.handle') name FROM docs WHERE collection='user' AND json_extract(value,'$.prefs.rankRegistration') IS NOT 0",
-  )
-  .all()
-  .map((p) => String(p.name))
+const { users, history } = readAudience(src, root)
 const group = buildAudience(
   policy,
   scope === 'expanded' ? [] : week(),
@@ -103,6 +96,8 @@ process.env.WORKSHOP_DATA = folder
 const { ingest, db, all: readAll } = await import('../server/store.ts')
 const output = join(
   root,
+  'public',
+  'snapshots',
   (switches[0] === '--strict' ? '严格对照-' : scope === 'expanded' ? '扩展榜单-' : '公开榜单-') +
     '24小时-' +
     dateKey(at) +

@@ -687,3 +687,63 @@ test('视频导入拒绝无效轨道和跨工作区访问，删除需先解除�
   await call('action/draft', { id: d.id, parts: [{ text: d.text, images: [] }] })
   assert.equal((await call('videos/remove', { id: v.id })).s, 200)
 })
+
+test('创作编辑内容按工作区保存，旧版本和冲突可找回，跨区请求不能读取或覆盖', async () => {
+  cookie = ''
+  assert.equal((await call('editors')).s, 401)
+  assert.equal((await call('session', { handle: 'space_editor' })).s, 200)
+  const personal = (await call('personal')).v
+  const id = personal.me.id
+  const headers = { 'x-workspace': id }
+  const key = 'studio.' + id + '.'.repeat(8)
+  const original = { key, raw: JSON.stringify('未提交的正文'), version: 'browser' }
+  assert.equal((await call('editors', original)).s, 400)
+  const write = async (body: object) => {
+    const r = await call('editors', body, headers)
+    assert.equal(r.s, 200)
+    return r.v
+  }
+  const read = async (path: string) => (await call(path, undefined, headers)).v
+  assert.equal((await write(original)).entry.version, 1)
+  assert.equal((await write(original)).entry.version, 1)
+  assert.equal((await read('editors/copies')).length, 1)
+  const changed = JSON.stringify('已修改的正文')
+  assert.equal((await write({ key, raw: changed, version: 1 })).entry.version, 2)
+  const incoming = JSON.stringify('另一份未提交的正文')
+  const conflict = await write({ key, raw: incoming, version: 1 })
+  assert.equal(conflict.entry.raw, changed)
+  assert.equal(conflict.copy.raw, incoming)
+  assert.equal(conflict.copy.reason, 'conflict')
+  assert.equal((await write(original)).entry.raw, changed)
+  assert.equal((await write({ key, raw: incoming, version: 2, restore: true })).entry.version, 3)
+  assert((await read('editors/copies')).some((row: { raw: string }) => row.raw === changed))
+  const invalid = await write({ key: 'textcard.' + id, raw: 'not valid JSON', version: 'browser' })
+  assert.equal(invalid.copy.reason, 'invalid')
+  assert.equal(invalid.entry, undefined)
+  assert.equal((await call('editors', { ...original, key: 'theme' }, headers)).s, 400)
+  assert.equal((await call('editors', { ...original, key: 'studio.' + id + '123' }, headers)).s, 400)
+  assert.equal(
+    (
+      await call(
+        'editors',
+        { ...original, key: 'studio.' + id, version: 0 },
+        { ...headers, origin: 'https://untrusted.example' },
+      )
+    ).s,
+    403,
+  )
+  assert(!JSON.stringify((await call('public')).v).includes('未提交的正文'))
+  assert(!JSON.stringify((await call('personal')).v).includes('未提交的正文'))
+  await call('session', { handle: 'other_editor' })
+  const other = { 'x-workspace': (await call('personal')).v.me.id }
+  assert.equal((await call('editors', undefined, headers)).s, 409)
+  assert.equal((await call('editors', original, other)).s, 400)
+  assert.deepEqual((await call('editors', undefined, other)).v, [])
+  assert.deepEqual((await call('editors/copies', undefined, other)).v, [])
+  assert.equal((await call('session', { handle: 'space_editor' })).s, 200)
+  service.kill()
+  await once(service, 'exit')
+  await start()
+  assert.deepEqual(await read('editors'), [{ key, raw: incoming, version: 3 }])
+  assert.equal((await read('editors/copies')).length, 4)
+})

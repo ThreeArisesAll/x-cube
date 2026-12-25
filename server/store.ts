@@ -1,9 +1,9 @@
 import { mentionsMe } from '../shared/readers.ts'
 import { authorOf } from '../shared/creator.ts'
-import { DatabaseSync } from 'node:sqlite'
+import { rootDir, openMarket, ownerOf, isSystem, isPrivate } from './storage.ts'
+import { prepareStorage } from './migration.ts'
+import { workspaceStore } from './workspaces.ts'
 import { indexWords } from './terms.ts'
-import { mkdirSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { randomBytes, createHash } from 'node:crypto'
 import type {
   Alert,
@@ -21,15 +21,16 @@ import { enrich, multiple, original, byAuthor } from '../shared/analytics.ts'
 import { articleAlert, mergePost, normalized, person, signal } from './ingest.ts'
 import { annotate } from './annotations.ts'
 import type { SyncPacket } from '../shared/sync.ts'
-export const dataDir = resolve(process.env.WORKSHOP_DATA || 'data')
-mkdirSync(dataDir, { recursive: true, mode: 0o700 })
-export const db = new DatabaseSync(resolve(dataDir, 'workshop.sqlite'))
-db.exec(`PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;
-CREATE TABLE IF NOT EXISTS docs(collection TEXT,id TEXT,value TEXT NOT NULL,PRIMARY KEY(collection,id));
-CREATE TABLE IF NOT EXISTS keys(hash TEXT PRIMARY KEY, uid TEXT, id TEXT UNIQUE, name TEXT, prefix TEXT, at INTEGER, last INTEGER);
-CREATE TABLE IF NOT EXISTS calls(uid TEXT, tool TEXT, at INTEGER);
-CREATE INDEX IF NOT EXISTS by_user ON calls(uid,at);
-CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, uid TEXT,created INTEGER);`)
+export const dataDir = rootDir()
+await prepareStorage(dataDir)
+export const db = openMarket(dataDir)
+const spaces = workspaceStore(db, dataDir)
+export const { open: workspaceDb, transaction, fileAction, ids: listWorkspaceIds } = spaces
+const closeMarket = db.close.bind(db)
+db.close = () => {
+  spaces.close()
+  closeMarket()
+}
 db.exec(`CREATE INDEX IF NOT EXISTS post_author ON docs(lower(json_extract(value,'$.handle'))) WHERE collection='post';
 CREATE INDEX IF NOT EXISTS post_published ON docs(json_extract(value,'$.at')) WHERE collection='post';`)
 export const wordIndex = indexWords(db)
@@ -51,36 +52,69 @@ export function* publishedSince(at: number): IterableIterator<Post> {
 export function postsSince(at: number): Post[] {
   return Array.from(publishedSince(at))
 }
-const select = db.prepare('SELECT value FROM docs WHERE collection=? AND id=?')
-const upsert = db.prepare(
-  'INSERT INTO docs(collection,id,value) VALUES (?,?,?) ON CONFLICT(collection,id) DO UPDATE SET value=excluded.value',
-)
+function statements(table: string) {
+  return {
+    read: db.prepare('SELECT value FROM ' + table + ' WHERE collection=? AND id=?'),
+    write: db.prepare(
+      'INSERT INTO ' +
+        table +
+        '(collection,id,value) VALUES (?,?,?) ON CONFLICT(collection,id) DO UPDATE SET value=excluded.value',
+    ),
+    delete: db.prepare('DELETE FROM ' + table + ' WHERE collection=? AND id=?'),
+  }
+}
+const market = statements('docs')
+const system = statements('system.settings')
 const scan = db.prepare('SELECT value FROM docs WHERE collection=?')
 export const uid = () => randomBytes(10).toString('hex')
 export const hash = (s: string) => createHash('sha256').update(s).digest('hex')
 export function get<T>(kind: string, id: string): T | undefined {
-  const row = select.get(kind, id)
-  return row ? JSON.parse(row.value as string) : undefined
+  const owner = ownerOf(kind, id)
+  if (owner && kind === 'user' && !db.prepare('SELECT 1 FROM system.workspaces WHERE id=?').get(id)) return
+  const row = owner
+    ? workspaceDb(owner).prepare('SELECT value FROM docs WHERE collection=? AND id=?').get(kind, id)
+    : (isSystem(kind, id) ? system : market).read.get(kind, id)
+  return row ? JSON.parse(String(row.value)) : undefined
 }
 export function all<T>(kind: string): T[] {
-  return Array.from(scan.iterate(kind), (x) => JSON.parse(String(x.value)))
+  if (isPrivate(kind))
+    return listWorkspaceIds().flatMap((id) =>
+      workspaceDb(id)
+        .prepare('SELECT value FROM docs WHERE collection=?')
+        .all(kind)
+        .map((row) => JSON.parse(String(row.value))),
+    )
+  if (kind === 'meta')
+    return db
+      .prepare(
+        "SELECT value FROM docs WHERE collection='meta' UNION ALL SELECT value FROM system.settings WHERE collection='meta'",
+      )
+      .all()
+      .map((r) => JSON.parse(String(r.value)))
+  return Array.from(
+    (isSystem(kind, '')
+      ? db.prepare('SELECT value FROM system.settings WHERE collection=?')
+      : scan
+    ).iterate(kind),
+    (x) => JSON.parse(String(x.value)),
+  )
 }
 export function put(kind: string, id: string, data: unknown) {
-  upsert.run(kind, id, JSON.stringify(data))
+  const owner = ownerOf(kind, id)
+  if (owner)
+    spaces
+      .writing(owner, kind, id)
+      .prepare(
+        'INSERT INTO docs(collection,id,value) VALUES(?,?,?) ON CONFLICT(collection,id) DO UPDATE SET value=excluded.value',
+      )
+      .run(kind, id, JSON.stringify(data))
+  else (isSystem(kind, id) ? system : market).write.run(kind, id, JSON.stringify(data))
 }
 export function remove(kind: string, id: string) {
-  db.prepare('DELETE FROM docs WHERE collection=? AND id=?').run(kind, id)
-}
-export function transaction<T>(fn: () => T) {
-  db.exec('BEGIN IMMEDIATE')
-  try {
-    const r = fn()
-    db.exec('COMMIT')
-    return r
-  } catch (e) {
-    db.exec('ROLLBACK')
-    throw e
-  }
+  const owner = ownerOf(kind, id)
+  if (owner)
+    spaces.writing(owner, kind, id).prepare('DELETE FROM docs WHERE collection=? AND id=?').run(kind, id)
+  else (isSystem(kind, id) ? system : market).delete.run(kind, id)
 }
 const userFields = [
   'me',
@@ -156,16 +190,16 @@ export function createProfile(account: string | null, name: string, other: Parti
 }
 export function newSession(id: string) {
   const token = randomBytes(32).toString('hex')
-  db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(hash(token), id, Date.now())
+  db.prepare('INSERT INTO system.sessions VALUES (?,?,?)').run(hash(token), id, Date.now())
   return token
 }
 export function session(token: string) {
   return db
-    .prepare('SELECT uid FROM sessions WHERE hash=? AND created>?')
+    .prepare('SELECT uid FROM system.sessions WHERE hash=? AND created>?')
     .get(hash(token), Date.now() - DAY * 180)?.uid as string | undefined
 }
 export function signOut(token: string) {
-  db.prepare('DELETE FROM sessions WHERE hash=?').run(hash(token))
+  db.prepare('DELETE FROM system.sessions WHERE hash=?').run(hash(token))
 }
 export function createKey(
   id: string,
@@ -173,7 +207,7 @@ export function createKey(
   right: import('../shared/interface').KeyRight = 'standard',
 ) {
   const token = 'xw_local_' + randomBytes(28).toString('hex')
-  db.prepare('INSERT INTO keys VALUES(?,?,?,?,?,?,NULL)').run(
+  db.prepare('INSERT INTO system.keys VALUES(?,?,?,?,?,?,NULL)').run(
     hash(token),
     id,
     uid(),
@@ -188,23 +222,23 @@ export function keyRight(token: string) {
   return get<import('../shared/interface').KeyRight>('key-rights', hash(token)) || 'standard'
 }
 export function revoke(id: string, key: string) {
-  const row = db.prepare('SELECT hash FROM keys WHERE uid=? AND id=?').get(id, key)
+  const row = db.prepare('SELECT hash FROM system.keys WHERE uid=? AND id=?').get(id, key)
   if (row) remove('key-rights', String(row.hash))
-  db.prepare('DELETE FROM keys WHERE uid=? AND id=?').run(id, key)
+  db.prepare('DELETE FROM system.keys WHERE uid=? AND id=?').run(id, key)
 }
 export function byKey(token: string) {
   const key = hash(token),
-    row = db.prepare('SELECT uid FROM keys WHERE hash=?').get(key)
-  if (row) db.prepare('UPDATE keys SET last=? WHERE hash=?').run(Date.now(), key)
+    row = db.prepare('SELECT uid FROM system.keys WHERE hash=?').get(key)
+  if (row) db.prepare('UPDATE system.keys SET last=? WHERE hash=?').run(Date.now(), key)
   return row?.uid as string | undefined
 }
 export function logCall(id: string, tool: string) {
   const count = db
-    .prepare('SELECT count(*) AS n FROM calls WHERE uid=? AND at>?')
+    .prepare('SELECT count(*) AS n FROM system.calls WHERE uid=? AND at>?')
     .get(id, Date.now() - 60000)
   requireThat(Number(count?.n) < 30, '每分钟最多调用 30 次')
-  db.prepare('INSERT INTO calls VALUES (?,?,?)').run(id, tool, Date.now())
-  db.prepare('DELETE FROM calls WHERE at<?').run(Date.now() - 30 * DAY)
+  db.prepare('INSERT INTO system.calls VALUES (?,?,?)').run(id, tool, Date.now())
+  db.prepare('DELETE FROM system.calls WHERE at<?').run(Date.now() - 30 * DAY)
 }
 function addPerson(info: Person) {
   const id = info.handle.toLowerCase(),
@@ -413,11 +447,11 @@ export function workspace(id: string, providers: Workshop['providers'], origin: 
     revision: revision(),
     keys: db
       .prepare(
-        "SELECT k.id,k.name,k.prefix,k.at,k.last,json_extract(d.value,'\$') AS [right] FROM keys k LEFT JOIN docs d ON d.collection='key-rights' AND d.id=k.hash WHERE k.uid=? ORDER BY k.at DESC",
+        "SELECT k.id,k.name,k.prefix,k.at,k.last,json_extract(d.value,'\$') AS [right] FROM system.keys k LEFT JOIN system.settings d ON d.collection='key-rights' AND d.id=k.hash WHERE k.uid=? ORDER BY k.at DESC",
       )
       .all(id) as unknown as KeyInfo[],
     visits: db
-      .prepare('SELECT at,tool FROM calls WHERE uid=? ORDER BY at DESC LIMIT 2000')
+      .prepare('SELECT at,tool FROM system.calls WHERE uid=? ORDER BY at DESC LIMIT 2000')
       .all(id) as unknown as Workshop['visits'],
     signals: all<Signal>('signal').sort((a, b) => b.at - a.at),
     providers,

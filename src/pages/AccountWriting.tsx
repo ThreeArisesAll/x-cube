@@ -1,6 +1,7 @@
+import { useWorkspace } from '../editorState'
 import { t } from '../core'
 import { useState, useEffect } from 'react'
-import { A, useApp, integer, fmt, relative, DAY, useQuery, useLocal, dateKey, NoData, md } from '../core'
+import { A, useApp, integer, fmt, relative, DAY, useQuery, dateKey, NoData, md } from '../core'
 import { BookOpen, ArrowRight, SlidersHorizontal, BadgeDollarSign, ChartNoAxesCombined } from 'lucide-react'
 import { Box, Tag, Button, Modal, Segments, Meter, Next, Fold } from '../components/ui'
 import { Stats, Original } from '../components/Post'
@@ -18,7 +19,7 @@ export function Articles() {
     target = w.posts.find((p) => p.id === q.get('check'))
   const [mode, switchMode] = useState(target ? 'published' : 'draft'),
     [id, choose] = useState(target?.id || mine[0]?.id || '')
-  const [versions, saveVersions] = useLocal<Record<string, { title: string; text: string }>>(
+  const [versions, saveVersions] = useWorkspace<Record<string, { title: string; text: string }>>(
     'article-review.' + w.me.id,
     {},
   )

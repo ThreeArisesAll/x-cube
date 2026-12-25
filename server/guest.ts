@@ -18,7 +18,7 @@ import { boardPage } from './liveBoard.ts'
 import { articleRows } from './liveAccounts.ts'
 import { periodCandidates, periodPosts } from './daily.ts'
 import { entryReferences } from './insight.ts'
-import { db, all, get, revision, postsFor, publishedSince } from './store.ts'
+import { all, type UserData, get, revision, postsFor, publishedSince } from './store.ts'
 import { sourceName } from './feed/parse.ts'
 
 export const publicSource = (row: { source?: string }) =>
@@ -128,12 +128,8 @@ function publicFinishes(edition: Edition, handle: string, eligible: Set<string>)
 
 // The preference withdraws a local registration, not independently collected public sources.
 function hiddenRegistrations(at: number) {
-  const hidden = db
-    .prepare(
-      "SELECT lower(json_extract(value,'$.me.handle')) h FROM docs WHERE collection='user' AND json_extract(value,'$.prefs.rankRegistration')=0",
-    )
-    .all()
-  return new Set(hidden.map((r) => String(r.h)).filter((h) => !audience(at).member(h)))
+  const hidden = all<UserData>('user').filter((u) => u.prefs.rankRegistration === false)
+  return new Set(hidden.map((u) => u.me.handle.toLowerCase()).filter((h) => !audience(at).member(h)))
 }
 function withheld(index: number): Post {
   return {

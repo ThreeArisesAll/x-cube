@@ -1,9 +1,10 @@
+import { useWorkspace } from '../editorState'
 import { WriterSelect } from '../components/WriterSelect'
 import { t } from '../core'
 import { useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Diff } from '../components/Diff'
-import { A, useApp, useLocal, useGo, useQuery, request, fmt, useJob } from '../core'
+import { A, useApp, useGo, useQuery, request, fmt, useJob } from '../core'
 import { Button, Box, Tag, CopyButton, Segments, Modal, Fold } from '../components/ui'
 import { Measures, StyleAudit } from '../pages/Details'
 import { MiniPost } from '../components/Post'
@@ -60,7 +61,7 @@ function TextTool() {
     article = typeof loc.state?.article === 'string' ? loc.state.article : ''
   const sourceKey = loc.state?.rewriteKey || loc.key
   const state = article ? { ...loc.state, rewriteKey: sourceKey } : loc.state
-  const [value, edit] = useLocal(
+  const [value, edit] = useWorkspace(
     key + '.' + (draft?.id ? draft.id + '.' + draft.updated : article ? sourceKey : 'new'),
     draft?.text || article.slice(0, 5000),
   )
@@ -79,7 +80,7 @@ function TextTool() {
     [out, update] = useState(''),
     [previous, source] = useState(''),
     [revising, revise] = useState(false)
-  const [history, save] = useLocal<{ at: number; before: string; after: string; style: string }[]>(
+  const [history, save] = useWorkspace<{ at: number; before: string; after: string; style: string }[]>(
     key + '.history',
     [],
   )
@@ -292,7 +293,7 @@ function TextTool() {
 }
 function Playbook() {
   const { w } = useApp(),
-    [text, set] = useLocal('playbook.' + w.me.id, ''),
+    [text, set] = useWorkspace('playbook.' + w.me.id, ''),
     [scene, choose] = useState('自动判断'),
     [period, over] = useState('7 天'),
     [metric, sort] = useState('浏览量')

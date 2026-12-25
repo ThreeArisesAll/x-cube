@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Router, raw } from 'express'
 import { z } from 'zod'
-import { all, user, uid, save, alert, requireThat, put, remove } from './store.ts'
+import { all, user, uid, save, alert, requireThat, put, remove, transaction } from './store.ts'
 import type { UserData } from './store.ts'
 import { generate } from './grok.ts'
 import type { Clip, Scene } from './animate.ts'
@@ -48,7 +48,7 @@ function update(job: Job, patch: Partial<VideoInfo>) {
 async function build(job: Job) {
   update(job, { state: 'rendering', progress: 1 })
   const chapters = job.scenes || scenes.parse(await generate({ op: 'diagram', text: job.text }))
-  const clip: Clip = { title: job.title, dir: dir(job.id), ratio: job.ratio, scenes: chapters }
+  const clip: Clip = { title: job.title, dir: dir(job.uid, job.id), ratio: job.ratio, scenes: chapters }
   mkdirSync(clip.dir, { recursive: true })
   update(job, { chapters: chapters.map((s) => s.title), progress: 5 })
   await new Promise<void>((resolve, reject) => {
@@ -72,7 +72,11 @@ async function build(job: Job) {
     })
     worker.send(clip)
   })
-  update(job, { state: 'done', progress: 100, bytes: statSync(join(dir(job.id), 'video.mp4')).size })
+  update(job, {
+    state: 'done',
+    progress: 100,
+    bytes: statSync(join(dir(job.uid, job.id), 'video.mp4')).size,
+  })
 }
 async function processQueue() {
   if (running) return
@@ -83,9 +87,9 @@ async function processQueue() {
       await build(job)
     } catch (err) {
       update(job, { state: 'failed', error: (err as Error).message.slice(0, 280) })
-      rmSync(dir(job.id), { recursive: true, force: true })
+      rmSync(dir(job.uid, job.id), { recursive: true, force: true })
     } finally {
-      remove('video-job', job.id)
+      remove('video-job', job.uid + ':' + job.id)
     }
   }
   running = false
@@ -95,8 +99,8 @@ export function prune() {
     const expired = u.videos.filter((v) => !retained(v, u))
     if (!expired.length) continue
     for (const v of expired) {
-      rmSync(dir(v.id), { recursive: true, force: true })
-      remove('video-job', v.id)
+      rmSync(dir(u.me.id, v.id), { recursive: true, force: true })
+      remove('video-job', u.me.id + ':' + v.id)
     }
     u.videos = u.videos.filter((v) => retained(v, u))
     save(u)
@@ -111,7 +115,7 @@ export function videoRoutes() {
     if (v?.state === 'queued') queue.push(job)
     else if (v?.state === 'rendering') {
       update(job, { state: 'failed', error: '上次本机服务中断，未重复提交。' })
-      remove('video-job', job.id)
+      remove('video-job', job.uid + ':' + job.id)
     }
   }
   void processQueue()
@@ -135,9 +139,9 @@ export function videoRoutes() {
       bytes: bytes.length,
       chapters: [],
     }
-    mkdirSync(dir(id), { recursive: true, mode: 0o700 })
+    mkdirSync(dir(u.me.id, id), { recursive: true, mode: 0o700 })
     try {
-      const file = join(dir(id), 'video.mp4')
+      const file = join(dir(u.me.id, id), 'video.mp4')
       await writeFile(file, bytes, { flag: 'wx', mode: 0o600 })
       const probe = await promisify(execFile)(
         'ffprobe',
@@ -167,7 +171,7 @@ export function videoRoutes() {
       current.videos.unshift(video)
       save(current)
     } catch (e) {
-      rmSync(dir(id), { recursive: true, force: true })
+      rmSync(dir(u.me.id, id), { recursive: true, force: true })
       throw e
     }
     res.json(video)
@@ -181,7 +185,7 @@ export function videoRoutes() {
     )
     u.videos = u.videos.filter((v) => v !== video)
     save(u)
-    rmSync(dir(video.id), { recursive: true, force: true })
+    rmSync(dir(u.me.id, video.id), { recursive: true, force: true })
     res.json({ ok: true })
   })
   router.post('/', (req, res) => {
@@ -200,7 +204,7 @@ export function videoRoutes() {
         u.drafts.some((d) => d.id === fromDraft),
         '来源草稿不存在',
       )
-    put('video-job', id, job)
+
     u.videos.unshift({
       id,
       title,
@@ -212,7 +216,10 @@ export function videoRoutes() {
       fromDraft,
       script: fromDraft && scenes ? JSON.stringify(scenes) : undefined,
     })
-    save(u)
+    transaction(() => {
+      put('video-job', u.me.id + ':' + id, job)
+      save(u)
+    })
     queue.push(job)
     void processQueue()
     res.status(202).json({ id })
@@ -233,7 +240,7 @@ export function videoRoutes() {
         /^(?:[1-5]\.png|video\.mp4)$/.test(file),
       '短片不存在、尚未生成或已到期',
     )
-    const path = join(dir(item.id), file)
+    const path = join(dir(u.me.id, item.id), file)
     requireThat(existsSync(path), '文件不存在')
     if (req.query.download) res.download(path, item.title + '-' + file)
     else res.sendFile(path)

@@ -2,8 +2,7 @@ import { indexAt } from '../server/feed/indexed.ts'
 import { compareHead, rankMovement } from '../shared/comparison.ts'
 import { directoryAt } from '../server/directoryEvidence.ts'
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { openMarket, readAudience, rootDir } from '../server/storage.ts'
 import { z } from 'zod'
 import { DAY, type Post } from '../shared/types.ts'
 import { typeAt, rankPosts } from '../shared/analytics.ts'
@@ -32,28 +31,19 @@ const requests = z
   .min(1)
   .max(10)
   .parse(JSON.parse(readFileSync(file, 'utf8')))
-const db = new DatabaseSync(join(process.env.WORKSHOP_DATA || 'data', 'workshop.sqlite'), {
-  readOnly: true,
-  timeout: 5000,
-})
+const root = rootDir()
+const db = openMarket(root, true)
 db.exec('BEGIN')
-const read = (name: string) =>
-  db.prepare("select value from docs where collection='meta' and id=?").get(name)?.value
-const end = Number(read('dataAt'))
-const setting = read('ranking-policy')
+const end = Number(
+  db.prepare("SELECT value FROM docs WHERE collection='meta' AND id='dataAt'").get()?.value,
+)
+const setting = db
+  .prepare("SELECT value FROM system.settings WHERE collection='meta' AND id='ranking-policy'")
+  .get()?.value
 const policy: Policy = setting
   ? JSON.parse(String(setting))
   : { mode: 'expanded', ai: [], general: [], excluded: [] }
-const users = db
-  .prepare(
-    "select json_extract(value,'$.me.handle') h from docs where collection='user' AND json_extract(value,'$.prefs.rankRegistration') IS NOT 0",
-  )
-  .all()
-  .map((r) => String(r.h))
-const logs = db
-  .prepare("select json_extract(value,'$.recent') r from docs where collection='collectors'")
-  .all()
-  .flatMap((r) => JSON.parse(String(r.r)))
+const { users, history: logs } = readAudience(db, root)
 const byAuthor = db.prepare('select origin from feed_authors where handle=?')
 const query = db.prepare(
   "select value from docs indexed by post_published where collection='post' and json_extract(value,'$.at') between ? and ?",

@@ -104,7 +104,7 @@ const delays = db.prepare(`SELECT count(*) FILTER (WHERE f.cursor IS NULL) autho
  count(f.cursor) continuations,coalesce(?-min(a.due) FILTER (WHERE f.cursor IS NOT NULL),0) pageLag,
  coalesce(?-(SELECT min(due) FROM post_checks WHERE due<=? AND expires>?),0) checkLag
  FROM feed_authors a LEFT JOIN feed_windows f ON f.handle=a.handle WHERE a.due>0 AND a.due<=?`)
-db.exec(`CREATE TABLE IF NOT EXISTS feed_samples(
+db.exec(`CREATE TABLE IF NOT EXISTS system.feed_samples(
  observed INTEGER PRIMARY KEY, at INTEGER UNIQUE, posts INTEGER, authors INTEGER, native INTEGER,
  measured INTEGER, freshest INTEGER, pending INTEGER, checksDue INTEGER)`)
 const samples = db.prepare(`SELECT s.*,json_extract(d.value,'$.total') selected FROM feed_samples s
@@ -187,7 +187,7 @@ export function coverageFor(now = Date.now()): Coverage {
     firstVisits: db
       .prepare(
         `SELECT total(json_extract(value,'$.attempted')) attempted,total(json_extract(value,'$.success')) success,
-      coalesce(?-(SELECT min(discovered) FROM feed_authors WHERE checked=0),0) oldest FROM docs WHERE collection='first-visits' AND id>=?`,
+      coalesce(?-(SELECT min(discovered) FROM feed_authors WHERE checked=0),0) oldest FROM system.settings WHERE collection='first-visits' AND id>=?`,
       )
       .get(now, String(now - HOUR)) as Coverage['firstVisits'],
     gapPages: gapStats(now),

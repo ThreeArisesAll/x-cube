@@ -11,14 +11,14 @@ import { FeedError, postPath, readPublic, StatusNotFound } from './http.ts'
 import { measurePost, ValidationIssue, sourceName } from './parse.ts'
 
 db.exec(`
-CREATE TABLE IF NOT EXISTS post_checks(
+CREATE TABLE IF NOT EXISTS system.post_checks(
  id TEXT PRIMARY KEY,due INTEGER,expires INTEGER,priority INTEGER, failures INTEGER DEFAULT 0);
-CREATE INDEX IF NOT EXISTS check_time ON post_checks(due);
-CREATE TABLE IF NOT EXISTS check_runs(
+CREATE INDEX IF NOT EXISTS system.check_time ON post_checks(due);
+CREATE TABLE IF NOT EXISTS system.check_runs(
  seq INTEGER PRIMARY KEY,at INTEGER,requested INTEGER,measured INTEGER,skipped INTEGER,failed INTEGER,issue TEXT);
-CREATE INDEX IF NOT EXISTS check_clock ON check_runs(at);
-CREATE TABLE IF NOT EXISTS check_errors(at INTEGER,reason TEXT,failures INTEGER);
-CREATE INDEX IF NOT EXISTS check_error_time ON check_errors(at);
+CREATE INDEX IF NOT EXISTS system.check_clock ON check_runs(at);
+CREATE TABLE IF NOT EXISTS system.check_errors(at INTEGER,reason TEXT,failures INTEGER);
+CREATE INDEX IF NOT EXISTS system.check_error_time ON check_errors(at);
 CREATE INDEX IF NOT EXISTS relation_by_time ON docs(json_extract(value,'$.relation.at'))
  WHERE collection='post' AND json_extract(value,'$.relation.at') IS NOT NULL;
 `)
@@ -107,7 +107,9 @@ export function planChecks(now: number) {
   transaction(() => {
     db.prepare('DELETE FROM post_checks WHERE expires<=?').run(now)
     db.prepare('DELETE FROM check_runs WHERE at<?').run(now - 7 * DAY)
-    db.prepare("DELETE FROM docs WHERE collection='timeline-renewals' AND id<?").run(String(now - DAY))
+    db.prepare("DELETE FROM system.settings WHERE collection='timeline-renewals' AND id<?").run(
+      String(now - DAY),
+    )
     db.prepare("DELETE FROM docs WHERE collection='post-absence' AND json_extract(value,'$.at')<?").run(
       now - 7 * DAY,
     )
@@ -329,7 +331,9 @@ export async function runChecks(
         confirmed: matches,
         failed: failures,
       })
-      db.prepare("DELETE FROM docs WHERE collection='timeline-checks' AND id<?").run(String(now - DAY))
+      db.prepare("DELETE FROM system.settings WHERE collection='timeline-checks' AND id<?").run(
+        String(now - DAY),
+      )
     }
     const closed = markUnavailable(unavailable, now)
     if (closed.size) {
@@ -346,7 +350,9 @@ export async function runChecks(
           history.push({ id: job.id, observed: row?.fetched ?? now, success: !!row })
       }
       put('head-revisit', String(slot), history)
-      db.prepare("DELETE FROM docs WHERE collection='head-revisit' AND id<?").run(String(now - 7 * DAY))
+      db.prepare("DELETE FROM system.settings WHERE collection='head-revisit' AND id<?").run(
+        String(now - 7 * DAY),
+      )
     }
     scheduleReadings(accepted, now, discovery)
     for (const id of skip) {
@@ -383,7 +389,7 @@ export function checkStats(now: number) {
     .prepare(
       `SELECT total(json_extract(value,'$.requests')) requests,
     total(json_extract(value,'$.confirmed')) confirmed,total(json_extract(value,'$.targets')) targets,
-    total(json_extract(value,'$.failed')) failed FROM docs WHERE collection='timeline-checks' AND id>=?`,
+    total(json_extract(value,'$.failed')) failed FROM system.settings WHERE collection='timeline-checks' AND id>=?`,
     )
     .get(String(now - HOUR))!
   const references = db
@@ -417,7 +423,7 @@ export function checkStats(now: number) {
     consolidated: Number(
       db
         .prepare(
-          "SELECT total(json_extract(value,'$.consolidated')) n FROM docs WHERE collection='timeline-renewals' AND id>=?",
+          "SELECT total(json_extract(value,'$.consolidated')) n FROM system.settings WHERE collection='timeline-renewals' AND id>=?",
         )
         .get(String(now - HOUR))!.n,
     ),

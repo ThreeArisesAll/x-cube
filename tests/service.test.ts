@@ -43,7 +43,7 @@ test('启动脚本退出后服务继续运行，重复启动不增加进程，�
 
 test('工作区准备数据超过两秒时，状态命令等待健康结果，不会误报未启动', async () => {
   const { createServer } = await import('node:http')
-  const { writeFileSync } = await import('node:fs')
+  const { writeFileSync, mkdirSync } = await import('node:fs')
   const { execFile } = await import('node:child_process')
   const { promisify } = await import('node:util')
   const { marker, serviceName } = await import('../server/lifecycle.ts')
@@ -57,6 +57,7 @@ test('工作区准备数据超过两秒时，状态命令等待健康结果，�
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')
     const port = (server.address() as { port: number }).port
+    mkdirSync(join(dir, 'system'))
     writeFileSync(marker(dir, port), JSON.stringify({ pid: process.pid, instance }))
     const r = await promisify(execFile)(process.execPath, ['scripts/service.ts', 'status'], {
       env: { ...process.env, WORKSHOP_DATA: dir, PORT: String(port) },

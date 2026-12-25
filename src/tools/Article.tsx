@@ -1,6 +1,7 @@
+import { useWorkspace, useSaveStatus } from '../editorState'
 import { t } from '../core'
 import { useEffect, useRef, useMemo, useState } from 'react'
-import { download, notify, useLocal, useApp, useJob } from '../core'
+import { download, notify, useApp, useJob } from '../core'
 import { Box, Button, CopyButton } from '../components/ui'
 import { Controls } from './Writing'
 import { bitmap, savePages, copyHTML } from './export'
@@ -30,13 +31,14 @@ const example = `# 一次实测，怎么写得让人愿意收藏
 
 回过头看，变化最明显的其实只有一句话。把这一句放到开头，其他内容按读者实际会做的顺序重新排好。`
 export default function Article() {
+  const saveStatus = useSaveStatus()
   const { w } = useApp(),
     base = 'article-layout.' + w.me.id
-  const [text, set] = useLocal(base + '.text', ''),
-    [title, rename] = useLocal(base + '.title', ''),
-    [author, sign] = useLocal(base + '.author', '')
-  const [theme, change] = useLocal(base + '.theme', themes[0][0]),
-    [format, choose] = useLocal(base + '.format', formats[0])
+  const [text, set] = useWorkspace(base + '.text', ''),
+    [title, rename] = useWorkspace(base + '.title', ''),
+    [author, sign] = useWorkspace(base + '.author', '')
+  const [theme, change] = useWorkspace(base + '.theme', themes[0][0]),
+    [format, choose] = useWorkspace(base + '.format', formats[0])
   const [generated, render] = useState(false),
     [sheets, update] = useState<string[]>([]),
     [index, select] = useState(0),
@@ -158,7 +160,7 @@ export default function Article() {
               />
               <div className="between">
                 <small className="muted">
-                  {text.length.toLocaleString()} {t('/ 15,000 · 已保存在此浏览器')}
+                  {text.length.toLocaleString()} {'/ 15,000 · ' + t(saveStatus)}
                 </small>
                 <Button busy={busy} disabled={!text.trim()} onClick={generate} tone="primary" size="big">
                   {t('开始生成排版')}

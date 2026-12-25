@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "node server/main.ts --dev",
     "start": "node server/main.ts",
+    "migrate": "node scripts/migrate.ts",
     "service": "node scripts/service.ts",
     "build": "tsc --noEmit && node scripts/extension.ts && vite build",
     "check": "tsc --noEmit",

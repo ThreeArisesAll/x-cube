@@ -1,8 +1,9 @@
+import { useWorkspace } from '../editorState'
 import { readScenes } from '../../shared/formats'
 import { t } from '../core'
 import { useEffect, useState } from 'react'
 import { Film, Download, Image, Sparkles, Clock } from 'lucide-react'
-import { A, useApp, useLocal, request, useJob, dateKey, clock, notify } from '../core'
+import { A, useApp, request, useJob, dateKey, clock, notify } from '../core'
 import { Box, Button, Tag, Meter, Segments } from '../components/ui'
 import { Controls } from './Writing'
 import type { VideoInfo } from '../../shared/types'
@@ -16,8 +17,8 @@ const manualExample =
 export default function Video() {
   const { w, reload } = useApp(),
     [items, set] = useState<VideoInfo[]>(w.videos),
-    [text, edit] = useLocal('clip.' + w.me.id, ''),
-    [lines, change] = useState(manualExample)
+    [text, edit] = useWorkspace('clip.' + w.me.id, ''),
+    [lines, change] = useWorkspace('clip.' + w.me.id + '.chapters', manualExample)
   const [mode, choose] = useState('ai'),
     [ratio, size] = useState('3:4 竖版')
   const { run, error, busy } = useJob(),

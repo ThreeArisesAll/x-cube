@@ -154,8 +154,8 @@ test('视频上传按序分片复原、终态轮询、异常和失败回执禁�
 test('视频归属、跨日保留、超预算、冲突检查、完整 API 流程和失败后零发帖', async () => {
   const u = user(id),
     video = uid()
-  mkdirSync(clipDir(video), { recursive: true })
-  const path = join(clipDir(video), 'video.mp4')
+  mkdirSync(clipDir(id, video), { recursive: true })
+  const path = join(clipDir(id, video), 'video.mp4')
   writeFileSync(path, src)
   u.videos.push({
     id: video,

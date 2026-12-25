@@ -1,3 +1,4 @@
+import { WorkspaceStorage } from '../components/WorkspaceStorage'
 import { McpSettings } from '../components/McpSettings'
 import { CollectionPanel } from '../components/CollectionPanel'
 import { useCollection, jobTime } from '../collection'
@@ -588,6 +589,7 @@ function ProfileSettings() {
           </>
         )}
       </Box>
+      <WorkspaceStorage />
       <CollectionPanel />
       <Data />
       <div className="actions">

@@ -1,3 +1,4 @@
+import { useWorkspace, useSaveStatus } from '../editorState'
 import { t } from '../core'
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
@@ -33,7 +34,7 @@ import {
   List,
   PaintBucket,
 } from 'lucide-react'
-import { A, useApp, useTitle, useQuery, useLocal, notify, useJob } from '../core'
+import { A, useApp, useTitle, useQuery, notify, useJob } from '../core'
 import { Button, Segments, Modal } from '../components/ui'
 import { studioToolsUrl } from './catalog'
 import { templates, colors, ratios, paperSize, newPage, welcome } from './templates'
@@ -90,7 +91,8 @@ function fresh(html = welcome, template = 'warm', ratio = '3:4'): Project {
   return { title: '未命名项目', ratio, pages: [page], current: page.id }
 }
 export default function TextEditor() {
-  const w = useApp()?.w,
+  const saveStatus = useSaveStatus()
+  const w = useApp().w,
     [q] = useQuery()
   const draft = w?.drafts.find((p) => p.id === q.get('draft'))
   const chosen = templates.find((v) => v[0] === q.get('template'))
@@ -100,8 +102,8 @@ export default function TextEditor() {
         .map((line) => '<p>' + escape(line) + '</p>')
         .join('')
     : welcome
-  const [project, save] = useLocal<Project>(
-    'textcard.' + (w?.me.id || 'guest') + (draft ? '.' + draft.id : ''),
+  const [project, save] = useWorkspace<Project>(
+    'textcard.' + w.me.id + (draft ? '.' + draft.id : ''),
     fresh(initial, chosen?.[0], chosen?.[2]),
   )
   const [panel, open] = useState('模板'),
@@ -290,7 +292,7 @@ export default function TextEditor() {
           {ratio}
           <ChevronDown size={14} />
         </button>
-        <small>{t('已保存到本机')}</small>
+        <small>{t(saveStatus)}</small>
         <button className="tc-reset" onClick={() => toggle('reset')}>
           {t('清空项目')}
         </button>

@@ -1,5 +1,6 @@
 import { watch, type FSWatcher } from 'chokidar'
 import { basename, dirname, join } from 'node:path'
+import { workspaceDir } from './storage.ts'
 import { lstatSync, mkdirSync, constants, openSync, closeSync, fstatSync, readFileSync } from 'node:fs'
 import { get, put, all, dataDir, ingestBatch, hash, user, transaction, requireThat } from './store.ts'
 import type { UserData } from './store.ts'
@@ -7,13 +8,8 @@ import type { InboxReceipt, Inbox } from '../shared/collection.ts'
 import { parseInput } from './ingest.ts'
 
 const watchers = new Map<string, FSWatcher>()
-const parent = join(dataDir, 'inbox')
 function directory(id: string) {
-  const me = user(id)?.me
-  if (me?.browserOnly && /^[a-f0-9]{20}$/.test(id)) return join(parent, 'local-' + id)
-  const handle = me?.handle
-  requireThat(handle && /^\w{1,15}$/.test(handle), '工作区账号无效')
-  return join(parent, handle.toLowerCase())
+  return join(workspaceDir(dataDir, id), 'documents', 'inbox')
 }
 type State = Omit<Inbox, 'location'>
 const state = (id: string) => get<State>('inbox', id) ?? { enabled: false, recent: [] }
@@ -35,7 +31,7 @@ function receive(id: string, root: string, file: string) {
   const time = Date.now()
   let digest = ''
   try {
-    checkDir(parent)
+    checkDir(dirname(root))
     checkDir(root)
     const entry = lstatSync(file)
     if (!entry.isFile() || entry.isSymbolicLink()) return
@@ -93,8 +89,6 @@ export function setInbox(id: string, enabled: boolean) {
   const current = state(id)
   const folder = directory(id)
   if (enabled) {
-    mkdirSync(parent, { recursive: true, mode: 0o700 })
-    checkDir(parent)
     mkdirSync(folder, { recursive: true, mode: 0o700 })
     checkDir(folder)
   }

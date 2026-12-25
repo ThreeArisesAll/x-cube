@@ -39,6 +39,7 @@ import {
 } from './collection.ts'
 import { stateUpdates } from './updates.ts'
 import { collectReplies } from './feed/replies.ts'
+import { editorRoutes } from './editors.ts'
 import { videoRoutes } from './videos.ts'
 import { resolve } from 'node:path'
 import { existsSync } from 'node:fs'
@@ -205,6 +206,7 @@ api.use((req, res, next) => {
   }
   next()
 })
+api.use('/editors', editorRoutes())
 api.use('/videos', videoRoutes())
 let collector: ReturnType<typeof startCollector>
 let publicFeed: ReturnType<typeof startPublicFeed>

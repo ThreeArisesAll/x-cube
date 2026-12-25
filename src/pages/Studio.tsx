@@ -1,10 +1,11 @@
+import { useWorkspace } from '../editorState'
 import { WriterSelect } from '../components/WriterSelect'
 import { useState, useMemo, useEffect, lazy, Suspense } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Inbox, Sparkles } from 'lucide-react'
 import type { Draft } from '../../shared/types'
 import { byAuthor, original } from '../../shared/analytics'
-import { A, useApp, useLocal, useQuery, request, fmt, relative, t, useJob } from '../core'
+import { A, useApp, useQuery, request, fmt, relative, t, useJob } from '../core'
 import { Button, Box, Tag, Segments, Expand, Header } from '../components/ui'
 import { Stats, Original } from '../components/Post'
 import { writingHint } from '../../shared/feedback'
@@ -138,19 +139,19 @@ function Write() {
     ...(source.state?.experiment ? [source.key] : []),
     ...(pick ? [pick.sources[0].id] : []),
   ].join('.')
-  const [text, set] = useLocal(draftKey, initial)
+  const [text, set] = useWorkspace(draftKey, initial)
   const preferred = q.get('structure') || ref?.structure || '自动选择'
-  const [structure, choose] = useLocal(
+  const [structure, choose] = useWorkspace(
     draftKey + '.structure',
     structures.includes(preferred) ? preferred : '自动选择',
   )
-  const [length, change] = useLocal(draftKey + '.length', lengths[1]),
-    [details, edit] = useLocal(draftKey + '.details', ['', '', ''])
+  const [length, change] = useWorkspace(draftKey + '.length', lengths[1]),
+    [details, edit] = useWorkspace(draftKey + '.details', ['', '', ''])
   const trial = w.trials?.find(
     (x) => !x.decision && x.id === q.get('trial') && x.author.toLowerCase() === authorOf(w).toLowerCase(),
   )
   const arm = q.get('arm') === 'B' ? 'B' : 'A'
-  const [plan, planChange] = useLocal<Brief>(draftKey + '.brief', {
+  const [plan, planChange] = useWorkspace<Brief>(draftKey + '.brief', {
     experiment: trial ? trial[arm] : source.state?.experiment,
     goal: goalFor(chosen?.goal || q.get('goal') || w.prefs.goal),
     topic: topic || ref?.topic || ref?.analysis?.subject || chosen?.title || '',

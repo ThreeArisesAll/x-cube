@@ -1,3 +1,4 @@
+import { loadEditors } from './editorState'
 import { mergedDestination } from './navigation'
 import { dailyRoute } from '../shared/dailyLink'
 import { useState, useEffect, lazy, Suspense, useCallback, useRef } from 'react'
@@ -176,6 +177,8 @@ function Workspace() {
     const page = scope.current
     const next = await request<Workshop>(page)
     if (ticket < applied.current || page !== scope.current) return
+    await loadEditors(next.me.id)
+    if (ticket < applied.current || page !== scope.current) return
     loaded.current = page
     applied.current = ticket
     setWorkspace(next.me.id)
@@ -232,7 +235,7 @@ function Workspace() {
   if (error)
     return (
       <div className="empty">
-        {error}
+        {t(error)}
         <Button onClick={() => location.reload()}>{t('重新加载')}</Button>
       </div>
     )

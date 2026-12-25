@@ -7,10 +7,10 @@ import { rememberPage } from './pages.ts'
 import { trackObserved } from './revisit.ts'
 import type { Scanned } from './roster.ts'
 
-db.exec(`CREATE TABLE IF NOT EXISTS feed_history(
+db.exec(`CREATE TABLE IF NOT EXISTS system.feed_history(
  handle TEXT PRIMARY KEY COLLATE NOCASE, userId TEXT, cursor TEXT, oldest INTEGER, due INTEGER,
  pages INTEGER DEFAULT 0, added INTEGER DEFAULT 0, failures INTEGER DEFAULT 0, reason TEXT);
- CREATE INDEX IF NOT EXISTS history_time ON feed_history(due) WHERE due>0;`)
+ CREATE INDEX IF NOT EXISTS system.history_time ON feed_history(due) WHERE due>0;`)
 const enqueue = db.prepare(`INSERT INTO feed_history(handle,userId,cursor,oldest,due)
  VALUES(?,?,?,?,?) ON CONFLICT(handle) DO UPDATE SET
  cursor=excluded.cursor,oldest=excluded.oldest

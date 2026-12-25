@@ -1,7 +1,7 @@
 import { DAY, same, type Post } from '../../shared/types.ts'
 import { authorOf } from '../../shared/creator.ts'
 import { original } from '../../shared/analytics.ts'
-import { all, db, get, put, requireThat, transaction, user, type UserData } from '../store.ts'
+import { all, db, workspaceDb, get, put, requireThat, transaction, user, type UserData } from '../store.ts'
 import { readPublic, activePause, FeedError } from './http.ts'
 import { conversationPage } from './parse.ts'
 import type { ReaderMessage } from '../../shared/readers.ts'
@@ -15,7 +15,7 @@ export function publicLine(u: UserData, id: string) {
   return get<Comment>(group(u), id)
 }
 export function publicLines(u: UserData) {
-  return db
+  return workspaceDb(u.me.id)
     .prepare('SELECT value FROM docs WHERE collection=? ORDER BY rowid DESC LIMIT 3000')
     .all(group(u))
     .map((r) => JSON.parse(String(r.value)) as Comment)
@@ -81,7 +81,7 @@ export async function collectReplies(
       '讨论读取已停止，或工作区账号发生变化',
     )
     const known = new Map<string, string>()
-    const entries = db.prepare(
+    const entries = workspaceDb(u.me.id).prepare(
       "SELECT id,json_extract(value,'$.handle') h FROM docs WHERE collection=? AND json_extract(value,'$.rootId')=?",
     )
     for (const row of entries.iterate(group(u), key)) known.set(String(row.id), String(row.h))

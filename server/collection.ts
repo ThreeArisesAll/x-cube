@@ -12,7 +12,17 @@ import type { CollectionStatus, Feed } from '../shared/collection.ts'
 import { DAY, same, dateKey, dayAt, slug } from '../shared/types.ts'
 import { measuredSurge } from '../shared/analytics.ts'
 import { authorPool } from './pool.ts'
-import { db, get, ingestBatch, put, requireThat, revision, save, transaction, user } from './store.ts'
+import {
+  listWorkspaceIds,
+  get,
+  ingestBatch,
+  put,
+  requireThat,
+  revision,
+  save,
+  transaction,
+  user,
+} from './store.ts'
 import { minute, stores, bookFor, keyOf, handleList, feedsFor, type Book } from './schedule.ts'
 
 function cancelQueued(book: Book) {
@@ -33,9 +43,7 @@ export function setCollectionEnabled(id: string, enabled: boolean) {
     if (enabled === collectionEnabled()) return
     put('meta', 'collection-enabled', enabled)
     if (enabled) return
-    const books = db.prepare('SELECT id FROM docs WHERE collection=?').all(stores)
-    for (const row of books) {
-      const workspace = String(row.id)
+    for (const workspace of listWorkspaceIds()) {
       const book = bookFor(workspace)
       if (!book.running && !Object.values(book.feeds).some((f) => f.queued)) continue
       cancelQueued(book)

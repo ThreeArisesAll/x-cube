@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
 import { closeSync, mkdirSync, openSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { prepareStorage } from '../server/migration.ts'
 import { loadMarker, serviceName } from '../server/lifecycle.ts'
 
 const port = Number(process.env.PORT || 4173),
@@ -56,8 +57,10 @@ async function main() {
       } catch {}
       if (active) throw Error('上一个进程仍在运行或正在完成任务，请稍后再次启动。')
     }
-    mkdirSync(dir, { recursive: true, mode: 0o700 })
-    const log = join(dir, 'service.log')
+    await prepareStorage(dir)
+    const logs = join(dir, 'system', 'logs')
+    mkdirSync(logs, { recursive: true, mode: 0o700 })
+    const log = join(logs, 'service.log')
     const fd = openSync(log, 'a', 0o600)
     const child = spawn(process.execPath, ['server/main.ts'], { stdio: ['ignore', fd, fd], detached: true })
     closeSync(fd)

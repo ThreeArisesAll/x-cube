@@ -1,6 +1,9 @@
 import { z } from 'zod'
 import type { UserData } from './store.ts'
-import { uid, get, put, remove, requireThat } from './store.ts'
+import { uid, fileAction, dataDir, requireThat } from './store.ts'
+import { imagePath, privateDir } from './storage.ts'
+import { dirname } from 'node:path'
+import { readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { parseLink } from './ingest.ts'
 import { ideaStages } from '../shared/ideas.ts'
 import type { Idea, Media } from '../shared/ideas.ts'
@@ -64,7 +67,6 @@ export function saveIdea(u: UserData, body: Record<string, unknown>, now: number
   else rows.unshift(result)
   return result
 }
-const keyFor = (u: UserData, id: string) => u.me.id + ':' + id
 export function addImage(u: UserData, body: Record<string, unknown>, now: number) {
   const { data, name } = z
     .object({ data: z.string().max(6_000_000), name: z.string().max(240) })
@@ -80,22 +82,28 @@ export function addImage(u: UserData, body: Record<string, unknown>, now: number
     '图片格式与内容不匹配',
   )
   const image: Media = { name, type: header[1] as Media['type'], at: now, id: uid() }
-  put('studio-media', keyFor(u, image.id), bytes.toString('base64'))
+  const file = imagePath(dataDir, u.me.id, image)
+  privateDir(dirname(file))
+  writeFileSync(file, bytes, { flag: 'wx', mode: 0o600, flush: true })
+  fileAction({ rollback: () => rmSync(file, { force: true }) })
   ;(u.media ??= []).unshift(image)
   return image
 }
 export function readImage(u: UserData, id: string) {
   const image = u.media?.find((m) => m.id === id)
   requireThat(image, '找不到图片')
-  const content = get<string>('studio-media', keyFor(u, id))
-  requireThat(content, '图片已移除')
-  return { image, bytes: Buffer.from(content, 'base64') }
+  return { image, bytes: readFileSync(imagePath(dataDir, u.me.id, image)) }
 }
 export function removeImage(u: UserData, id: string) {
   checkImages(u, [id])
   requireThat(!u.ideas?.some((i) => i.images.includes(id)), '该图片仍被选题或素材引用')
   requireThat(!u.drafts.some((d) => d.parts?.some((p) => p.images.includes(id))), '该图片仍被稿件引用')
-  remove('studio-media', keyFor(u, id))
+  const file = imagePath(
+    dataDir,
+    u.me.id,
+    u.media!.find((m) => m.id === id)!,
+  )
+  fileAction({ commit: () => rmSync(file, { force: true }) })
   u.media = u.media!.filter((i) => i.id !== id)
   return true
 }

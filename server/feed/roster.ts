@@ -24,14 +24,14 @@ CREATE INDEX IF NOT EXISTS feed_schedule ON feed_authors(due,priority DESC);
 CREATE INDEX IF NOT EXISTS feed_priority ON feed_authors(priority DESC,discovered) WHERE due=0;
 CREATE INDEX IF NOT EXISTS feed_waiting ON feed_authors(discovered,priority DESC) WHERE due=0;
 CREATE INDEX IF NOT EXISTS feed_uid ON feed_authors(userId);
-CREATE TABLE IF NOT EXISTS feed_batches(seq INTEGER PRIMARY KEY, started INTEGER,finished INTEGER,
+CREATE TABLE IF NOT EXISTS system.feed_batches(seq INTEGER PRIMARY KEY, started INTEGER,finished INTEGER,
  attempted INTEGER, success INTEGER,requests INTEGER, received INTEGER, rejected INTEGER, eligible INTEGER,
  added INTEGER, updated INTEGER,discovered INTEGER, sample TEXT, issue TEXT);
-CREATE INDEX IF NOT EXISTS feed_clock ON feed_batches(finished);
-CREATE TABLE IF NOT EXISTS feed_windows(
+CREATE INDEX IF NOT EXISTS system.feed_clock ON feed_batches(finished);
+CREATE TABLE IF NOT EXISTS system.feed_windows(
  handle TEXT PRIMARY KEY COLLATE NOCASE, oldest INTEGER, newest INTEGER, scanned INTEGER,
  cursor TEXT, pages INTEGER, incomplete INTEGER, repeated INTEGER);
-CREATE INDEX IF NOT EXISTS feed_windows_incomplete ON feed_windows(incomplete, scanned);
+CREATE INDEX IF NOT EXISTS system.feed_windows_incomplete ON feed_windows(incomplete, scanned);
 `)
 export type Target = {
   sample?: boolean
@@ -525,7 +525,9 @@ export function commitPages(batch: Scanned[], start: number, now = Date.now()) {
         attempted: first.length,
         success: first.filter((t) => !!t.page).length,
       })
-    db.prepare("DELETE FROM docs WHERE collection='first-visits' AND id<?").run(String(now - DAY))
+    db.prepare("DELETE FROM system.settings WHERE collection='first-visits' AND id<?").run(
+      String(now - DAY),
+    )
     const issue = batch.find((t) => t.error)?.error ?? ''
     const sample = posts.slice(0, 5).map((p) => p.id)
     db.prepare(
