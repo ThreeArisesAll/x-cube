@@ -101,7 +101,12 @@ const userFields = [
 ] as const
 export type UserData = Pick<Workshop, (typeof userFields)[number]>
 function workspaceFields(u: UserData): UserData {
-  return Object.fromEntries(userFields.filter((key) => key in u).map((key) => [key, u[key]])) as UserData
+  const fields = Object.fromEntries(
+    userFields.filter((key) => key in u).map((key) => [key, u[key]]),
+  ) as UserData
+  const { code, ...me } = u.me as Profile & { code?: string }
+  const { email, daily, weekly, news, ...prefs } = u.prefs as UserData['prefs'] & Record<string, unknown>
+  return { ...fields, me, prefs, alerts: u.alerts.filter((item) => !item.id.startsWith('mail-')) }
 }
 export const user = (id: string) => get<UserData>('user', id)!
 export function save(u: UserData) {
@@ -127,7 +132,6 @@ export function createProfile(account: string | null, name: string, other: Parti
     handle,
     name: name || handle,
     id,
-    code: randomBytes(5).toString('hex').slice(0, 7).toUpperCase(),
     ...(browserOnly ? { browserOnly: true } : {}),
     owner: !browserOnly && !users.some((u) => u.me.owner),
     created: now,

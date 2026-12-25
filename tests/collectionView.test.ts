@@ -19,10 +19,10 @@ after(() => {
 })
 const id = createProfile('ViewMine', '我的工作区')
 id.watched = ['WatchMe']
-id.prefs.email = 'test-private@example.org'
+id.prefs.template = '工作区专用简报偏好'
 save(id)
 const at = Date.now() - 1000
-const providers = { grok: false, email: false, video: false }
+const providers = { grok: false, video: false }
 const recent = (handle: string, i: number) => ({
   id: String(98760000 + i),
   handle,
@@ -73,7 +73,7 @@ test('服务端按导出时窗读取公开内容，ZIP、CSV、JSON 核对行数
   const parts = readArchive(z.data)
   assert.equal(z.posts, 3)
   assert.equal(z.people, 3)
-  assert.ok(!JSON.stringify(parts).includes(id.prefs.email!))
+  assert.ok(!JSON.stringify(parts).includes(id.prefs.template!))
   assert.ok(!JSON.stringify(parts).includes('本地备注'))
   const imported = parts.map((p) => parseInput(p.content, id.me.handle, at))
   assert.equal(imported.flatMap((p) => p.posts).length, z.posts)
@@ -367,31 +367,6 @@ test('写作台按链接取参考和指定模板，草稿箱只加载已登记�
   assert.equal(drafts.research, undefined)
 })
 
-test('证书采用封榜时的真实名次，第 10 名可用，第 11 名和缺榜不可用，卡片可切换非观察账号', async () => {
-  const { cardView, peerPosts } = await import('../server/personal.ts')
-  const { put } = await import('../server/store.ts')
-  const { dateKey } = await import('../shared/types.ts')
-  const day = dateKey(recent('ViewMine', 1).at)
-  const own = recent('ViewMine', 1).id
-  const seal = (n: number, state = 'sealed', weekly = false) => {
-    const ids = Array.from({ length: 15 }, (_, i) => (i === n - 1 ? own : String(i + 500100)))
-    put('edition', 'day-' + day, { key: day, weekly, state, posts: { all: ids } })
-    return cardView(id.me.id, providers, 'local')
-  }
-  assert.equal(seal(11).award, undefined)
-  assert.equal(seal(2, 'missing').award, undefined)
-  assert.equal(seal(1, 'sealed', true).award, undefined)
-  const data = seal(10)
-  assert.deepEqual(data.award, { day, rank: 10 })
-  assert.equal(data.editions.length, 0)
-  assert.ok(data.posts.every((p) => ['ViewMine', 'WatchMe'].includes(p.handle)))
-  assert.ok(data.people.some((p) => p.handle === 'OtherName' && !p.bio && !p.history.length))
-  assert.deepEqual(
-    peerPosts('othername', data.dataAt).map((p) => p.id),
-    [recent('OtherName', 3).id],
-  )
-  assert.deepEqual(seal(3, 'delayed').award, { day, rank: 3 })
-})
 test('个人视图仅含本人的资料，不附加其他工作区的帖子或成员名单', async () => {
   const { personalView } = await import('../server/personal.ts')
   const peer = createProfile('OtherName', '另一份测试资料').me.id
@@ -532,7 +507,7 @@ test('API 只读所需记录，关键词中的通配符为字面含义，前缀�
   assert.ok(result.items[0].mult > 0)
   const detail = JSON.parse(JSON.stringify(await queryTool('get_post', { id: result.items[0].id }, w)))
   assert.equal(detail.mult, result.items[0].mult)
-  assert.ok(!JSON.stringify(detail).includes(id.prefs.email!))
+  assert.ok(!JSON.stringify(detail).includes(id.prefs.template!))
 })
 
 test('同作者证据的五个维度共享有序数据，覆盖样本条件、重采样区间和版本变化', async () => {

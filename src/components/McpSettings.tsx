@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { t, useApp, clock, dateKey, fmt, md, relative } from '../core'
+import { appName, t, useApp, clock, dateKey, fmt, md, relative } from '../core'
 import { Button, Segments, Tag, Box, CopyButton, Modal, Fold, Next } from '../components/ui'
 import { Terminal, Key, FileSearch, Trash, PlugZap, Database, Bookmark } from 'lucide-react'
 import { tools, isPostTool, studioTools, keyRights, writesStudio } from '../../shared/interface'
@@ -32,7 +32,7 @@ function Brief() {
           '」，对照同类帖子的结构、开头与收藏反馈，给出三条有证据的写法。'
         : '看过去 24 小时中文热帖，按话题分组，提炼 3 个可以加入自己实测的选题。'
   const prompt =
-    '使用本机 X 创意工坊 MCP。' + question + '列明数据截止时间，每个例子带原帖 URL，禁止代发或操作账号。'
+    `使用本机 ${appName} MCP。` + question + '列明数据截止时间，每个例子带原帖 URL，禁止代发或操作账号。'
   return (
     <Box title={t('数据简报')} icon={FileSearch} id="brief">
       <div className="stack">

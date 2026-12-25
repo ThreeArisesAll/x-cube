@@ -13,7 +13,7 @@ test('写作台与我的 X 的直达入口和分组链接分别指向唯一页�
       direct.map((page) => page.id),
       section === 'studio'
         ? ['write', 'drafts', 'ideas', 'rankings', 'radar', 'tools']
-        : ['overview', 'brief', 'posts', 'articles', 'cards'],
+        : ['overview', 'brief', 'posts', 'articles'],
     )
     for (const page of [...direct, ...groups.flatMap((group) => group.links)]) {
       assert(!seen.has(page.to), page.to)
@@ -56,7 +56,7 @@ test('账号简报、作品、体检锚点和旧提醒链接能直接定位分�
     ['/account?tab=brief&goal=replies', 'brief'],
     ['/account?post=123456&tab=posts', 'posts'],
     ['/account?tab=articles&article=123456', 'articles'],
-    ['/account?tab=cards&card=week', 'cards'],
+    ['/account?tab=cards&card=week', 'overview'],
     ['/account?tab=health#visibility', 'health'],
     ['/account#alerts', 'alerts'],
     ['/account?tab=brief#alerts', 'brief'],
@@ -67,13 +67,10 @@ test('账号简报、作品、体检锚点和旧提醒链接能直接定位分�
   }
 })
 
-test('合并后的工具链接保留草稿、卡片、对比账号和页内定位', () => {
+test('合并后的工具链接保留草稿与页内定位', () => {
   for (const [from, to] of [
     ['/tools/textcard?draft=123', '/textcard/editor/?draft=123'],
     ['/tools/de-ai?draft=123', '/tools/rewrite-text?draft=123&mode=human'],
-    ['/tools/my-cards', '/account?tab=cards'],
-    ['/studio?tab=tools&group=account', '/account?tab=cards'],
-    ['/tools/account-duel?handle=demo', '/account?handle=demo&tab=cards&card=duel'],
     ['/radar#your-writing', '/account?tab=profile#writing'],
   ]) {
     for (const lang of ['zh-CN', 'zh-TW', 'en']) {
@@ -81,7 +78,11 @@ test('合并后的工具链接保留草稿、卡片、对比账号和页内定�
       assert.equal(mergedDestination(location(to, lang)), undefined)
     }
   }
-  for (const kind of ['chart', 'orbit', 'duel', 'persona', 'valuation', 'hits'])
-    assert.equal(mergedDestination(location('/tools/account-' + kind)), '/account?tab=cards&card=' + kind)
+  for (const path of [
+    '/tools/my-cards',
+    '/tools/account-duel?handle=demo',
+    '/studio?tab=tools&group=account',
+  ])
+    assert.equal(mergedDestination(location(path)), undefined)
   assert.equal(mergedDestination(location('/tools/account-other')), undefined)
 })

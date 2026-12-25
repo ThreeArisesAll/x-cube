@@ -1,7 +1,7 @@
 import { test, after } from 'node:test'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { type Draft, DAY } from '../shared/types.ts'
 import { estimate, defaultRates, localDay, segmentBytes } from '../shared/spending.ts'
@@ -39,8 +39,10 @@ const queue = (d: Draft, extra = {}) =>
 const lookup = (d: Draft) => user(id).drafts.find((r) => r.id === d.id)!
 const create = (text: string) => addDrafts(id, [text], '测试')[0]
 const ok = (data: unknown) => Response.json({ data })
-const file = 'public/samples/demo.mp4'
-const src = readFileSync(file)
+const file = join(dir, 'upload.mp4')
+const src = Buffer.alloc(segmentBytes + 257, 1)
+src.fill(2, segmentBytes)
+writeFileSync(file, src)
 test('发布单价按链接区分，预算含已排队作品，执行前重算并在每次请求前记账', async () => {
   const plain = create('成品一'),
     link = create('参考 https://example.com/test')
@@ -106,7 +108,7 @@ test('重启后错过排期会告警，过期静态授权与未定价媒体在�
   const img = mutate(id, 'draft', { id: d.id, parts: [{ text: d.text, images: [imageId] }] }) as Draft
   assert.throws(() => queue(img), /未定价/)
 })
-test('真实 MP4 按序分片复原、终态轮询、异常和失败回执禁止继续', async () => {
+test('视频上传按序分片复原、终态轮询、异常和失败回执禁止继续', async () => {
   const chunks: Buffer[] = []
   const pauses: number[] = []
   let i = 0
@@ -166,7 +168,7 @@ test('视频归属、跨日保留、超预算、冲突检查、完整 API 流程
     bytes: src.length,
   })
   save(u)
-  const d = create('真实视频分片')
+  const d = create('视频分片')
   const parts = [{ text: d.text, images: [], video }]
   assert.throws(() => mutate(id, 'draft', { id: d.id, parts: [{ ...parts[0], video: uid() }] }), /视频/)
   assert.throws(

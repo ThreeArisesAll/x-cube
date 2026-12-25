@@ -23,7 +23,6 @@ import './styles/base.css'
 import './styles/shell.css'
 import './components/collection.css'
 import { CollectionProvider } from './collection'
-import { Shared, InviteNote } from './pages/Public'
 const Studio = lazy(() => import('./pages/Studio'))
 const Rankings = lazy(() => import('./pages/Rankings'))
 const Details = lazy(() => import('./pages/Details'))
@@ -42,17 +41,12 @@ function Login() {
   const { busy, error, run } = useJob()
   const loc = useLocation(),
     params = new URLSearchParams(loc.search)
-  const code = params.get('invite')
   useEffect(() => {
     request<typeof handles>('profiles').then(set)
   }, [])
   function enter(h: string) {
     run(async () => {
-      await request('session', {
-        handle: h,
-        name,
-        invite: code,
-      })
+      await request('session', { handle: h, name })
       localStorage.setItem('xw.sessionChanged', String(Date.now()))
       const next = params.get('next')
       location.replace(local(next?.match(/^\/[a-z]/) ? next : '/studio'))
@@ -71,7 +65,6 @@ function Login() {
               enter(handle)
             }}
           >
-            {code && <InviteNote code={code} />}
             {handles.map((h) => (
               <Button disabled={busy} key={h.handle} onClick={() => enter(h.handle)}>
                 {h.name} · @{h.handle}
@@ -144,7 +137,6 @@ function pageRequest(pathname: string, search: string) {
     )
   }
   if (part === 'account' && q.get('tab') === 'articles') return 'article-view'
-  if (part === 'account' && q.get('tab') === 'cards') return 'cards'
   if (part === 'account' && q.get('tab') === 'posts') {
     const post = q.get('post') || ''
     return /^\d{5,23}$/.test(post) ? 'my-posts?post=' + post : 'my-posts'
@@ -169,13 +161,11 @@ function Workspace() {
   const loc = useLocation()
   const [signedIn, setSignedIn] = useState<boolean>()
   const screen = pageRequest(loc.pathname, loc.search)
-  const open = !loc.pathname.endsWith('/login') && !/^\/(s|i)\//.test(loc.pathname)
+  const isLogin = loc.pathname.endsWith('/login')
   const route = signedIn === false ? 'public' : screen
   const scope = useRef(route)
   const loaded = useRef('')
   scope.current = route
-  const isLogin = loc.pathname.endsWith('/login')
-  const invite = loc.pathname.match(/^\/i\/([a-z0-9]+)$/i)
 
   const [w, set] = useState<Workshop>(),
     [error, fail] = useState('')
@@ -193,9 +183,9 @@ function Workspace() {
   }, [])
   useEffect(() => {
     let active = true
-    const connect = () => request<{ loggedIn: boolean }>('connect', { open })
+    const connect = () => request<{ loggedIn: boolean }>('connect', { open: !isLogin })
     // Serialize first use in concurrent tabs so both receive the same local session.
-    const ready = open ? navigator.locks.request('workshop-open', connect) : connect()
+    const ready = isLogin ? connect() : navigator.locks.request('workshop-open', connect)
     ready
       .then(({ loggedIn }) => {
         if (active) setSignedIn(loggedIn)
@@ -206,7 +196,7 @@ function Workspace() {
     return () => {
       active = false
     }
-  }, [open])
+  }, [isLogin])
   useEffect(() => {
     if (signedIn === undefined || route === loaded.current) return
     const timer = setTimeout(
@@ -250,13 +240,6 @@ function Workspace() {
   const pending =
     loaded.current.split('?')[0] !== route.split('?')[0] ||
     (/^(?:writing|topic)-view/.test(route) && loaded.current !== route)
-  if (/^\/s\//.test(loc.pathname))
-    return (
-      <Routes>
-        <Route path="/s/:id" element={<Shared />} />
-      </Routes>
-    )
-  if (invite) return <Navigate to={local('/login?invite=' + invite[1])} replace />
   if (isLogin) return <Login />
   if (!user) return <Busy />
   return (

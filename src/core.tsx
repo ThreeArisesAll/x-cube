@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import type { LinkProps } from 'react-router-dom'
 import type { Workshop, Post } from '../shared/types.ts'
-import { DAY, HOUR, dateKey } from '../shared/types.ts'
+import { appName, DAY, HOUR, dateKey } from '../shared/types.ts'
 let activeWorkspace = ''
 export function setWorkspace(id: string) {
   activeWorkspace = id
@@ -219,7 +219,6 @@ export function download(data: Blob | string, name: string) {
   a.remove()
   if (typeof data !== 'string') setTimeout(() => URL.revokeObjectURL(url), 20000)
 }
-export const appName = 'X 工坊'
 export function useTitle(title: string) {
   useEffect(() => {
     document.title = title === appName ? t(appName) : t(title) + ' · ' + t(appName)
@@ -235,4 +234,4 @@ export function NoData({ children }: { children: ReactNode }) {
     </div>
   )
 }
-export { DAY, HOUR, dateKey }
+export { appName, DAY, HOUR, dateKey }

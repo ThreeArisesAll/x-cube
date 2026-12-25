@@ -60,10 +60,7 @@ test('匿名档案绑定与解除只改变本人创作上下文，具名工作�
   assert.equal(authorOf(user(id)), 'Author1')
   const [d] = addDrafts(id, ['未发布'], '手写草稿')
   assert.throws(() => mutate(id, 'draft', { id: d.id, url: 'https://x.com/other/status/971003' }))
-  assert.equal(
-    writingView(id, { grok: false, email: false, video: false }, '', '?tab=voice').posts[0].id,
-    '971001',
-  )
+  assert.equal(writingView(id, { grok: false, video: false }, '', '?tab=voice').posts[0].id, '971001')
   mutate(id, 'creator', { ...emptyCreator, version: 1 })
   assert.equal(authorOf(user(id)), '')
   mutate(named, 'creator', { ...emptyCreator, publicHandle: 'someone' })

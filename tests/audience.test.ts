@@ -79,7 +79,7 @@ test('名单覆盖自动识别，禁用账号不进榜，网页、访客和工�
   const status = (await queryTool(
     'get_data_status',
     {},
-    workspace(u.me.id, { grok: false, email: false, video: false }, 'local'),
+    workspace(u.me.id, { grok: false, video: false }, 'local'),
   )) as { public_feed: { ranking_24h: { posts: number }; expanded_24h: { posts: number } } }
   assert.equal(status.public_feed.ranking_24h.posts, 5)
   assert.equal(status.public_feed.expanded_24h.posts, 7)
@@ -87,7 +87,7 @@ test('名单覆盖自动识别，禁用账号不进榜，网页、访客和工�
     target.posts.map((p) => p.views),
     [2300, 900, 870, 800, 100],
   )
-  const state = workspace(u.me.id, { grok: false, email: false, video: false }, 'local')
+  const state = workspace(u.me.id, { grok: false, video: false }, 'local')
   const tool = (await queryTool('get_post_ranking', {}, state)) as { items: { id: string }[] }
   assert.deepEqual(
     tool.items.map((p) => p.id),

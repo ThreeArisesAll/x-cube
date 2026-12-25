@@ -11,7 +11,6 @@ const { ingest, user, all, snapshotFor, createProfile, byKey, signOut, newSessio
   await import('../server/store.ts')
 const { mutate, addDrafts } = await import('../server/actions.ts')
 const { queryTool: query } = await import('../server/interface.ts')
-const { digest } = await import('../server/updates.ts')
 after(() => rmSync(dir, { recursive: true, force: true }))
 const now = Date.now()
 const make = (handle: string, i: number): Partial<Post> => ({
@@ -26,8 +25,7 @@ const me = createProfile('test_alice', 'Alice'),
   a = me.me.id,
   other = createProfile('test_bob', 'Bob'),
   b = other.me.id
-const state = (id = a) =>
-  snapshotFor(id, { grok: false, email: false, video: false }, 'http://localhost:4173')
+const state = (id = a) => snapshotFor(id, { grok: false, video: false }, 'http://localhost:4173')
 test('工作区会话能创建并注销', () => {
   const token = newSession(a)
   assert.equal(session(token), a)
@@ -60,7 +58,10 @@ test('已有资料只返回并保存现用字段，不影响创作记录和采�
   const prefs = { ...original.prefs, autoRefresh: false, writer: 'codex' }
   put('user', b, {
     ...original,
-    prefs,
+    me: { ...original.me, code: 'OLD1234' },
+    prefs: { ...prefs, email: 'old@example.invalid', weekly: true, daily: true, news: true },
+    alerts: [{ id: 'mail-weekly-2026-12-15', title: '旧通知' }, ...original.alerts],
+    shares: [{ id: 'legacy' }],
     ledger: [{ points: 50 }],
     checkins: ['2026-12-01'],
     rewards: [],
@@ -68,7 +69,11 @@ test('已有资料只返回并保存现用字段，不影响创作记录和采�
     inviter: a,
   })
   const view = state(b)
-  for (const field of ['ledger', 'checkins', 'rewards', 'inviter', 'prompts']) assert(!(field in view))
+  assert.deepEqual(view.me, original.me)
+  assert.deepEqual(view.prefs, prefs)
+  assert.deepEqual(view.alerts, original.alerts)
+  for (const field of ['ledger', 'checkins', 'rewards', 'inviter', 'prompts', 'shares'])
+    assert(!(field in view))
   mutate(b, 'prefs', { notifications: true })
   assert.deepEqual(user(b), { ...original, prefs: { ...prefs, notifications: true } })
 })
@@ -128,12 +133,6 @@ test('本机密钥只展示一次，可撤销，数据接口无私有稿件', as
   assert.equal(byKey(key), a)
   mutate(a, 'revoke', { id: stateA.keys[0].id })
   assert.equal(byKey(key), undefined)
-})
-test('摘要按现有帖子生成，邮件预览不发信', () => {
-  const message = digest(state(), 'weekly')
-  assert.ok(message.body.includes('@test_alice'))
-  assert.ok(message.body.includes('https://x.com/test_alice/status'))
-  assert.equal(message.body.includes('xw_local_'), false)
 })
 test('可见性记录使用毫秒时间戳', () => {
   const at = Date.now()

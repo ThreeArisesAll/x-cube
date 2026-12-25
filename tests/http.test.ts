@@ -18,7 +18,7 @@ let base: string,
   cookie = ''
 async function start() {
   service = spawn(process.execPath, ['server/main.ts'], {
-    env: { ...process.env, WORKSHOP_DATA: dir, PORT: String(port), SMTP_URL: '', MAIL_FROM: '' },
+    env: { ...process.env, WORKSHOP_DATA: dir, PORT: String(port) },
     stdio: 'pipe',
   })
   await new Promise<void>((resolve, reject) => {
@@ -117,7 +117,7 @@ test('空工作区没有初始样本，采集控制、文件夹与任务归属�
   assert.equal((await call('sync?since=0')).v.mode, 'delta')
   assert.equal((await call('sync?since=-1')).s, 400)
 })
-test('真实请求导入与服务重启后的草稿、状态和预览', async () => {
+test('真实请求导入与服务重启后的草稿和状态', async () => {
   const content = JSON.stringify({
     posts: Array.from({ length: 15 }, (_, i) => ({
       id: String(200001 + i),
@@ -139,7 +139,6 @@ test('真实请求导入与服务重启后的草稿、状态和预览', async ()
   assert.equal((await call('public/live-board')).v.liveBoard.total, 0)
   assert.equal((await call('public/entry/200001')).v.posts.length, 0)
   assert.equal((await call('public/creator/tester')).v.posts.length, 0)
-  assert.equal((await call('digest/weekly')).s, 200)
   service.kill()
   await once(service, 'exit')
   await start()
@@ -208,10 +207,8 @@ test('HTTP MCP、命令行及 REST 共同读数，撤销立即生效', async () 
     await client.close()
   }
 })
-test('链接可访问，退出后数据不外泄，登录后工作区隔离', async () => {
+test('退出后数据不外泄，登录后工作区隔离', async () => {
   const owner = (await call('state')).v.me
-  const invite = await call('invitation/' + owner.code)
-  assert.deepEqual(invite.v, { name: owner.name, handle: owner.handle })
   assert.equal((await call('group-reports')).s, 404)
   for (const op of ['group-new', 'group']) {
     const result = await call('action/' + op, { name: '旧入口', action: 'join' })
@@ -250,13 +247,11 @@ test('链接可访问，退出后数据不外泄，登录后工作区隔离', as
   assert.equal((await call('import', { content: upload })).s, 400)
   await call('session', { handle: owner.handle })
 })
-test('工作区不提供奖励操作，普通邀请不会绑定或写入积分', async () => {
-  const owner = (await call('state')).v.me
+test('工作区不提供奖励操作，切换账号可以直接保存草稿', async () => {
   assert.equal((await call('review')).s, 404)
-  assert.equal((await call('invitation/' + owner.code)).v.name, owner.name)
-  await call('session', { handle: 'invited_user', invite: owner.code })
+  await call('session', { handle: 'new_user' })
   const initial = (await call('personal')).v
-  assert.equal(initial.me.handle, 'invited_user')
+  assert.equal(initial.me.handle, 'new_user')
   for (const op of ['checkin', 'reward', 'review']) {
     const res = await call('action/' + op, {})
     assert.equal(res.s, 400)
@@ -266,28 +261,58 @@ test('工作区不提供奖励操作，普通邀请不会绑定或写入积分',
   assert.equal((await call('action/draft-new', { text: '直接保存一份手写稿' })).s, 200)
   assert.equal((await call('personal')).v.drafts.length, 1)
 })
-test('本机分享只允许作者管理，访问端只读，撤销后新请求返回 404', async () => {
-  await call('session', { handle: 'cardowner' })
-  const owner = cookie
-  const image =
-    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
-  const r = await call('share', { image, title: '分享测试' })
-  assert.equal(r.s, 200)
-  const key = r.v.key
-  const list = (await call('cards')).v.shares
-  assert.equal(list[0].id, key)
-  assert(!('image' in list[0]))
-  cookie = ''
-  assert.equal((await call('share/' + key)).v.image, image)
-  assert.equal((await call('action/unshare', { id: key })).s, 401)
-  await call('session', { handle: 'cardreader' })
-  assert.equal((await call('cards')).v.shares.length, 0)
-  assert.equal((await call('action/unshare', { id: key })).s, 400)
-  assert.equal((await call('share/' + key)).s, 200)
-  cookie = owner
-  assert.equal((await call('action/unshare', { id: key })).s, 200)
-  assert.equal((await call('cards')).v.shares.length, 0)
-  assert.equal((await call('share/' + key)).s, 404)
+test('仅页面路由返回应用入口，找不到的静态资源和其他路径返回 404', async () => {
+  for (const path of [
+    '/',
+    '/zh-CN',
+    '/zh-TW/studio',
+    '/en/account?tab=brief',
+    '/textcard/editor/',
+    '/textcard/templates/tpl_solid',
+    '/tools/textcard',
+    '/tools/de-ai?draft=123',
+  ]) {
+    const response = await fetch(base + path)
+    assert.equal(response.status, 200, path)
+    assert.match(await response.text(), /id="root"/, path)
+  }
+  for (const path of ['/unknown/path', '/assets/missing.js', '/downloads/missing.zip']) {
+    assert.equal((await fetch(base + path)).status, 404, path)
+  }
+})
+test('旧邀请与分享页面、样片和相关接口不再提供内容', async () => {
+  for (const path of [
+    '/i/OLD1234',
+    '/s/old-card',
+    '/tools/my-cards',
+    '/tools/account-duel',
+    '/samples/demo.mp4',
+    '/samples/chapter.png',
+  ]) {
+    const response = await fetch(base + path, { headers: { accept: 'text/html' } })
+    assert.equal(response.status, 404, path)
+  }
+  await call('session', { handle: 'direct_user', invite: 'OLD1234' })
+  const w = (await call('state')).v
+  assert.equal(w.me.handle, 'direct_user')
+  assert(!('code' in w.me || 'email' in w.providers || 'shares' in w))
+  for (const path of [
+    'invitation/OLD1234',
+    'share/old-card',
+    'cards',
+    'card-peer/other',
+    'digest/daily',
+    'digest/weekly',
+    'digest/news',
+  ]) {
+    assert.equal((await call(path)).s, 404, path)
+  }
+  assert.equal((await call('share', { title: '旧入口' })).s, 404)
+  assert.equal((await call('action/unshare', { id: 'old-card' })).v.error, '未知操作')
+  assert.equal((await call('action/prefs', { email: 'old@example.invalid', weekly: true })).s, 400)
+  assert.equal((await call('action/prefs', { notifications: true })).s, 200)
+  assert.deepEqual((await call('personal')).v.prefs, { notifications: true })
+  assert.equal((await call('research/brief')).s, 200)
 })
 test('逐个运行全部只读命令并与对应 REST 结果比较，参数错误在发请求前报告', async () => {
   cookie = ''
@@ -616,7 +641,6 @@ test('执行全部创作 CLI，保存草稿和实验后不会创建任何发布�
   assert((await call('state')).v.drafts.every((d: { delivery: unknown }) => !d.delivery))
 })
 test('视频导入拒绝无效轨道和跨工作区访问，删除需先解除关联', async (t) => {
-  const { readFileSync } = await import('node:fs')
   const { spawnSync } = await import('node:child_process')
   if (spawnSync('ffprobe', ['-version']).status !== 0) return t.skip('本机未安装 ffprobe')
   await call('session', { handle: 'video_test' })
@@ -631,7 +655,25 @@ test('视频导入拒绝无效轨道和跨工作区访问，删除需先解除�
   bad.write('ftyp', 4)
   assert.equal((await upload(bad, 'other')).status, 409)
   assert.equal((await upload(bad)).status, 400)
-  const result = await upload(readFileSync('public/samples/demo.mp4'))
+  if (spawnSync('ffmpeg', ['-version']).status !== 0) return t.skip('本机未安装 FFmpeg')
+  const video = execFileSync('ffmpeg', [
+    '-v',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'color=size=32x32:rate=1',
+    '-frames:v',
+    '1',
+    '-c:v',
+    'mpeg4',
+    '-movflags',
+    'frag_keyframe+empty_moov',
+    '-f',
+    'mp4',
+    'pipe:1',
+  ])
+  const result = await upload(video)
   const v = await result.json()
   assert(result.ok, v.error)
   assert(v.imported && v.bytes)

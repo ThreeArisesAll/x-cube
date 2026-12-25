@@ -101,7 +101,6 @@ export type Profile = {
   avatar?: string
   field: string
   created: number
-  code: string
   bio: string
   owner: boolean
 }
@@ -139,10 +138,6 @@ export type Preferences = {
   rankRegistration?: boolean
   goal?: string
   healthGoal?: string
-  email?: string
-  weekly?: boolean
-  daily?: boolean
-  news?: boolean
   notifications?: boolean
   template?: string
   revenue?: Revenue
@@ -230,8 +225,6 @@ export type Workshop = {
   suggestions?: import('./ideas').Suggestion[]
   honors?: ReturnType<typeof import('./editions').boardHonors>
   badges?: { checked: number; individuals: number; repeated: number; pending: number; latest: number }
-  shares?: { id: string; at: number; title: string }[]
-  award?: { day: string; rank: number }
   topic?: {
     name: string
     offset: number
@@ -300,11 +293,12 @@ export type Workshop = {
   keys: KeyInfo[]
   visits: { at: number; tool: string }[]
   dataAt: number
-  providers: { grok: boolean; video: boolean; email: boolean }
+  providers: { grok: boolean; video: boolean }
   videos: VideoInfo[]
   origin: string
 }
 export type SourcePayload = { posts: Partial<Post>[]; people?: Person[]; signals?: Signal[] }
+export const appName = 'X 工坊'
 export const metrics: Record<Metric, string> = {
   views: '曝光数',
   replies: '评论数',

@@ -81,8 +81,7 @@ const incoming = (at: number, owner: string, n = 2): Batch => ({
   rejected: 0,
   detail: '检索完成',
 })
-const state = (id: string) =>
-  snapshotFor(id, { grok: true, video: false, email: false }, 'http://localhost')
+const state = (id: string) => snapshotFor(id, { grok: true, video: false }, 'http://localhost')
 function make() {
   const u = createProfile('p' + all('user').length, '测试账号')
   return u.me.id

@@ -25,14 +25,10 @@ import { draftText, briefSchema, updateCreator, editDraft, postId } from './draf
 const num = z.number().nonnegative().max(1e12)
 const timestamp = z.number().int().positive().max(8640000000000000)
 const prefs = z
-  .object({
+  .strictObject({
     goal: z.enum(['bookmarks', 'replies', 'leads']),
     writer: z.enum(['grok', 'codex']),
     healthGoal: z.string().max(32),
-    email: z.union([z.string().email(), z.literal('')]),
-    weekly: z.boolean(),
-    daily: z.boolean(),
-    news: z.boolean(),
     notifications: z.boolean(),
     template: z.string().max(2000),
     trackWorks: z.boolean(),
@@ -198,13 +194,6 @@ export function mutate(id: string, op: string, body: Record<string, unknown>) {
           z.enum(['standard', 'read', 'write']).default('standard').parse(body.right),
         )
         break
-      case 'unshare': {
-        const share = get<{ handle: string; code: string }>('share', key)
-        requireThat(share?.handle === u.me.handle && share.code === u.me.code, '分享链接不存在或无权撤销')
-        remove('share', key)
-        result = true
-        break
-      }
       case 'revoke':
         revoke(id, key)
         break

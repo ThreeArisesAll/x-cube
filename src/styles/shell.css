@@ -202,6 +202,9 @@
   .top-actions {
     gap: 2px;
   }
+  .top .top-actions > .btn.sm {
+    padding: 3px 8px;
+  }
   .top-actions > a:not(.top-trigger),
   .top-actions .collection-switch {
     margin-inline: 0;

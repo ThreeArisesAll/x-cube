@@ -1,9 +1,9 @@
 import { useCollection } from '../collection'
 import { BoardHonors } from '../components/BoardHonors'
-import { useState, lazy } from 'react'
+import { useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { activePage } from '../navigation'
-import { Compass, Stethoscope, ChartLine, Share2, TrendingUp, ShieldCheck, Eye, Trophy } from 'lucide-react'
+import { Compass, Stethoscope, ChartLine, TrendingUp, ShieldCheck, Eye, Trophy } from 'lucide-react'
 import {
   A,
   t,
@@ -168,18 +168,7 @@ function Overview() {
               </span>
             </A>
           )}
-          <Box
-            title={t('近 7 天表现')}
-            icon={TrendingUp}
-            extra={
-              bestWeek && (
-                <A className="line link small" to="/account?tab=cards&card=week">
-                  <Share2 size={15} />
-                  {t('分享本周战报')}
-                </A>
-              )
-            }
-          >
+          <Box title={t('近 7 天表现')} icon={TrendingUp}>
             <Measures
               items={[
                 [
@@ -210,9 +199,6 @@ function Overview() {
                   </A>
                   <A className="link" to={studioLink(bestWeek, 'account_best')}>
                     {t('照着写')}
-                  </A>
-                  <A className="link" to={'/account?tab=cards&card=best&post=' + bestWeek.id}>
-                    {t('生成卡片')}
                   </A>
                 </div>
               </div>
@@ -879,8 +865,6 @@ export default function Account() {
           <Articles />
         ) : tab === 'revenue' ? (
           <Revenue />
-        ) : tab === 'cards' ? (
-          <Cards />
         ) : (
           <Overview />
         )}
@@ -888,4 +872,3 @@ export default function Account() {
     </>
   )
 }
-const Cards = lazy(() => import('../tools/Cards'))

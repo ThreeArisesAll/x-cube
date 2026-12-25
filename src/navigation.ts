@@ -7,7 +7,6 @@ import {
   Columns3,
   Compass,
   Eye,
-  GalleryHorizontalEnd,
   Gauge,
   Inbox,
   LayoutDashboard,
@@ -77,7 +76,6 @@ export const navigation: Record<Section, Navigation> = {
       account('brief', '今日简报', Newspaper, '简报'),
       account('posts', '我的帖子', ListOrdered, '帖子'),
       account('articles', '我的长文', BookOpen, '长文'),
-      account('cards', '我的卡片', GalleryHorizontalEnd, '卡片'),
     ],
     groups: [
       {
@@ -130,22 +128,11 @@ export function activePage(section: Section, location: Pick<URL, 'pathname' | 's
 
 export function mergedDestination({ pathname, search, hash }: Pick<URL, 'pathname' | 'search' | 'hash'>) {
   const path = pathname.replace(/^\/(?:zh-CN|zh-TW|en)\//, '').replace(/\/$/, '')
-  const params = new URLSearchParams(search)
   if (path === 'radar' && hash === '#your-writing') return '/account?tab=profile#writing'
   if (path === 'tools/textcard') return '/textcard/editor/' + search + hash
   if (path === 'tools/de-ai') {
+    const params = new URLSearchParams(search)
     params.set('mode', 'human')
     return '/tools/rewrite-text?' + params + hash
-  }
-  const card = path.match(/^tools\/account-(chart|orbit|duel|persona|valuation|hits)$/)
-  if (
-    card ||
-    path === 'tools/my-cards' ||
-    (path === 'studio' && params.get('tab') === 'tools' && params.get('group') === 'account')
-  ) {
-    params.set('tab', 'cards')
-    params.delete('group')
-    if (card) params.set('card', card[1])
-    return '/account?' + params + hash
   }
 }

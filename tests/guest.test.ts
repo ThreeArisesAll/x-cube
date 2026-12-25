@@ -15,7 +15,7 @@ after(() => {
 })
 const now = Date.now() - 10000
 const admin = createProfile('LocalAuthor', '本机私有资料')
-admin.prefs.email = 'private@example.invalid'
+admin.prefs.template = '本机私有简报偏好'
 save(admin)
 addDrafts(admin.me.id, ['本机私有草稿'], '测试')
 const handle = 'PublicWriter'
@@ -64,10 +64,7 @@ function read(screen?: string, key?: string, search = '') {
   assert.equal(w.drafts.length, 0)
   assert.equal(w.watched.length, 0)
   assert.equal(w.keys.length, 0)
-  assert.doesNotMatch(
-    JSON.stringify(w),
-    /本机私有|private@example|不可显示的末尾|仅保存在本机的全文|7777888/,
-  )
+  assert.doesNotMatch(JSON.stringify(w), /本机私有|不可显示的末尾|仅保存在本机的全文|7777888/)
   return w
 }
 test('访客首页不载入作品，公开榜支持深页，账号榜、长文、详情和作者页不暴露本机导入', () => {

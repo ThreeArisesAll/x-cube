@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "X Polyglot · 本机工坊",
+  "name": "X Polyglot · X 工坊",
   "version": "1.2.0",
   "description": "选中文字或图片后保存到本机创作库，在 X 查看相关作品、翻译或改写。",
   "permissions": ["storage", "contextMenus", "activeTab", "scripting"],

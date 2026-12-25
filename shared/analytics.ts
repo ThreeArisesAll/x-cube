@@ -698,30 +698,3 @@ export function appearances(
     longest,
   }
 }
-
-export function interactionPeers(posts: Post[], owner: string): [string, number][] {
-  const peers = new Map<string, [string, number]>()
-  for (const p of posts) {
-    if (!same(p.handle, owner) || p.type === '转发') continue
-    const targets = new Map<string, string>()
-    const add = (handle?: string) => {
-      if (handle && /^\w{1,15}$/.test(handle) && !same(handle, owner) && !targets.has(handle.toLowerCase()))
-        targets.set(handle.toLowerCase(), handle)
-    }
-    add(p.quoted?.handle)
-    if (p.relation?.type === '回复') add(p.relation.handle)
-    for (const h of p.mentions ?? []) add(h)
-    for (const m of p.text.matchAll(/(?:^|[^a-zA-Z0-9_])@([a-zA-Z0-9_]{1,15})\b/g)) add(m[1])
-    for (const [key, h] of targets) {
-      const previous = peers.get(key)
-      const weight =
-        p.type === '引用' && (!p.quoted || same(h, p.quoted.handle))
-          ? 3
-          : p.type === '回复' && (!p.relation || same(h, p.relation.handle))
-            ? 2
-            : 1
-      peers.set(key, [previous?.[0] ?? h, (previous?.[1] ?? 0) + weight])
-    }
-  }
-  return [...peers.values()].sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
-}

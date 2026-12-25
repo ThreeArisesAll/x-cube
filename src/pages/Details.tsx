@@ -678,16 +678,11 @@ export function PersonPage({ handle }: { handle: string }) {
               <Lookup account={handle} label={t('更新这个账号')} />
             </div>
           </div>
-          <div className="between">
-            <Segments
-              items={{ '7': '7 天', '30': '30 天', '90': '90 天' }}
-              value={win}
-              onChange={(v) => patch({ window: v })}
-            />
-            <A className="link" to={'/account?tab=cards&card=duel&handle=' + handle}>
-              {t('双人合盘 PK →')}
-            </A>
-          </div>
+          <Segments
+            items={{ '7': '7 天', '30': '30 天', '90': '90 天' }}
+            value={win}
+            onChange={(v) => patch({ window: v })}
+          />
           <Measures
             items={[
               ['粉丝', integer(latest?.followers)],

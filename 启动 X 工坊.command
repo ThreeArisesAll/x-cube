@@ -14,5 +14,5 @@ if [[ ! -f dist/index.html || package-lock.json -nt dist/index.html || -n "$(fin
   npm run build
 fi
 node scripts/service.ts start
-printf '可以关闭此窗口。需要停止时请双击「停止创意工坊.command」。\n'
+printf '可以关闭此窗口。需要停止时请双击「停止 X 工坊.command」。\n'
 open "http://127.0.0.1:$PORT/zh-CN/studio"

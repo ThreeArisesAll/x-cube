@@ -22,17 +22,7 @@ import {
   DAY,
 } from '../core'
 import { Box, Button, Header, Tag, Fresh, Segments, Next, Avatar, CopyButton } from '../components/ui'
-import {
-  FileUp,
-  Download,
-  Database,
-  Mail,
-  Eye,
-  UserRound,
-  RefreshCw,
-  ShieldCheck,
-  Plus,
-} from 'lucide-react'
+import { FileUp, Download, Database, Eye, UserRound, RefreshCw, ShieldCheck, Plus } from 'lucide-react'
 import { same, slug } from '../../shared/types'
 
 import { byAuthor, change, lastSnap, sum, original, inRange } from '../../shared/analytics'
@@ -549,9 +539,7 @@ function Watchlist() {
 }
 function ProfileSettings() {
   const { w, act } = useApp(),
-    [email, set] = useState(w.prefs.email || ''),
     [name, edit] = useState(w.me.name)
-  const [preview, show] = useState('')
   return (
     <div className="stack-lg">
       <Box
@@ -602,80 +590,6 @@ function ProfileSettings() {
       </Box>
       <CollectionPanel />
       <Data />
-      <Box
-        title={t('邮件')}
-        icon={Mail}
-        sub={t('接收自己工作区的周报、每日摘要和重要通知。')}
-        extra={
-          <Tag tone={w.providers.email ? 'good' : 'plain'}>
-            {w.providers.email ? t('已配置 SMTP') : t('尚未配置 SMTP')}
-          </Tag>
-        }
-      >
-        <div className="stack">
-          <form
-            className="actions"
-            onSubmit={(e) => {
-              e.preventDefault()
-              act('prefs', { email }, '邮箱已保存')
-            }}
-          >
-            <input
-              type="email"
-              maxLength={254}
-              placeholder={t('你的邮箱')}
-              value={email}
-              onChange={(e) => set(e.target.value)}
-              style={{ maxWidth: 420 }}
-            />
-            <Button type="submit">{t('保存邮箱')}</Button>
-          </form>
-          {(
-            [
-              ['weekly', '周报（每周一封）', '本周表现和最值得复盘的帖子'],
-              ['daily', '每日摘要（每天早上）', '昨天的发帖、热帖和观察名单'],
-              ['news', '产品通知', '工作区的重要变更和账号提醒'],
-            ] as const
-          ).map(([key, title, sub]) => (
-            <div key={key} className="between">
-              <label className="line">
-                <input
-                  type="checkbox"
-                  checked={!!w.prefs[key]}
-                  disabled={!w.providers.email || !w.prefs.email}
-                  onChange={(e) => act('prefs', { [key]: e.target.checked }, '已保存邮件偏好')}
-                />
-                <span>
-                  <b>{t(title)}</b>
-                  <br />
-                  <small className="muted">{t(sub)}</small>
-                </span>
-              </label>
-              <Button
-                size="sm"
-                onClick={async () => {
-                  const { body } = await request<{ body: string }>('digest/' + key)
-                  show(body)
-                }}
-              >
-                {t('预览')}
-              </Button>
-            </div>
-          ))}
-          {preview && <pre>{preview}</pre>}
-          <small className="muted">
-            {t('需在本地服务配置投递渠道和收件地址后再开启。预览不会发送邮件。')}
-          </small>
-          <div>
-            <Button
-              size="sm"
-              onClick={() => act('prefs', { weekly: false, daily: false, news: false }, '已关闭邮件订阅')}
-            >
-              {t('不再接收邮件')}
-            </Button>
-          </div>
-        </div>
-      </Box>
       <div className="actions">
         <Next to="/watchlist">{t('观察名单')}</Next>
         <Next to="/privacy">{t('隐私说明')}</Next>
@@ -696,7 +610,7 @@ export default function Settings() {
         sub={
           mcp
             ? '管理本地密钥，查看 MCP、CLI 和 REST 接入方式与调用记录。'
-            : '邮箱、数据和工作区。主题、语言与密度在右上角的显示设置里。'
+            : '管理本地工作区和数据。主题、语言与密度在右上角的显示设置里。'
         }
       />
       <div className="stack-lg">

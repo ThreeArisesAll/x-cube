@@ -57,9 +57,9 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     })
     const payload = await response.json()
     if (payload.ok && !read && provider === 'codex' && payload.data.provider !== 'codex')
-      throw Error('请更新并重启本机工坊以使用 Codex')
+      throw Error('请更新并重启本机 X 工坊以使用 Codex')
     reply(payload.ok ? { data: payload.data } : { error: payload.error || '处理失败' })
-  })().catch((e) => reply({ error: e.message === 'Failed to fetch' ? '请启动本机 X 创意工坊' : e.message }))
+  })().catch((e) => reply({ error: e.message === 'Failed to fetch' ? '请启动本机 X 工坊' : e.message }))
   return true
 })
 
@@ -87,7 +87,7 @@ const menus = chrome.contextMenus
 if (menus) {
   chrome.runtime.onInstalled.addListener(() => {
     for (const [id, title, contexts] of [
-      ['material', '收进 X 创意工坊', ['selection', 'image', 'page']],
+      ['material', '收进 X 工坊', ['selection', 'image', 'page']],
       ['idea', '存为选题', ['selection']],
       ['append', '追加到已有草稿', ['selection']],
       ['evidence', '标记为参考证据', ['selection']],

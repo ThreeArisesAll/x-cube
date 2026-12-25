@@ -14,7 +14,7 @@ process.env.WORKSHOP_DATA = dir
 const { createProfile, ingest, snapshotFor, syncFor, put, revision } = await import('../server/store.ts')
 after(() => rmSync(dir, { recursive: true, force: true }))
 const id = createProfile('owner', 'Owner').me.id
-const providers = { grok: false, email: false, video: false }
+const providers = { grok: false, video: false }
 const full = () => snapshotFor(id, providers, 'local')
 const update = (since: number) => syncFor(id, providers, 'local', since)
 const json = (x: unknown) => JSON.parse(JSON.stringify(x))

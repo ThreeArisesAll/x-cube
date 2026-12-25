@@ -165,7 +165,7 @@ export function guestView(origin: string, screen?: string, key?: string, search 
     patternCopies: [],
     editions: [],
     revision: revision(),
-    me: { id: '', handle: '', name: '', field: '', created: 0, code: '', bio: '', owner: false },
+    me: { id: '', handle: '', name: '', field: '', created: 0, bio: '', owner: false },
     posts: [],
     people: [],
     dataAt,
@@ -177,7 +177,7 @@ export function guestView(origin: string, screen?: string, key?: string, search 
     keys: [],
     visits: [],
     videos: [],
-    providers: { video: false, grok: false, email: false },
+    providers: { video: false, grok: false },
     origin,
   }
   const q = new URLSearchParams(search)

@@ -20,7 +20,7 @@ test('启动脚本退出后服务继续运行，重复启动不增加进程，�
     execFileSync(process.execPath, ['scripts/service.ts', command], {
       encoding: 'utf8',
       stdio: 'pipe',
-      env: { ...process.env, WORKSHOP_DATA: folder, PORT: String(port), SMTP_URL: '', MAIL_FROM: '' },
+      env: { ...process.env, WORKSHOP_DATA: folder, PORT: String(port) },
     })
   try {
     assert.match(run('start'), /已启动/)

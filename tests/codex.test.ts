@@ -22,7 +22,6 @@ test('Codex 只继承必要环境，不传入 API Key、发布配置和个人工
     WORKSHOP_DATA: 'data',
     XWM_KEY: 'local',
     NODE_OPTIONS: 'foo',
-    SMTP_URL: 'mail',
   })
   assert.deepEqual(env, { HOME: '/home/test', PATH: '/bin' })
 })

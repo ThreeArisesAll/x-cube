@@ -1,8 +1,28 @@
 import { useLocation } from 'react-router-dom'
 import { A, t, useTitle } from '../core'
-import { PublicFooter } from './Public'
 import { ArrowRight, ChevronRight, NotebookText } from 'lucide-react'
 import { Box, Tag } from '../components/ui'
+import './docs.css'
+
+function DocsFooter() {
+  return (
+    <nav className="docs-footer actions">
+      {[
+        ['方法论', 'methodology'],
+        ['运营指南', 'guides'],
+        ['更新日志', 'changelog'],
+        ['广告合作', 'ads'],
+        ['隐私说明', 'privacy'],
+        ['使用说明', 'terms'],
+      ].map(([n, p]) => (
+        <A key={n} to={'/' + p}>
+          {n}
+        </A>
+      ))}
+    </nav>
+  )
+}
+
 type Guide = { title: string; sub: string; steps: [string, string][]; cta: [string, string]; link?: string }
 export const guides: Record<string, Guide> = {
   'x-reach-drop-checklist': {
@@ -55,7 +75,7 @@ export const guides: Record<string, Guide> = {
         '第一周各写一次具体问题、真实过程和失败复盘。第二周保留反馈最好的结构，换掉素材再写。',
       ],
       [
-        '用周报复盘',
+        '每周复盘',
         '分别看讨论、收藏和关注变化。无法归因到具体帖子的涨粉只记到周期里，不承诺达到目标的时间。',
       ],
     ],
@@ -163,7 +183,7 @@ const methods: Record<string, Guide> = {
         '定型预估',
         '观察期按当前浏览和相同帖龄累计比例外推，以样本量和采集频率限制解释区间。给出的上下界为本地情景测算，不能代表平台承诺。',
       ],
-      ['利益与局限', '广告和邀请不影响排名。样本总量、缺失指标、时效和观察对象的选择都会影响结果。'],
+      ['利益与局限', '广告不影响排名。样本总量、缺失指标、时效和观察对象的选择都会影响结果。'],
     ],
     cta: ['查看数据管理', '/settings#data'],
     link: 'https://xworkmind.com/zh-CN/methodology',
@@ -296,11 +316,11 @@ const info: Record<string, Guide> = {
       ],
       [
         '外部连接',
-        '公开采集会访问蓝不住和 FxEmbed。复查已登记作品时，向 FxEmbed 发送公开帖子编号。主动请求 AI 时，会将必要素材、写作偏好和启用的文风样本送至 SuperGrok。头像可能来自 X 图床。邮件需单独配置和启用。',
+        '公开采集会访问蓝不住和 FxEmbed。复查已登记作品时，向 FxEmbed 发送公开帖子编号。主动请求 AI 时，会将必要素材、写作偏好和启用的文风样本送至 SuperGrok。头像可能来自 X 图床。',
       ],
       [
-        '密钥和分享',
-        '不读取浏览器的 X 登录令牌或私信。独立配置的发布凭据只在服务端使用。授权发布会向 X 发送身份核对、稿件正文、所选图片和引用编号，可能计费。卡片和邀请链接仅在本机有效。',
+        '密钥与发布授权',
+        '不读取浏览器的 X 登录令牌或私信。独立配置的发布凭据只在服务端使用。授权发布会向 X 发送身份核对、稿件正文、所选图片和引用编号，可能计费。',
       ],
     ],
     cta: ['管理数据', '/settings#data'],
@@ -452,7 +472,7 @@ export default function Docs() {
           </div>
         )
       )}
-      <PublicFooter />
+      <DocsFooter />
     </div>
   )
 }

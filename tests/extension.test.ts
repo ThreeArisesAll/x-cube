@@ -19,6 +19,7 @@ for (const browser of ['chrome', 'firefox']) {
   test(browser + ' 扩展包的权限、后台入口和脚本完整', () => {
     const manifest = JSON.parse(source('manifest.json'))
     assert.equal(manifest.manifest_version, 3)
+    assert.equal(manifest.name, 'X Polyglot · X 工坊')
     assert.ok(
       source('settings.html').includes('href="http://127.0.0.1:4173/zh-CN/settings?tab=mcp#connect"'),
     )
@@ -155,7 +156,10 @@ test('右键菜单五个入口保留来源，跨域图片降级，拒绝私信�
       onInstalled: { addListener: (fn: typeof install) => (install = fn) },
     },
     contextMenus: {
-      create: (menu: { id: string }) => menus.push(menu.id),
+      create: (menu: { id: string; title: string }) => {
+        if (menu.id === 'material') assert.equal(menu.title, '收进 X 工坊')
+        menus.push(menu.id)
+      },
       onClicked: { addListener: (fn: typeof click) => (click = fn) },
     },
     storage: {

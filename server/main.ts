@@ -8,7 +8,7 @@ import { liveAccounts, articleView } from './liveAccounts.ts'
 import { researchView } from './research.ts'
 import { evidenceFor } from './evidence.ts'
 import { draftChecks, writingMaterials, writingView, topicView } from './writing.ts'
-import { personalView, cardView, peerPosts } from './personal.ts'
+import { personalView } from './personal.ts'
 import { samplesFor } from './samples.ts'
 import { selection } from '../shared/research.ts'
 import { collectionView } from './collectionView.ts'
@@ -37,7 +37,7 @@ import {
   statusFor,
   collectionHistory,
 } from './collection.ts'
-import { stateUpdates, digest, digestView } from './updates.ts'
+import { stateUpdates } from './updates.ts'
 import { collectReplies } from './feed/replies.ts'
 import { videoRoutes } from './videos.ts'
 import { resolve } from 'node:path'
@@ -59,8 +59,6 @@ import {
   workspace,
   syncFor,
   ingest,
-  uid,
-  put,
 } from './store.ts'
 import type { UserData } from './store.ts'
 import { aiRequest, generate, available, grok, exactPost, visibilityEvidence } from './grok.ts'
@@ -71,7 +69,7 @@ import { publicationCommand, startPublisher } from './publishing.ts'
 import { readImage } from './ideas.ts'
 import { briefSchema } from './drafts.ts'
 import { mutate, addDrafts } from './actions.ts'
-import { same, slug } from '../shared/types.ts'
+import { appName, same, slug } from '../shared/types.ts'
 import type { Post } from '../shared/types.ts'
 process.umask(0o077)
 const dev = process.argv.includes('--dev'),
@@ -81,7 +79,6 @@ const app = express()
 const providers = {
   grok: available,
   video: spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0,
-  email: !!(process.env.SMTP_URL && process.env.MAIL_FROM),
 }
 const context = (id: string) => snapshotFor(id, providers, origin)
 app.disable('x-powered-by')
@@ -167,18 +164,13 @@ api.get('/profiles', (_req, res) => {
   )
 })
 api.post('/session', (req, res) => {
-  const { action, handle = '', name, invite } = req.body
+  const { action, handle = '', name } = req.body
   if (action === 'logout') {
     signOut(res.locals.token || '')
     res.cookie(cookie, 'signed-out', { httpOnly: true, sameSite: 'strict', path: '/' })
     return void res.json({ ok: true })
   }
   const h = slug(String(handle))
-  if (invite)
-    requireThat(
-      all<UserData>('user').some((u) => u.me.code === invite),
-      '邀请码无效或已失效',
-    )
   let u = all<UserData>('user').find((p) => !p.me.browserOnly && same(p.me.handle, h))
   if (!u)
     u = createProfile(
@@ -192,16 +184,6 @@ api.post('/session', (req, res) => {
   const proof = parseLink(String(handle))
   if (proof) syncWatchlist(proof)
   res.json({ ok: true })
-})
-api.get('/invitation/:id', (req, res) => {
-  const author = all<UserData>('user').find((u) => u.me.code === req.params.id)
-  requireThat(author, '链接无效或已失效')
-  res.json({ name: author.me.name, handle: author.me.handle })
-})
-api.get('/share/:id', (req, res) => {
-  const s = get('share', req.params.id)
-  if (!s) return void res.status(404).json({ error: '卡片不存在或已取消分享' })
-  res.json(s)
 })
 api.post('/connect', (req, res) => {
   if (req.body?.open === true && !res.locals.id) {
@@ -338,10 +320,6 @@ api.post('/collection/run', (req, res) => {
   void collector.tick()
   res.status(202).json(statusFor(res.locals.id))
 })
-api.get('/digest/:kind', (req, res) => {
-  const kind = z.enum(['daily', 'weekly', 'news']).parse(req.params.kind)
-  res.json(digest(digestView(res.locals.id, providers, origin, kind), kind))
-})
 api.get('/live-board', (req, res) => {
   const search = z
     .string()
@@ -358,19 +336,11 @@ api.get('/live-accounts', (req, res) => {
 })
 api.get('/article-view', (_, res) => res.json(articleView(res.locals.id, providers, origin)))
 api.get('/personal', (_, res) => res.json(personalView(res.locals.id, providers, origin)))
-api.get('/cards', (_, res) => res.json(cardView(res.locals.id, providers, origin)))
 api.get('/signals', (_, res) => {
   const w = personalView(res.locals.id, providers, origin)
   res.json({ ...w, badges: badgeStats(w.dataAt) })
 })
 api.post('/samples', (req, res) => res.json(samplesFor(res.locals.id, selection.parse(req.body))))
-api.get('/card-peer/:name', (req, res) => {
-  const handle = z
-    .string()
-    .regex(/^\w{1,15}$/)
-    .parse(req.params.name)
-  res.json(peerPosts(handle, get<number>('meta', 'dataAt') || Date.now()))
-})
 api.get('/studio-image/:id', (req, res) => {
   const { image, bytes } = readImage(user(res.locals.id), req.params.id)
   res.type(image.type).set('Cross-Origin-Resource-Policy', 'same-origin').send(bytes)
@@ -512,18 +482,6 @@ api.post('/action/:op', (req, res) => {
   }
   res.json({ ok: true, result })
 })
-api.post('/share', (req, res) => {
-  const image = z
-    .string()
-    .max(12000000)
-    .regex(/^data:image\/png;base64,[a-zA-Z0-9+/=]+$/)
-    .parse(req.body.image)
-  const title = z.string().max(100).parse(req.body.title)
-  const me = user(res.locals.id).me
-  const key = uid()
-  put('share', key, { image, title, name: me.name, handle: me.handle, at: Date.now(), code: me.code })
-  res.json({ key })
-})
 api.post('/import', (req, res) => {
   const u = user(res.locals.id)
   const data = parseInput(z.string().max(22000000).parse(req.body.content), u.me.handle)
@@ -640,32 +598,37 @@ app.use(((err, _req, res, next) => {
         : String(err.message || '请求失败')
   res.status(400).json({ error: msg.slice(0, 350) })
 }) as express.ErrorRequestHandler)
+const pages = [
+  /^\/(?:zh-CN|zh-TW|en|textcard)(?:\/|$)/,
+  '/login',
+  '/radar',
+  '/tools/textcard',
+  '/tools/de-ai',
+]
+app.get(pages, (req, res, next) => {
+  req.url = '/index.html'
+  res.set('Cache-Control', 'no-cache')
+  next()
+})
 if (dev) {
   const { createServer } = await import('vite')
-  const vite = await createServer({ server: { middlewareMode: true }, appType: 'spa' })
+  const vite = await createServer({ server: { middlewareMode: true }, appType: 'mpa' })
   app.use(vite.middlewares)
 } else {
   const dir = resolve('dist')
   if (!existsSync(dir + '/index.html')) throw Error('请先执行 npm run build')
   app.use(express.static(dir))
-  app.get('/{*path}', (req, res) => {
-    if (req.path.startsWith('/assets/') || req.path.startsWith('/downloads/')) {
-      res.status(404).end()
-      return
-    }
-    res.set('Cache-Control', 'no-cache').sendFile(dir + '/index.html')
-  })
 }
 let stopPublisher: (() => void) | undefined
 const server = app.listen(port, '127.0.0.1', () => {
   markRunning(dataDir, port)
-  stateUpdates((id, kind) => digestView(id, providers, origin, kind))
+  stateUpdates()
   startInboxes()
   guardPublicReads(requireCollection)
   collector = startCollector()
   publicFeed = startPublicFeed()
   stopPublisher = startPublisher()
-  console.log('X 创意工坊 · 本机工作区 ' + origin + '/zh-CN')
+  console.log(appName + ' · 本机工作区 ' + origin + '/zh-CN')
 })
 function stop() {
   stopPublisher?.()

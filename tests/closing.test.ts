@@ -18,7 +18,7 @@ after(() => {
 const start = Date.parse('2026-10-06T00:00:00Z'),
   minute = 60000
 const me = createProfile('closeTest', '定格测试')
-const state = () => snapshotFor(me.me.id, { grok: false, video: false, email: false }, 'local')
+const state = () => snapshotFor(me.me.id, { grok: false, video: false }, 'local')
 const add = (day: number, id: string, fetched: number, views: number, source = '采集回执') =>
   ingest(
     {

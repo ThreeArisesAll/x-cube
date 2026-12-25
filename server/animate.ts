@@ -5,6 +5,7 @@ import { once } from 'node:events'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { appName } from '../shared/types.ts'
 export type Scene = { title: string; steps: string[] }
 export type Clip = { title: string; scenes: Scene[]; ratio: string; dir: string }
 const ink = '#243143',
@@ -202,7 +203,7 @@ export function animator(job: Clip) {
       ctx.restore()
     }
     const foot = height - 61
-    paint('X  创意工坊   /   状态图', 55, foot, 21, 297, ink, 'left')
+    paint(appName + '   /   状态图', 55, foot, 21, 297, ink, 'left')
     for (let i = 0; i < scenes.length; i++) {
       const w = 328 / scenes.length
       line(475 + w * i, foot, 475 + w * (i + 1) - 12, foot, '#dfd6c6', 6)

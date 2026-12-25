@@ -17,7 +17,7 @@ const monday = Date.parse('2026-12-14T00:00:00Z')
 const asOf = monday - 2 * 60000
 const day = '2026-12-13'
 const me = createProfile('mirage', '石榴')
-const state = () => snapshotFor(me.me.id, { grok: false, email: false, video: false }, 'http://localhost')
+const state = () => snapshotFor(me.me.id, { grok: false, video: false }, 'http://localhost')
 function row(id: number, handle: string, views: number, more: Partial<Post> = {}): Partial<Post> {
   return {
     id: String(id),
@@ -219,7 +219,6 @@ test('各榜战绩按每张榜的定格期单独计次，同一期多条取最�
   const { boardHonors } = await import('../shared/editions.ts')
   const { authorView } = await import('../server/insight.ts')
   const { researchView } = await import('../server/research.ts')
-  const { digest } = await import('../server/updates.ts')
   const w = state()
   const day1 = findEdition(w.editions, day)!
   const mine = w.posts.find((p) => p.id === '10000')!
@@ -270,8 +269,6 @@ test('各榜战绩按每张榜的定格期单独计次，同一期多条取最�
   const notices = w.alerts.filter((a) => a.id.startsWith('day-') || a.id.startsWith('week-'))
   assert.ok(notices.length)
   assert.ok(notices.every((a) => a.inAppOnly && a.text.includes('第 1 次')))
-  const local = { ...w, alerts: notices.map((a) => ({ ...a, at: Date.now(), read: false })) }
-  assert.equal(digest(local, 'news').hasNews, false)
 })
 
 test('未定格榜先排除非候选，再取足前百名和边界同分，保持访客和历史读数范围', async () => {

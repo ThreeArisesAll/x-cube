@@ -281,8 +281,7 @@ test('完整榜单计数与前 100 名相互独立，筛选、窗口与后续增
     bookmarks: 4,
   })
   ingest({ posts: Array.from({ length: 280 }, (_, i) => make(i, i * 40)) }, '测试')
-  const state = () =>
-    snapshotFor(owner.me.id, { grok: false, email: false, video: false }, 'http://localhost')
+  const state = () => snapshotFor(owner.me.id, { grok: false, video: false }, 'http://localhost')
   for (const qs of [
     '?window=24h',
     '?window=1h',
@@ -538,7 +537,7 @@ test('翻到榜单尾部仍是全局名次，保持相同排序和筛选，越�
   const { liveBoard } = await import('../server/liveBoard.ts')
   const { snapshotFor } = await import('../server/store.ts')
   const id = all<import('../server/store.ts').UserData>('user')[0].me.id
-  const state = snapshotFor(id, { grok: false, email: false, video: false }, 'http://localhost')
+  const state = snapshotFor(id, { grok: false, video: false }, 'http://localhost')
   for (const [query, sort] of [
     ['', 'views'],
     ['?q=中文&sort=bookmarks&', 'bookmarks'],
@@ -1540,7 +1539,7 @@ test('个人认证只用同一数字账号的独立有效读取，一次变化�
   assert.ok(events()[0].recovered)
   const id = all<import('../server/store.ts').UserData>('user')[0].me.id
   assert.equal(
-    personalView(id, { grok: false, email: false, video: false }, 'local').signals.filter(
+    personalView(id, { grok: false, video: false }, 'local').signals.filter(
       (p) => p.handle === identity.handle,
     ).length,
     1,

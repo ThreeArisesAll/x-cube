@@ -36,7 +36,7 @@ function display(info, provider) {
 }
 async function check(key) {
   const reply = await chrome.runtime.sendMessage({ mode: 'me', key })
-  if (!reply?.data?.handle) throw Error(reply?.error || '请确认本机工坊正在运行')
+  if (!reply?.data?.handle) throw Error(reply?.error || '请确认本机 X 工坊正在运行')
   return reply.data
 }
 button.disabled = true
