@@ -1,8 +1,12 @@
 node_modules/
 dist/
 .local/
-data/*
+data/**
 !data/.gitkeep
+!data/public/
+!data/public/snapshots/
+!data/public/snapshots/*.json
+!data/public/snapshots/*.zip
 *.log
 .DS_Store
 .env*
@@ -10,5 +14,3 @@ data/*
 test-results/
 playwright-report/
 *.tsbuildinfo
-
-X 工坊-源码.zip
