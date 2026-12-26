@@ -1,0 +1,19 @@
+{
+  "Top posts1440": "- article:\n  - text: \"01\"\n  - button \"AI 识别了 99% 的单据，剩下的 1% 谁来签字？ 林可 @lin_lab · AI\":\n    - heading \"AI 识别了 99% 的单据，剩下的 1% 谁来签字？\" [level=3]\n    - text: 林可 @lin_lab · AI\n  - text: Views 186,400 Saves 2,842 Replies 326\n  - button \"Save idea\"\n  - button \"Analyze\"",
+  "Rising1440": "- article:\n  - text: \"01\"\n  - button \"在悉尼做了六年工程，我越来越喜欢没写满的报价单 乔木 @jo_builds · 工程\":\n    - heading \"在悉尼做了六年工程，我越来越喜欢没写满的报价单\" [level=3]\n    - text: 乔木 @jo_builds · 工程\n  - text: Gain 840 Saves 2,120 Replies 182\n  - button \"Save idea\"\n  - button \"Analyze\"",
+  "Top posts390": "- article:\n  - text: \"01\"\n  - button \"AI 识别了 99% 的单据，剩下的 1% 谁来签字？ 林可 @lin_lab · AI\":\n    - heading \"AI 识别了 99% 的单据，剩下的 1% 谁来签字？\" [level=3]\n    - text: 林可 @lin_lab · AI\n  - text: Views 186,400 Saves 2,842 Replies 326\n  - button \"Save idea\"\n  - button \"Analyze\"",
+  "Rising390": "- article:\n  - text: \"01\"\n  - button \"在悉尼做了六年工程，我越来越喜欢没写满的报价单 乔木 @jo_builds · 工程\":\n    - heading \"在悉尼做了六年工程，我越来越喜欢没写满的报价单\" [level=3]\n    - text: 乔木 @jo_builds · 工程\n  - text: Gain 840 Saves 2,120 Replies 182\n  - button \"Save idea\"\n  - button \"Analyze\"",
+  ".headline": "zh-CN",
+  ".body-copy": "zh-CN",
+  ".source-part blockquote": "zh-CN",
+  ".source-part:nth-last-child(2) p": "zh-CN",
+  "featured": [
+    "H2",
+    "rgba(0, 0, 0, 0)",
+    "把那张错单放在演示的第一页\n\n读者想知道错了怎么办。用十张实测账单，示范人该在哪一步介入。\n\n现场实测 · 店主访谈\nSave idea\nWhy this idea"
+  ],
+  "danger": [
+    "rgb(150, 49, 71)",
+    "rgb(150, 49, 71)"
+  ]
+}

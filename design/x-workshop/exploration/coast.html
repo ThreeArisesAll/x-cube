@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>海岸电台 · 写作台 · X 工坊</title>
+<style>
+*,:before,:after{box-sizing:border-box;outline:none!important;box-shadow:none!important;text-shadow:none!important}
+:root{--deep:#0e1b47;--soda:#e2ff4a;--blue:#2045ec;--frost:#d7eaff;--ink:#101e42;--paper:#fcfdff;--muted:#4a6080;--line:#dce4ed}
+body{margin:0;width:1440px;height:900px;overflow:hidden;color:white;background:var(--deep);font:500 15px/1.45 'Helvetica Neue','PingFang SC','Microsoft YaHei',sans-serif;-webkit-font-smoothing:antialiased}
+button{cursor:default;display:inline-flex;align-items:center;justify-content:center;gap:8px;color:inherit;background:none;border:0;padding:0;font:inherit;white-space:nowrap}
+button:focus-visible{background:#0928aa;color:white;border-color:#0928aa}
+svg{flex-shrink:0;display:block}
+.row,header,nav,main,footer,.tabs{display:flex;align-items:center}
+header{height:80px;padding:0 38px 0 35px;gap:42px}
+.brand{font-size:21px;letter-spacing:-.025em;font-weight:700;gap:11px}
+nav{gap:26px;color:#d3defa;flex:1}
+nav button{height:42px;gap:5px}
+nav button:first-child{font-weight:650;color:var(--soda);gap:8px}
+.user{gap:18px;color:#e4ecff}
+.user button:last-child{font-size:14px;margin-left:4px;gap:10px}
+main{height:798px;align-items:stretch;margin:0 22px;gap:14px}
+aside,article{position:relative;border-radius:24px;overflow:hidden}
+aside{width:522px;isolation:isolate;background:var(--blue)}
+.sources{margin:32px 35px 0;justify-content:space-between}
+.sources button:first-child{font-size:17px;font-weight:600;gap:10px}
+.sources button:last-child{gap:4px;color:white;font-size:14px}
+.cite{margin:46px 41px 0}
+.quotation{color:var(--soda);margin:0 0 16px}
+blockquote{font-weight:700;font-size:74px;line-height:1.17;letter-spacing:-.035em;margin:0 0 25px -2px}
+blockquote span{color:var(--soda)}
+.origin{gap:12px;font-weight:500;letter-spacing:.01em;font-size:16px}
+time,.total{font-variant-numeric:tabular-nums}
+time{font-weight:600;font-size:21px;line-height:1;margin-top:2px;letter-spacing:.015em}
+.tide{position:absolute;inset:auto 0 58px;z-index:-1}
+.notes{position:absolute;bottom:15px;left:15px;right:15px;border-radius:17px;background:#e7f4ffba;backdrop-filter:blur(11px) saturate(1.24);-webkit-backdrop-filter:blur(11px) saturate(1.24);color:var(--ink);border:1px solid #fafdffbb;padding:0 24px}
+.notes div{gap:12px;height:92px}
+.notes div+div{border-top:1px solid #1528752f}
+.notes p{flex:1;margin:0;font-weight:550;font-size:16px}
+.notes b{display:flex;align-items:center;gap:7px;margin-bottom:5px;font-size:13px;color:#2b4276;font-weight:550}
+.notes button{width:36px;height:36px;color:#172f68}
+article{flex:1;background:var(--paper);color:var(--ink)}
+.tools{padding:23px 29px 21px;justify-content:space-between}
+.tabs{background:#edf2f9;gap:4px;padding:4px;border-radius:13px}
+.tabs button{border-radius:10px;color:var(--muted);min-width:70px;font-size:14px;height:34px;padding:0 16px}
+.tabs button:last-child{background:var(--deep);color:white;font-weight:600}
+.utils{color:var(--muted);gap:22px;font-size:14px}
+.utils button:last-child{width:32px;height:32px}
+.copy{margin:49px 98px 0}
+h1{font-size:35px;line-height:1.38;font-weight:680;letter-spacing:-.025em;margin:0 0 37px}
+.copy p{margin:0 0 23px;font-size:21px;line-height:1.85;font-weight:400;letter-spacing:.02em;text-wrap:pretty}
+.copy p span{white-space:nowrap}
+mark{border-radius:5px;padding:5px 4px 4px;color:var(--deep);background:var(--soda)}
+.caret{width:2px;display:inline-block;height:25px;vertical-align:-6px;background:var(--blue);margin-left:-3px}
+.status{position:absolute;bottom:138px;left:98px;right:98px;justify-content:space-between;color:var(--muted);font-size:14px}
+.status span{gap:8px}
+footer{position:absolute;bottom:22px;left:22px;right:22px;height:78px;padding:0 15px 0 21px;gap:17px;color:var(--deep);background:#dfecfcdb;backdrop-filter:blur(21px);-webkit-backdrop-filter:blur(21px);border:1px solid #cadff5;border-radius:20px}
+footer .row{gap:2px}
+footer .row button{height:36px;width:36px;border-radius:8px}
+footer .row button:nth-last-child(2){color:var(--blue);background:#f7fbff}
+footer .writing{padding-right:15px;border-right:1px solid #b9cde6}
+.ai{gap:7px;color:#1138c5;font-weight:600;margin-left:auto}
+.save{color:white;font-weight:600;font-size:15px;letter-spacing:.01em;gap:11px;background:var(--blue);padding:0 20px;height:48px;border-radius:13px}
+.save kbd{font:500 13px/1.2 'Helvetica Neue',sans-serif;display:flex;align-items:center;gap:1px}
+</style>
+<header>
+<div class="row brand"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <rect width="32" height="32" rx="8" fill="#205e57"/>
+  <path d="M8.5 8.5 14 16l-5.5 7.5M23.5 8.5 18 16l5.5 7.5" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>X 工坊</div>
+<nav><button><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-square-pen lucide-pen-box lucide-edit lucide-pen-square" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"></path></svg>写作台</button><button>草稿箱</button><button>选题与素材</button><button>榜单</button><button>范式雷达</button><button>创作工具</button><button>我的 X</button><button>更多<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button></nav>
+<div class="row user"><button aria-label="搜索"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg></button><button aria-label="提醒"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0"></path><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"></path></svg></button><button>示例工作区<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button></div>
+</header>
+<main>
+<aside>
+<div class="row sources"><button><svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-book-open-text" aria-hidden="true"><path d="M12 5v16"></path><path d="M16 13h2"></path><path d="M16 9h2"></path><path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"></path><path d="M6 13h2"></path><path d="M6 9h2"></path></svg>素材来源<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button><button><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-plus" aria-hidden="true"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>添加素材</button></div>
+<div class="cite">
+<svg class="quotation" width="57" height="41" viewBox="0 0 57 41" fill="currentColor" aria-hidden="true"><path id="quote" d="M0 40V24Q0 6 22 0L24 8Q10 13 10 22H23V40Z"/><use href="#quote" x="31"/></svg>
+<blockquote>它认错了，<br><span>谁来复核？</span></blockquote>
+<div class="row origin"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-audio-lines" aria-hidden="true"><path d="M2 10v3"></path><path d="M6 6v11"></path><path d="M10 3v18"></path><path d="M14 8v7"></path><path d="M18 5v13"></path><path d="M22 10v3"></path></svg>店主访谈 · <time>03:18</time><button aria-label="查看原话出处"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right" aria-hidden="true"><path d="M7 7h10v10"></path><path d="M7 17 17 7"></path></svg></button></div>
+</div>
+<svg aria-hidden="true" class="tide" viewBox="0 0 522 340" width="522" height="340" fill="none"><g stroke="#8fdbff" stroke-width="1.4"><path d="M-20 147.0 C140 -35.0 215 390.0 321 138.0 C436 -132.0 478 111.0 560 153.0"/><path d="M-20 149.9 C140 -33.2 215 391.2 321 140.1 C436 -126.7 478 114.5 560 156.1"/><path d="M-20 152.8 C140 -31.4 215 392.4 321 142.3 C436 -121.4 478 117.9 560 159.2"/><path d="M-20 155.8 C140 -29.6 215 393.6 321 144.4 C436 -116.1 478 121.4 560 162.3"/><path d="M-20 158.7 C140 -27.8 215 394.8 321 146.5 C436 -110.7 478 124.9 560 165.4"/><path d="M-20 161.6 C140 -26.1 215 396.1 321 148.7 C436 -105.4 478 128.4 560 168.5"/><path d="M-20 164.5 C140 -24.3 215 397.3 321 150.8 C436 -100.1 478 131.8 560 171.6"/><path d="M-20 167.4 C140 -22.5 215 398.5 321 152.9 C436 -94.8 478 135.3 560 174.7"/><path d="M-20 170.4 C140 -20.7 215 399.7 321 155.1 C436 -89.5 478 138.8 560 177.8"/><path d="M-20 173.3 C140 -18.9 215 400.9 321 157.2 C436 -84.2 478 142.3 560 180.9"/><path d="M-20 176.2 C140 -17.1 215 402.1 321 159.3 C436 -78.8 478 145.7 560 184.1"/><path d="M-20 179.1 C140 -15.3 215 403.3 321 161.4 C436 -73.5 478 149.2 560 187.2"/><path d="M-20 182.1 C140 -13.5 215 404.5 321 163.6 C436 -68.2 478 152.7 560 190.3"/><path d="M-20 185.0 C140 -11.7 215 405.7 321 165.7 C436 -62.9 478 156.2 560 193.4"/><path d="M-20 187.9 C140 -9.9 215 406.9 321 167.8 C436 -57.6 478 159.6 560 196.5"/><path d="M-20 190.8 C140 -8.2 215 408.2 321 170.0 C436 -52.3 478 163.1 560 199.6"/><path d="M-20 193.7 C140 -6.4 215 409.4 321 172.1 C436 -46.9 478 166.6 560 202.7"/><path d="M-20 196.7 C140 -4.6 215 410.6 321 174.2 C436 -41.6 478 170.1 560 205.8"/><path d="M-20 199.6 C140 -2.8 215 411.8 321 176.4 C436 -36.3 478 173.5 560 208.9"/><path d="M-20 202.5 C140 -1.0 215 413.0 321 178.5 C436 -31.0 478 177.0 560 212.0"/><path d="M-20 205.4 C140 0.8 215 414.2 321 180.6 C436 -25.7 478 180.5 560 215.1"/><path d="M-20 208.3 C140 2.6 215 415.4 321 182.8 C436 -20.4 478 183.9 560 218.2"/><path d="M-20 211.3 C140 4.4 215 416.6 321 184.9 C436 -15.1 478 187.4 560 221.3"/><path d="M-20 214.2 C140 6.2 215 417.8 321 187.0 C436 -9.7 478 190.9 560 224.4"/><path d="M-20 217.1 C140 7.9 215 419.1 321 189.2 C436 -4.4 478 194.4 560 227.5"/><path d="M-20 220.0 C140 9.7 215 420.3 321 191.3 C436 0.9 478 197.8 560 230.6"/><path d="M-20 222.9 C140 11.5 215 421.5 321 193.4 C436 6.2 478 201.3 560 233.7"/><path d="M-20 225.9 C140 13.3 215 422.7 321 195.6 C436 11.5 478 204.8 560 236.8"/><path d="M-20 228.8 C140 15.1 215 423.9 321 197.7 C436 16.8 478 208.3 560 239.9"/><path d="M-20 231.7 C140 16.9 215 425.1 321 199.8 C436 22.2 478 211.7 560 243.1"/><path d="M-20 234.6 C140 18.7 215 426.3 321 201.9 C436 27.5 478 215.2 560 246.2"/><path d="M-20 237.6 C140 20.5 215 427.5 321 204.1 C436 32.8 478 218.7 560 249.3"/><path d="M-20 240.5 C140 22.3 215 428.7 321 206.2 C436 38.1 478 222.2 560 252.4"/><path d="M-20 243.4 C140 24.1 215 429.9 321 208.3 C436 43.4 478 225.6 560 255.5"/><path d="M-20 246.3 C140 25.8 215 431.2 321 210.5 C436 48.7 478 229.1 560 258.6"/><path d="M-20 249.2 C140 27.6 215 432.4 321 212.6 C436 54.1 478 232.6 560 261.7"/><path d="M-20 252.2 C140 29.4 215 433.6 321 214.7 C436 59.4 478 236.1 560 264.8"/><path d="M-20 255.1 C140 31.2 215 434.8 321 216.9 C436 64.7 478 239.5 560 267.9"/><path d="M-20 258.0 C140 33.0 215 436.0 321 219.0 C436 70.0 478 243.0 560 271.0"/></g></svg>
+<div class="notes">
+<div class="row"><p><b><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-flask-conical" aria-hidden="true"><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"></path><path d="M6.453 15h11.094"></path><path d="M8.5 2h7"></path></svg>个人实测</b>十张手写单，一处小数点误读。</p><button aria-label="修改个人实测"><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-pencil" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"></path><path d="m15 5 4 4"></path></svg></button></div>
+<div class="row"><p><b><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-lock-keyhole" aria-hidden="true"><circle cx="12" cy="16" r="1"></circle><rect x="3" y="10" width="18" height="12" rx="2"></rect><path d="M7 10V7a5 5 0 0 1 10 0v3"></path></svg>仅本机备注</b>发稿前隐去店名。</p><button aria-label="修改仅本机备注"><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-pencil" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"></path><path d="m15 5 4 4"></path></svg></button></div>
+</div>
+</aside>
+<article>
+<div class="row tools">
+<div class="tabs"><button>帖子</button><button>X 长文</button></div>
+<div class="row utils"><button><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-columns-2 lucide-columns" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M12 3v18"></path></svg>版本比较</button><button><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-scan" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"></path><path d="M17 3h2a2 2 0 0 1 2 2v2"></path><path d="M21 17v2a2 2 0 0 1-2 2h-2"></path><path d="M7 21H5a2 2 0 0 1-2-2v-2"></path></svg>沉浸</button><button aria-label="更多选项"><svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-ellipsis lucide-more-horizontal" aria-hidden="true"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg></button></div>
+</div>
+<div class="copy">
+<h1>五金店里，AI 要过哪一关？</h1>
+<p>我带着 AI 去了一趟五金店。老板没问模型有多快，<span>只从抽屉里摸出一沓手写单。</span></p>
+<p><mark>“它认错了，谁来复核？”</mark></p>
+<p>我们摊开十张单子。有一张，螺丝的单价从 0.8 元变成了 8 元。<span>小数点正好落在折痕上。</span></p>
+<p>后来，我们把演示的顺序倒了过来。先给他看那张错单。<span class="caret"></span></p>
+</div>
+<div class="row status"><span class="row"><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check-check" aria-hidden="true"><path d="M18 6 7 17l-5-5"></path><path d="m22 10-7.5 7.5L13 16"></path></svg>已保留本机副本</span><span class="total">113 字</span></div>
+<footer>
+<div class="row writing"><button aria-label="标题"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-letter-h lucide-heading" aria-hidden="true"><path d="M18 20V4"></path><path d="M6 12h12"></path><path d="M6 20V4"></path></svg></button><button aria-label="加粗"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-letter-b lucide-bold" aria-hidden="true"><path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"></path></svg></button><button aria-label="斜体"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-italic" aria-hidden="true"><line x1="19" x2="10" y1="4" y2="4"></line><line x1="14" x2="5" y1="20" y2="20"></line><line x1="15" x2="9" y1="4" y2="20"></line></svg></button><button aria-label="引用"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-quote" aria-hidden="true"><path d="M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"></path><path d="M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"></path></svg></button><button aria-label="列表"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-list" aria-hidden="true"><path d="M3 5h.01"></path><path d="M3 12h.01"></path><path d="M3 19h.01"></path><path d="M8 5h13"></path><path d="M8 12h13"></path><path d="M8 19h13"></path></svg></button></div>
+<button><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-image" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"></rect><circle cx="9" cy="9" r="2"></circle><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"></path></svg>配图</button><button><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-eye" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"></path><circle cx="12" cy="12" r="3"></circle></svg>预览</button>
+<button class="ai"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-sparkles lucide-stars" aria-hidden="true"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"></path><path d="M20 2v4"></path><path d="M22 4h-4"></path><circle cx="4" cy="20" r="2"></circle></svg>AI 辅助<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+<button class="save">保存草稿<kbd><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-command" aria-hidden="true"><path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"></path></svg><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-corner-down-left" aria-hidden="true"><path d="M20 4v7a4 4 0 0 1-4 4H4"></path><path d="m9 10-5 5 5 5"></path></svg></kbd></button>
+</footer>
+</article>
+</main>
+</html>

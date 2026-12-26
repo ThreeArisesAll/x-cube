@@ -1,0 +1,12 @@
+390x844  ok    thesis .manuscript: 100% shows in the first viewport
+390x844  ok    primary action .save: wholly inside the first viewport
+390x844  ok    figures: every price or percentage in the first viewport carries a sample mark
+390x844  saved .impeccable/review/mobile.png
+390x844  ok    longest empty stretch: 48px at y 766 of 1187px
+390x844  ok    primary action .save: answers a click
+1440x900  ok    thesis .manuscript: 100% shows in the first viewport
+1440x900  ok    primary action .save: wholly inside the first viewport
+1440x900  ok    figures: every price or percentage in the first viewport carries a sample mark
+1440x900  saved .impeccable/review/desktop.png
+1440x900  ok    longest empty stretch: 59px at y 1112 of 1228px
+1440x900  ok    primary action .save: answers a click

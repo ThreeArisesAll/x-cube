@@ -1,0 +1,101 @@
+@font-face {
+  font-family: Manrope;
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+  src: url('assets/latin.woff2') format('woff2');
+}
+:root {
+  color-scheme: light;
+  --canvas: #f2f3ec;
+  --paper: #fffefa;
+  --rail: #e4eee7;
+  --ink: #183431;
+  --muted: #52665f;
+  --line: #d7ded5;
+  --edge: #7c8c83;
+  --action: #075c53;
+  --on-action: #ffffff;
+  --hover: #07443e;
+  --wash: #dcefe6;
+  --accent: #ad3818;
+  --fire: #df4819;
+  --apricot: #ffead9;
+  --focus: #853500;
+  --focus-bg: #ffdc91;
+  --rose: #963147;
+  --rosewash: #ffe4e8;
+  --shade: #0d292662;
+  --glass: rgba(255, 254, 247, 0.82);
+  --frost: rgba(251, 251, 241, 0.89);
+  --rim: #ffffffc9;
+  --scene: url('assets/dawn.webp');
+  --sky: #ffe6c0;
+  --night: #133f3a;
+  --ui:
+    Manrope, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC',
+    sans-serif;
+  --book: 'Noto Serif SC Variable', 'Songti SC', 'STSong', 'Noto Serif CJK SC', serif;
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --s8: 32px;
+  --s10: 40px;
+  --s12: 48px;
+  --r1: 8px;
+  --r2: 12px;
+  --r3: 16px;
+  --r4: 22px;
+  --round: 100px;
+  --blur: 20px;
+  --fast: 145ms;
+  --normal: 210ms;
+  --scene-time: 280ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --sidebar: 218px;
+  --gutter: 36px;
+  --gap: 22px;
+  --pad: 28px;
+  --measure: 32em;
+  --body: 1.17rem;
+  --leading: 1.87;
+}
+:lang(zh-TW) {
+  --ui: Manrope, -apple-system, 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+  --book: 'Songti TC', 'Noto Serif CJK TC', 'Noto Serif SC Variable', serif;
+}
+[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: #0a211f;
+  --paper: #132f2c;
+  --rail: #102926;
+  --ink: #f9f2de;
+  --muted: #b2c6bd;
+  --line: #34514b;
+  --edge: #829e94;
+  --action: #96e1c7;
+  --on-action: #052e24;
+  --hover: #befadd;
+  --wash: #234940;
+  --accent: #ffac7f;
+  --fire: #ff8a51;
+  --apricot: #4a3227;
+  --focus: #ffe8bd;
+  --focus-bg: #653616;
+  --rose: #ffafbe;
+  --rosewash: #4a2934;
+  --shade: #010c09a6;
+  --glass: rgba(17, 42, 39, 0.85);
+  --frost: rgba(19, 45, 42, 0.91);
+  --rim: #89b6a648;
+  --scene: url('assets/night.webp');
+  --sky: #021f21;
+}
+[data-density='compact'] {
+  --pad: 20px;
+  --gap: 16px;
+  --leading: 1.72;
+}

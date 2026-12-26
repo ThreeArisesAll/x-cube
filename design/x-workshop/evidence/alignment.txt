@@ -1,0 +1,5 @@
+align 1440x900: 2 findings over 143 elements, 31 related pairs
+  1. [g1] align.grid Move button.btn.ghost:nth-of-type(2) > small 14px right so its right edge meets div.nav-group:nth-of-type(1) > button.btn.ghost:nth-of-type(1).
+     just off the page's x=201 right grid line, which 4 elements share
+  2. [g2] align.centre-y Move button:nth-of-type(1) > img 41px down so its centre-y edge meets #heading.
+     the sidebar's top item and the top bar beside it are centred on different lines
