@@ -1,0 +1,159 @@
+:root[data-theme^='klein'] {
+  --bg: #edf1fb;
+  --paper: #fdfdff;
+  --ink: #101831;
+  --rail: #e1e8fa;
+  --muted: #505c79;
+  --border: #d3dbee;
+  --control: #72809f;
+  --soft: #e0e9ff;
+  --accent: #043abc;
+  --accent-ink: #00329e;
+  --accent-hover: #002888;
+  --accent-text: #fff;
+  --good: #056050;
+  --mint: #d3f3e9;
+  --warn: #a53409;
+  --sun: #ffe7d9;
+  --bad: #ae1439;
+  --fire: #fd6326;
+  --flame: #c3380b;
+  --flame-hover: #a02b06;
+  --flame-text: #fff;
+  --focus: #a52e05;
+  --focus-bg: #ffddc8;
+  --frost: rgb(248 250 255 / 91%);
+  --rim: #ffffffd6;
+  --shade: #02062378;
+  --sky: #020623;
+  --scene: url('/print/klein.webp');
+  --sea: var(--scene);
+  caret-color: var(--flame);
+}
+:root[data-theme='klein-night'] {
+  color-scheme: dark;
+  --bg: #040811;
+  --paper: #0c1120;
+  --ink: #f3f4f7;
+  --rail: #080d1e;
+  --muted: #abb4ca;
+  --border: #273048;
+  --control: #6d7c9d;
+  --soft: #122859;
+  --accent: #89adff;
+  --accent-ink: #98baff;
+  --accent-hover: #bfd3ff;
+  --accent-text: #021338;
+  --good: #79e0c2;
+  --mint: #0a3836;
+  --warn: #ff995f;
+  --sun: #421e12;
+  --bad: #ff97ac;
+  --flame: var(--fire);
+  --flame-hover: #ff8853;
+  --flame-text: #130701;
+  --focus: #ffac7b;
+  --focus-bg: #51270f;
+  --glass: rgb(12 17 32 / 54%);
+  --frost: rgb(12 17 32 / 84%);
+  --rim: #acbde747;
+  --shade: #01030db0;
+}
+:root[data-theme^='klein'] :is(.mast, .sidebar, .drawer .modal-inner) {
+  --ink: #f3f4f7;
+  --muted: #b6bfd7;
+  --sub: var(--muted);
+  --paper: #101a37;
+  --rail: #040718;
+  --border: #232c47;
+  --control: #8494bd;
+  --frost: rgb(4 7 24 / 88%);
+  --glass: var(--frost);
+  --rim: #acbde752;
+  --soft: #142e67;
+  --accent: #3468f8;
+  --accent-text: #fff;
+  --accent-ink: #f4f7ff;
+  --focus: #ffb384;
+  --focus-bg: #663119;
+  --flame: var(--fire);
+  --flame-hover: #ff8853;
+  --flame-text: #130701;
+  color: var(--ink);
+}
+:root[data-theme^='klein'] .mast::before {
+  background-size: 100% 134%;
+  background-position: center bottom;
+}
+:root[data-theme^='klein'] .brand img {
+  filter: hue-rotate(60deg) saturate(3) brightness(1.15);
+}
+:root[data-theme^='klein'] .nav-link[aria-current] {
+  background: #001d6d;
+  --muted: #ccdbff;
+}
+:root[data-theme^='klein'] .sidebar[data-compact='true'] .nav-link[aria-current] {
+  background: var(--accent);
+}
+:root[data-theme^='klein'] .profile-button .avatar {
+  background: #112963;
+  color: var(--ink);
+}
+:root[data-theme^='klein'] :is(.btn.primary, .tc-export) {
+  --accent: var(--flame);
+  --accent-text: var(--flame-text);
+  --accent-hover: var(--flame-hover);
+}
+:root[data-theme^='klein'] :is(button, a, summary):focus-visible {
+  --focus-bg: var(--focus);
+  --ink: var(--paper);
+  --muted: var(--paper);
+}
+:root[data-theme='klein-night'] .segments {
+  --accent: #3468f8;
+  --accent-text: #fff;
+}
+:root[data-theme='klein-night'] :is(.references, .page-title) {
+  --frost: rgb(12 17 32 / 65%);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media not ((prefers-reduced-transparency: reduce) or (update: slow)) {
+    :root[data-theme='klein-night'][data-surface='glass'] .write-layout > .manuscript[data-focus='false'] {
+      background: linear-gradient(var(--glass), var(--paper) 68px);
+      border-color: var(--rim);
+    }
+    :root[data-theme='klein-night'][data-surface='glass']
+      .write-layout
+      > .manuscript[data-focus='false']
+      .sheet-head {
+      border-radius: var(--rad) var(--rad) 0 0;
+      -webkit-backdrop-filter: blur(18px) saturate(125%);
+      backdrop-filter: blur(18px) saturate(125%);
+    }
+  }
+}
+:root[data-theme^='klein'] .type-sample span:first-child {
+  background: #043abc;
+  color: #f3f4f7;
+}
+:root[data-theme^='klein'] .type-sample span:last-child {
+  background: var(--fire);
+  color: #040718;
+}
+.theme-picker button .klein-swatch {
+  background: #174ef1;
+  border: 3px solid #fd6326;
+  border-inline-start-color: #040718;
+}
+@media (max-width: 740px) {
+  :root[data-theme^='klein'] .mast::before {
+    background-image:
+      linear-gradient(90deg, var(--sky), rgb(2 6 35 / 58%) 30%, transparent 55%), var(--scene);
+    background-size:
+      100% 100%,
+      max(100%, 575px) 100%;
+    background-position:
+      center,
+      45% center;
+  }
+}

@@ -144,6 +144,7 @@
   background: var(--paper);
 }
 .theme-picker button .folio-swatch {
+  background: #bc1351;
   border: 3px solid #ffb4ce;
   border-inline-start-color: #5e0e32;
 }

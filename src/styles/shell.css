@@ -164,11 +164,43 @@
 }
 .theme-picker {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
+  container-type: inline-size;
 }
 .theme-picker button {
   border: 1px solid var(--border);
+  gap: 7px;
+  padding-inline: 9px;
+  font-size: 14px;
+}
+.theme-picker button svg {
+  margin-left: auto;
+}
+.theme-picker button .opening-swatch {
+  background: #075c53;
+  border: 3px solid #96e1c7;
+  border-inline-start-color: #133f3a;
+}
+@container (max-width: 449px) {
+  .theme-picker button {
+    position: relative;
+    flex-direction: column;
+    padding: 10px 2px;
+    gap: 5px;
+    line-height: 1.4;
+    text-wrap: balance;
+  }
+  .theme-picker button svg {
+    position: absolute;
+    top: 6px;
+    right: 5px;
+  }
+}
+@container (max-width: 275px) {
+  .theme-picker button:lang(en) {
+    font-size: 13px;
+  }
 }
 .theme-picker button[aria-pressed='true'] {
   color: var(--accent);
