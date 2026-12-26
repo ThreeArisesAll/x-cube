@@ -1,3 +1,4 @@
+import { ThemeButton } from '../components/Appearance'
 import { useWorkspace, useSaveStatus } from '../editorState'
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
@@ -285,6 +286,7 @@ export default function TextEditor() {
           <Redo2 />
         </button>
         <div className="grow" />
+        <ThemeButton />
         <button className="tc-ratio" onClick={() => toggle('ratio')}>
           <PanelTop size={14} />
           <span>{ratios[ratio][0]}</span>

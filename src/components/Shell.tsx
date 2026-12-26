@@ -103,8 +103,7 @@ export function Topbar({
   const loc = useLocation()
   const [modal, open] = useState<Overlay>(null)
   const [small, collapse] = useLocal('collapsed', false)
-  const display = useDisplay()
-  const dark = display.theme === 'night'
+  const { dark, setDark } = useDisplay()
   const page = currentDestination(section, loc)
   useEffect(() => {
     open(null)
@@ -186,12 +185,7 @@ export function Topbar({
                 </div>
               </>
             )}
-            <button
-              className="mast-trigger"
-              onClick={() => display.setTheme(dark ? 'light' : 'night')}
-              title={mode}
-              aria-label={mode}
-            >
+            <button className="mast-trigger" onClick={() => setDark(!dark)} title={mode} aria-label={mode}>
               {dark ? <Sun size={18} /> : <Moon size={18} />}
             </button>
             {!guest && (

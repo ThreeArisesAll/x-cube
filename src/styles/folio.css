@@ -1,0 +1,159 @@
+:root[data-theme^='folio'] {
+  --bg: #f6e9ec;
+  --paper: #fffdfa;
+  --ink: #39162a;
+  --rail: #f2dce4;
+  --muted: #735865;
+  --border: #e4cdd6;
+  --control: #916777;
+  --soft: #ffe1ec;
+  --accent: #ac0e49;
+  --accent-ink: #941044;
+  --accent-hover: #790b36;
+  --accent-text: #fffafc;
+  --good: #075c4b;
+  --mint: #cbf1df;
+  --warn: #8b4014;
+  --sun: #ffead4;
+  --bad: #84113d;
+  --info: var(--good);
+  --blue: var(--mint);
+  --fire: #c21552;
+  --focus: #721134;
+  --focus-bg: #ffe377;
+  --glass: rgb(255 240 245 / 82%);
+  --frost: rgb(255 246 249 / 89%);
+  --rim: #ffffffbc;
+  --shade: #33051e73;
+  --sky: #5e0e32;
+  --scene: url('/print/folio.svg');
+  --sea: var(--scene);
+  --plum: #370d24;
+  --petal: #ffbed2;
+  --floral-ink: #fff8f3;
+  caret-color: var(--accent);
+}
+:root[data-theme='folio-night'] {
+  color-scheme: dark;
+  --bg: #1e1019;
+  --paper: #301c28;
+  --ink: #fff2f2;
+  --rail: #38202e;
+  --muted: #d3b7c3;
+  --border: #5b394b;
+  --control: #b48da2;
+  --soft: #522139;
+  --accent: #ffaac9;
+  --accent-ink: #ffb0ce;
+  --accent-hover: #ffd2e2;
+  --accent-text: #450c24;
+  --good: #95e6c9;
+  --mint: #123f36;
+  --warn: #ffc08e;
+  --sun: #522d21;
+  --bad: #ffadc1;
+  --fire: #ff8fb5;
+  --focus: #ffe09c;
+  --focus-bg: #663a1f;
+  --glass: rgb(51 26 40 / 85%);
+  --frost: rgb(51 29 43 / 91%);
+  --rim: #fdb1c442;
+  --shade: #10030b96;
+  --sky: #430c26;
+  --plum: #230919;
+}
+:root[data-theme^='folio'] .mast {
+  color: var(--floral-ink);
+  --frost: rgb(55 13 36 / 89%);
+  --glass: var(--frost);
+}
+:root[data-theme^='folio'] .mast::before {
+  background-size: 67% auto;
+  background-position: right 20%;
+}
+:root[data-theme='folio-night'] .mast::before {
+  background-color: #5e1036;
+  filter: brightness(0.72) saturate(0.81);
+}
+:root[data-theme^='folio'] :is(.top-actions, .drawer-toggle) {
+  --paper: var(--plum);
+  --rim: #ffe0ea6b;
+  --soft: #782348;
+  --accent-ink: #fff8f2;
+  --accent: var(--petal);
+  --accent-text: #450c24;
+  --muted: #ffe4ef;
+  --sub: #d5a5b9;
+  --fire: #ff97b2;
+}
+:root[data-theme^='folio'] :is(.sidebar, .drawer .modal-inner) {
+  --rail: var(--plum);
+  --paper: #682340;
+  --muted: #eecedc;
+  --accent-ink: var(--floral-ink);
+  --accent: var(--petal);
+  --accent-hover: #ffe2ec;
+  --accent-text: #450c24;
+  --control: #db9fb7;
+  --frost: rgb(55 13 36 / 96%);
+  background-color: var(--plum);
+  color: var(--floral-ink);
+  border-color: #ffffff26;
+}
+:root[data-theme^='folio'] .new-draft {
+  --accent: #cc225e;
+  --accent-text: var(--floral-ink);
+  --accent-hover: #b5154c;
+}
+:root[data-theme^='folio'] .brand {
+  color: var(--floral-ink);
+}
+:root[data-theme^='folio'] .nav-link[aria-current] {
+  color: #450c24;
+  background: var(--petal);
+  --muted: #581331;
+  --fire: #9b1041;
+}
+:root[data-theme^='folio'] .profile-button .avatar {
+  background: #90224c;
+  color: var(--floral-ink);
+}
+:root[data-theme^='folio'] .type-sample span:first-child {
+  background: var(--plum);
+  color: var(--petal);
+}
+:root[data-theme^='folio'] .type-sample span:last-child {
+  background: var(--petal);
+  color: var(--plum);
+}
+:root[data-theme^='folio'] .desk-references .source-picker .field > span:first-child {
+  color: var(--good);
+}
+:root[data-theme^='folio'] .version-compare .tag.good {
+  background: var(--good);
+  color: var(--bg);
+}
+:root[data-theme='folio'] .version-compare del {
+  background: #ffdae4;
+}
+:root[data-theme='folio'] .version-compare ins {
+  color: #045244;
+}
+:root[data-theme^='folio'] .version-grid,
+:root[data-theme^='folio'] .version-one {
+  background: var(--paper);
+}
+.theme-picker button .folio-swatch {
+  border: 3px solid #ffb4ce;
+  border-inline-start-color: #5e0e32;
+}
+.theme-button {
+  min-width: 32px;
+  min-height: 32px;
+}
+@media (max-width: 740px) {
+  :root[data-theme^='folio'] .mast::before {
+    background-size: max(67%, 470px) auto;
+    background-position: calc(38vw - 35px) top;
+  }
+}

@@ -1,0 +1,156 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 810 306">
+  <defs>
+    <ellipse id="p0" rx="50" ry="125" cy="-135"/>
+    <ellipse id="p1" rx="60" ry="110" cy="-120"/>
+    <ellipse id="p2" rx="62" ry="103" cy="-113"/>
+    <ellipse id="p3" rx="50" ry="90" cy="-100"/>
+  </defs>
+  <g transform="translate(693 261) scale(1.72) rotate(10)" stroke="#ffb3c7" stroke-width=".7">
+    <g transform="rotate(0)" fill="#ec266a">
+      <use href="#p0" transform="rotate(0.00000)"/>
+      <use href="#p0" transform="rotate(32.72727)"/>
+      <use href="#p0" transform="rotate(65.45455)"/>
+      <use href="#p0" transform="rotate(98.18182)"/>
+      <use href="#p0" transform="rotate(130.90909)"/>
+      <use href="#p0" transform="rotate(163.63636)"/>
+      <use href="#p0" transform="rotate(196.36364)"/>
+      <use href="#p0" transform="rotate(229.09091)"/>
+      <use href="#p0" transform="rotate(261.81818)"/>
+      <use href="#p0" transform="rotate(294.54545)"/>
+      <use href="#p0" transform="rotate(327.27273)"/>
+    </g>
+    <g transform="rotate(15)" fill="none">
+      <use href="#p1" transform="rotate(0.00000)"/>
+      <use href="#p1" transform="rotate(16.36364)"/>
+      <use href="#p1" transform="rotate(32.72727)"/>
+      <use href="#p1" transform="rotate(49.09091)"/>
+      <use href="#p1" transform="rotate(65.45455)"/>
+      <use href="#p1" transform="rotate(81.81818)"/>
+      <use href="#p1" transform="rotate(98.18182)"/>
+      <use href="#p1" transform="rotate(114.54545)"/>
+      <use href="#p1" transform="rotate(130.90909)"/>
+      <use href="#p1" transform="rotate(147.27273)"/>
+      <use href="#p1" transform="rotate(163.63636)"/>
+      <use href="#p1" transform="rotate(180.00000)"/>
+      <use href="#p1" transform="rotate(196.36364)"/>
+      <use href="#p1" transform="rotate(212.72727)"/>
+      <use href="#p1" transform="rotate(229.09091)"/>
+      <use href="#p1" transform="rotate(245.45455)"/>
+      <use href="#p1" transform="rotate(261.81818)"/>
+      <use href="#p1" transform="rotate(278.18182)"/>
+      <use href="#p1" transform="rotate(294.54545)"/>
+      <use href="#p1" transform="rotate(310.90909)"/>
+      <use href="#p1" transform="rotate(327.27273)"/>
+      <use href="#p1" transform="rotate(343.63636)"/>
+    </g>
+    <g transform="rotate(7)" fill="none">
+      <use href="#p2" transform="rotate(0.00000)"/>
+      <use href="#p2" transform="rotate(16.36364)"/>
+      <use href="#p2" transform="rotate(32.72727)"/>
+      <use href="#p2" transform="rotate(49.09091)"/>
+      <use href="#p2" transform="rotate(65.45455)"/>
+      <use href="#p2" transform="rotate(81.81818)"/>
+      <use href="#p2" transform="rotate(98.18182)"/>
+      <use href="#p2" transform="rotate(114.54545)"/>
+      <use href="#p2" transform="rotate(130.90909)"/>
+      <use href="#p2" transform="rotate(147.27273)"/>
+      <use href="#p2" transform="rotate(163.63636)"/>
+      <use href="#p2" transform="rotate(180.00000)"/>
+      <use href="#p2" transform="rotate(196.36364)"/>
+      <use href="#p2" transform="rotate(212.72727)"/>
+      <use href="#p2" transform="rotate(229.09091)"/>
+      <use href="#p2" transform="rotate(245.45455)"/>
+      <use href="#p2" transform="rotate(261.81818)"/>
+      <use href="#p2" transform="rotate(278.18182)"/>
+      <use href="#p2" transform="rotate(294.54545)"/>
+      <use href="#p2" transform="rotate(310.90909)"/>
+      <use href="#p2" transform="rotate(327.27273)"/>
+      <use href="#p2" transform="rotate(343.63636)"/>
+    </g>
+    <g transform="rotate(0)" fill="none">
+      <use href="#p3" transform="rotate(0.00000)"/>
+      <use href="#p3" transform="rotate(32.72727)"/>
+      <use href="#p3" transform="rotate(65.45455)"/>
+      <use href="#p3" transform="rotate(98.18182)"/>
+      <use href="#p3" transform="rotate(130.90909)"/>
+      <use href="#p3" transform="rotate(163.63636)"/>
+      <use href="#p3" transform="rotate(196.36364)"/>
+      <use href="#p3" transform="rotate(229.09091)"/>
+      <use href="#p3" transform="rotate(261.81818)"/>
+      <use href="#p3" transform="rotate(294.54545)"/>
+      <use href="#p3" transform="rotate(327.27273)"/>
+    </g>
+    <circle r="12" fill="#ffb3c7" stroke="none"/>
+  </g>
+  <g transform="translate(260 -34) scale(0.8) rotate(18)" stroke="#ff7ba4" stroke-width=".7">
+    <g transform="rotate(0)" fill="#ad164d">
+      <use href="#p0" transform="rotate(0.00000)"/>
+      <use href="#p0" transform="rotate(36.00000)"/>
+      <use href="#p0" transform="rotate(72.00000)"/>
+      <use href="#p0" transform="rotate(108.00000)"/>
+      <use href="#p0" transform="rotate(144.00000)"/>
+      <use href="#p0" transform="rotate(180.00000)"/>
+      <use href="#p0" transform="rotate(216.00000)"/>
+      <use href="#p0" transform="rotate(252.00000)"/>
+      <use href="#p0" transform="rotate(288.00000)"/>
+      <use href="#p0" transform="rotate(324.00000)"/>
+    </g>
+    <g transform="rotate(15)" fill="none">
+      <use href="#p1" transform="rotate(0.00000)"/>
+      <use href="#p1" transform="rotate(18.00000)"/>
+      <use href="#p1" transform="rotate(36.00000)"/>
+      <use href="#p1" transform="rotate(54.00000)"/>
+      <use href="#p1" transform="rotate(72.00000)"/>
+      <use href="#p1" transform="rotate(90.00000)"/>
+      <use href="#p1" transform="rotate(108.00000)"/>
+      <use href="#p1" transform="rotate(126.00000)"/>
+      <use href="#p1" transform="rotate(144.00000)"/>
+      <use href="#p1" transform="rotate(162.00000)"/>
+      <use href="#p1" transform="rotate(180.00000)"/>
+      <use href="#p1" transform="rotate(198.00000)"/>
+      <use href="#p1" transform="rotate(216.00000)"/>
+      <use href="#p1" transform="rotate(234.00000)"/>
+      <use href="#p1" transform="rotate(252.00000)"/>
+      <use href="#p1" transform="rotate(270.00000)"/>
+      <use href="#p1" transform="rotate(288.00000)"/>
+      <use href="#p1" transform="rotate(306.00000)"/>
+      <use href="#p1" transform="rotate(324.00000)"/>
+      <use href="#p1" transform="rotate(342.00000)"/>
+    </g>
+    <g transform="rotate(7)" fill="none">
+      <use href="#p2" transform="rotate(0.00000)"/>
+      <use href="#p2" transform="rotate(18.00000)"/>
+      <use href="#p2" transform="rotate(36.00000)"/>
+      <use href="#p2" transform="rotate(54.00000)"/>
+      <use href="#p2" transform="rotate(72.00000)"/>
+      <use href="#p2" transform="rotate(90.00000)"/>
+      <use href="#p2" transform="rotate(108.00000)"/>
+      <use href="#p2" transform="rotate(126.00000)"/>
+      <use href="#p2" transform="rotate(144.00000)"/>
+      <use href="#p2" transform="rotate(162.00000)"/>
+      <use href="#p2" transform="rotate(180.00000)"/>
+      <use href="#p2" transform="rotate(198.00000)"/>
+      <use href="#p2" transform="rotate(216.00000)"/>
+      <use href="#p2" transform="rotate(234.00000)"/>
+      <use href="#p2" transform="rotate(252.00000)"/>
+      <use href="#p2" transform="rotate(270.00000)"/>
+      <use href="#p2" transform="rotate(288.00000)"/>
+      <use href="#p2" transform="rotate(306.00000)"/>
+      <use href="#p2" transform="rotate(324.00000)"/>
+      <use href="#p2" transform="rotate(342.00000)"/>
+    </g>
+    <g transform="rotate(0)" fill="none">
+      <use href="#p3" transform="rotate(0.00000)"/>
+      <use href="#p3" transform="rotate(36.00000)"/>
+      <use href="#p3" transform="rotate(72.00000)"/>
+      <use href="#p3" transform="rotate(108.00000)"/>
+      <use href="#p3" transform="rotate(144.00000)"/>
+      <use href="#p3" transform="rotate(180.00000)"/>
+      <use href="#p3" transform="rotate(216.00000)"/>
+      <use href="#p3" transform="rotate(252.00000)"/>
+      <use href="#p3" transform="rotate(288.00000)"/>
+      <use href="#p3" transform="rotate(324.00000)"/>
+    </g>
+    <circle r="12" fill="#ff7ba4" stroke="none"/>
+  </g>
+</svg>

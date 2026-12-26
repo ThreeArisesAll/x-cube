@@ -28,8 +28,8 @@
   display: contents;
 }
 .version-compare ins {
-  background: var(--soft);
-  color: var(--accent-ink);
+  background: var(--mint);
+  color: var(--good);
   text-decoration: underline;
   text-underline-offset: 4px;
 }

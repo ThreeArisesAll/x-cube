@@ -1,3 +1,4 @@
+import { ThemeButton } from '../components/Appearance'
 import { useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { A, t, useTitle } from '../core'
@@ -17,9 +18,12 @@ export default function TemplateWall() {
         <A className="link" to={entry ? '/textcard/templates/' : studioToolsUrl}>
           ← {entry ? t('模板墙') : t('创作工具')}
         </A>
-        <A to="/textcard/editor/" className="btn primary">
-          {t('打开编辑器')}
-        </A>
+        <div className="line">
+          <ThemeButton />
+          <A to="/textcard/editor/" className="btn primary">
+            {t('打开编辑器')}
+          </A>
+        </div>
       </div>
       {entry ? (
         <div className="cols-2">

@@ -3,6 +3,7 @@ import { Check, Eye, Maximize2, Minimize2, PenLine, Undo2, NotebookPen, Clock3 }
 import { postLength } from '../../shared/thread'
 import { lang, t } from '../core'
 import { Button } from '../components/ui'
+import { ThemeButton } from '../components/Appearance'
 import { ArticleTools } from './ArticleTools'
 import { markdownHTML, themes } from '../tools/markdown'
 import './manuscript.css'
@@ -120,6 +121,7 @@ export function Manuscript({
       <div className="between sheet-head">
         {format}
         <div className="line sheet-controls">
+          {focus && <ThemeButton />}
           {controls}
           <Button
             tone="ghost"
