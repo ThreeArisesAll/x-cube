@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom'
 import {
   ArrowRight,
   ChevronRight,
+  CornerDownLeft,
   Feather,
   LayoutGrid,
   PanelLeftClose,
@@ -45,7 +46,7 @@ function move(event: KeyboardEvent<HTMLElement>) {
   if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key)) return
   if (event.target instanceof HTMLInputElement && key !== 'ArrowDown') return
   const items = Array.from(
-    event.currentTarget.querySelectorAll<HTMLElement>('a,button:not(:disabled)'),
+    event.currentTarget.querySelectorAll<HTMLElement>('input[type="search"],a,button:not(:disabled)'),
   ).filter((el) => el.getClientRects().length > 0)
   if (!items.length) return
   event.preventDefault()
@@ -72,6 +73,7 @@ export function SectionNav({
   const { w } = useApp()
   const other = section === 'account' ? 'studio' : 'account'
   const OtherIcon = other === 'studio' ? Feather : LayoutGrid
+  const toggleLabel = t(collapsed ? '展开导航' : '收起导航')
   function link({ id, to, label, icon: Icon }: Destination) {
     const title = t(id === 'write' ? '写作台' : label)
     const count =
@@ -99,21 +101,15 @@ export function SectionNav({
     <nav className="section-nav" aria-label={t('主导航')} onKeyDown={move}>
       {collapse && (
         <div className="nav-brand">
-          {collapsed ? (
-            <button className="icon" aria-label={t('展开导航')} title={t('展开导航')} onClick={collapse}>
-              <PanelLeftOpen size={22} />
-            </button>
-          ) : (
-            <>
-              <A to="/studio" className="brand">
-                <img src="/mark.svg" alt="" width={34} height={34} />
-                {t('X 工坊')}
-              </A>
-              <button className="icon" title={t('收起导航')} aria-label={t('收起导航')} onClick={collapse}>
-                <PanelLeftClose size={17} />
-              </button>
-            </>
+          {!collapsed && (
+            <A to="/studio" className="brand">
+              <img src="/mark.svg" alt="" width={34} height={34} />
+              {t('X 工坊')}
+            </A>
           )}
+          <button className="icon" title={toggleLabel} aria-label={toggleLabel} onClick={collapse}>
+            {collapsed ? <PanelLeftOpen size={22} /> : <PanelLeftClose size={17} />}
+          </button>
         </div>
       )}
       <NewDraft />
@@ -146,10 +142,13 @@ export function SectionNav({
 
 const pages = [
   ...(['studio', 'account'] as const).flatMap((s) =>
-    navigationGroups(s).flatMap((g) => g.links.map((p) => [p.label, p.to])),
+    navigationGroups(s).flatMap((g) =>
+      g.links.map((p) =>
+        p === navigation[s].direct[0] ? [navigation[s].title, p.to, p.label] : [p.label, p.to],
+      ),
+    ),
   ),
   ...toolSections.flatMap((g) => g.tools.map(([label, , , to]) => [label, to])),
-  ['写作台', '/studio'],
   ['创作库', '/studio?tab=ideas#library'],
   ['日历', '/studio?tab=calendar'],
   ['创作实验', '/studio?tab=trials'],
@@ -169,9 +168,11 @@ export function QuickSearch({ close }: { close: () => void }) {
   const sheets = useOpenSheets()
   const term = query.trim().toLowerCase()
   const filter = (s: string) => s.toLowerCase().includes(term)
+  const pageTerm = term.replace(/\s/g, '')
+  const matchesPage = (s: string) => s.toLowerCase().replace(/\s/g, '').includes(pageTerm)
   const results = [
     ...sheets
-      .filter((s) => filter(s.title))
+      .filter((s) => filter(s.title || t('未命名草稿')))
       .slice(0, 8)
       .map((s) => [s.title || t('未命名草稿'), t('编辑中'), s.to]),
     ...w.drafts
@@ -184,20 +185,23 @@ export function QuickSearch({ close }: { close: () => void }) {
       .slice(0, 10)
       .map((i) => [i.title, t(i.kind), '/studio?idea=' + i.id]),
     ...pages
-      .filter(([name]) => filter(t(name)) || filter(name))
+      .filter(([name, , alias]) =>
+        [name, alias].some((label) => label && (matchesPage(label) || matchesPage(t(label)))),
+      )
       .map(([name, to]) => [t(name), t('页面'), to]),
   ]
   return (
-    <Modal title="搜索与跳转" close={close}>
+    <Modal className="quick-search" title="搜索与跳转" close={close}>
       <div
         className="stack"
         onKeyDown={(e) => {
-          if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
+          if (e.nativeEvent.isComposing) return
+          if (e.key === 'Escape') {
             e.preventDefault()
             close()
             return
           }
-          if (e.key === 'Enter' && e.target instanceof HTMLInputElement && !e.nativeEvent.isComposing) {
+          if (e.key === 'Enter' && e.target instanceof HTMLInputElement) {
             e.preventDefault()
             e.currentTarget.querySelector('a')?.click()
           } else move(e)
@@ -214,15 +218,19 @@ export function QuickSearch({ close }: { close: () => void }) {
             onChange={(e) => set(e.target.value)}
           />
         </label>
-        <div className="quick-results">
+        <div className="quick-results" key={term}>
           {results.map(([name, kind, to], i) => (
             <A key={to + i} to={to} className="line" onClick={close}>
               <span className="grow ellipsis">{name}</span>
               <small>{kind}</small>
-              <ArrowRight size={16} />
+              {i === 0 ? <CornerDownLeft size={16} /> : <ArrowRight size={16} />}
             </A>
           ))}
-          {!results.length && <div className="empty">{t('没有匹配结果，请更换关键词。')}</div>}
+          {!results.length && (
+            <div className="empty" role="status">
+              {t('没有匹配结果，请更换关键词。')}
+            </div>
+          )}
         </div>
       </div>
     </Modal>

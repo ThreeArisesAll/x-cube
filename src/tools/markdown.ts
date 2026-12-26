@@ -12,15 +12,21 @@ export const themes = [
 ]
 const md = new MarkdownIt({ html: false, breaks: true, linkify: true, typographer: false })
 const escape = (s: string) => md.utils.escapeHtml(s)
+export function manuscriptHTML(text: string, title: string) {
+  return markdownHTML(text, title, '', null, false, true)
+}
 export function markdownHTML(
   text: string,
   title: string,
   author: string,
-  theme: string,
+  theme: string | null,
   wechat = false,
   localOnly = false,
 ) {
-  const [, bg, fg, color, soft, font] = themes.find((t) => t[0] === theme) || themes[0]
+  const manuscript = theme === null
+  const [, bg, fg, color, soft, font] = manuscript
+    ? ['', 'var(--paper)', 'var(--ink)', 'var(--accent-ink)', 'var(--soft)', 'var(--book)']
+    : themes.find((t) => t[0] === theme) || themes[0]
   const renderer = localOnly
     ? new MarkdownIt({ html: false, breaks: true, linkify: true }).disable('image')
     : md
@@ -36,11 +42,14 @@ export function markdownHTML(
       root.querySelector('h1') ? 'afterend' : 'afterbegin',
       '<p data-by="true">' + escape(author) + '</p>',
     )
+  const titleSize = manuscript ? 'var(--title-size)' : wechat ? '25px' : '32px'
+  const headingSize = manuscript ? 'min(1.5rem, var(--title-size))' : wechat ? '19px' : '23px'
+  const copySize = manuscript ? 'inherit' : wechat ? '16px' : '17px'
   const styles: Record<string, string> = {
-    h1: `font-size:${wechat ? 25 : 32}px;font-weight:750;color:${fg};font-family:${font};line-height:1.42;margin:0 0 18px;letter-spacing:-.02em;${theme === '瑞士极简' ? 'border-top:5px solid ' + color + ';padding-top:14px;' : ''}`,
-    h2: `font-size:${wechat ? 19 : 23}px;font-weight:700;color:${color};font-family:${font};line-height:1.55;margin:25px 0 13px;border-left:4px solid ${color};padding-left:12px;`,
+    h1: `font-size:${titleSize};font-weight:750;color:${fg};font-family:${font};line-height:1.42;margin:0 0 18px;letter-spacing:-.02em;${theme === '瑞士极简' ? 'border-top:5px solid ' + color + ';padding-top:14px;' : ''}`,
+    h2: `font-size:${headingSize};font-weight:700;color:${color};font-family:${font};line-height:1.55;margin:25px 0 13px;border-left:4px solid ${color};padding-left:12px;`,
     h3: `font-size:18px;margin:22px 0 10px;color:${fg};font-weight:650;`,
-    p: `margin:0 0 16px;line-height:1.85;font-size:${wechat ? 16 : 17}px;${theme === '便当网格' ? 'background:#fff;border-radius:10px;padding:13px;' : ''}`,
+    p: `margin:0 0 16px;line-height:1.85;font-size:${copySize};${theme === '便当网格' ? 'background:#fff;border-radius:10px;padding:13px;' : ''}`,
     strong: `font-weight:700;color:${color};`,
     em: `color:${color};font-style:italic;`,
     a: `color:${color};text-decoration:underline;overflow-wrap:anywhere;`,
@@ -102,6 +111,7 @@ export function markdownHTML(
       span.appendChild(node)
     }
   }
+  if (manuscript) return root.innerHTML
   return `<section style="padding:${wechat ? '12px 8px' : '38px 35px'};background:${bg};color:${fg};font-family:${font};font-size:${wechat ? 16 : 17}px;line-height:1.85;overflow-wrap:anywhere;word-break:break-word;">${root.innerHTML}</section>`
 }
 export function divideArticle(node: HTMLElement, height: number) {

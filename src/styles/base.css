@@ -813,6 +813,9 @@ small,
 .empty strong {
   color: var(--ink);
 }
+.empty > .actions {
+  justify-content: center;
+}
 dialog {
   padding: 0;
   color: var(--ink);
@@ -845,6 +848,12 @@ body:has(dialog[open]) {
 .modal-inner > header h2 {
   font-size: 18px;
   flex: 1;
+}
+.modal-inner > header > .icon {
+  width: 40px;
+  height: 40px;
+  margin: -7px;
+  border-radius: var(--btn-rad);
 }
 .notices {
   position: fixed;

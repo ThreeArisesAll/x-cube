@@ -9,6 +9,7 @@ import {
   A,
   t,
   useApp,
+  workspaceName,
   request,
   useJob,
   useQuery,
@@ -891,15 +892,17 @@ function Trends() {
 export default function Account() {
   const { id: tab, label } = activePage('account', useLocation())
   const { w } = useApp()
+  const name = workspaceName(w.me)
+  const identity = w.me.browserOnly ? t('本机工作区') : '@' + w.me.handle
   return (
     <>
       <Header
         title={tab === 'overview' ? '我的 X' : label}
         sub={
           ['overview', 'brief', 'trend'].includes(tab) ? (
-            <span className="line">
-              <b>{w.me.name}</b>
-              <Tag tone="plain">{w.me.browserOnly ? t('本机工作区') : '@' + w.me.handle}</Tag>
+            <span className="line wrap">
+              <b>{name}</b>
+              {name !== identity && <Tag tone="plain">{identity}</Tag>}
               {!w.me.browserOnly && t(w.me.field)}
             </span>
           ) : undefined

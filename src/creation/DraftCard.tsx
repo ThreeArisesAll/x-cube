@@ -78,9 +78,15 @@ function DraftBody({ draft: d, annotate }: { draft: Draft; annotate: () => void 
           {d.selected && <Tag tone="good">已选</Tag>}
           <span className="subtle small">{relative(d.updated)}</span>
         </div>
-        <span className="small muted">
-          {story ? 'X Article' : thread ? d.parts!.length + ' ' + t('条串推') : postLength(text) + ' / 280'}
-        </span>
+        {(!story || d.mode !== 'X 长文') && (
+          <span className="small muted">
+            {story
+              ? t('X 长文')
+              : thread
+                ? d.parts!.length + ' ' + t('条串推')
+                : postLength(text) + ' / 280'}
+          </span>
+        )}
       </div>
       {story && mode !== 'edit' && <h3>{title}</h3>}
       {mode === 'edit' ? (

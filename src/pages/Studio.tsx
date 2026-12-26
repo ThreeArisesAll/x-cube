@@ -68,15 +68,14 @@ function Drafts() {
         </div>
       ) : (
         !!w.drafts.length && (
-          <div className="between glass taskbar">
+          <div className="glass taskbar draft-filters">
             <Segments
+              label={t('草稿箱')}
               items={{ 全部: '全部', 草稿: '草稿', 已发布: '已发布', 归档: '归档' }}
               value={status}
               onChange={(s) => patch({ status: s })}
             />
             <input
-              className="draft-search"
-              style={{ maxWidth: 300 }}
               type="search"
               aria-label={t('搜索草稿')}
               placeholder={t('搜索草稿…')}

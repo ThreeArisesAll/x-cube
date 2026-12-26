@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useRef } from 'react'
+import { createContext, useContext, useState, useEffect, useLayoutEffect, useRef } from 'react'
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { feedName, jobTime, useCollection } from '../collection'
 import { useLocation } from 'react-router-dom'
@@ -345,7 +345,7 @@ export function Modal({
   className?: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const modal = ref.current!
     modal.showModal()
     modal.querySelector<HTMLElement>('[data-initial-focus]')?.focus({ preventScroll: true })

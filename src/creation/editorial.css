@@ -15,6 +15,9 @@
 .editorial-grid textarea {
   line-height: 1.7;
 }
+.editorial-grid textarea[rows='2'] {
+  min-height: 0;
+}
 .editorial-grid textarea::selection {
   background: var(--accent);
   color: var(--accent-text);

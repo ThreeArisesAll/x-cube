@@ -15,7 +15,7 @@ import {
   LockKeyhole,
   UsersRound,
 } from 'lucide-react'
-import { A, lang, t, useApp, useLocal, integer, OnRoute } from '../core'
+import { A, lang, t, useApp, useLocal, integer, OnRoute, workspaceName } from '../core'
 import { lastSnap } from '../../shared/analytics'
 import { same } from '../../shared/types'
 import { Avatar, Busy, HeadingSlot, Modal } from './ui'
@@ -25,17 +25,19 @@ import { currentDestination, type Section } from '../navigation'
 
 function ProfileMenu({ close }: { close: () => void }) {
   const { w, logout } = useApp()
+  const name = workspaceName(w.me)
   const snap = lastSnap(w.people.find((p) => same(p.handle, w.me.handle)))
   return (
     <Modal title="工作区管理" close={close}>
       <div className="stack-sm profile-menu">
         <div className="line identity">
-          <Avatar name={w.me.name} src={w.me.avatar} size={40} />
+          <Avatar name={name} src={w.me.avatar} size={40} />
           <div className="grow">
-            <b>{w.me.name}</b>
+            <b>{name}</b>
             <div className="small muted">{w.me.browserOnly ? t('仅保存在本机') : '@' + w.me.handle}</div>
             <small className="muted">
-              {t('粉丝')} {integer(snap?.followers)} · {w.me.field}
+              {!w.me.browserOnly && t('粉丝') + ' ' + integer(snap?.followers) + ' · '}
+              {t(w.me.field)}
             </small>
           </div>
         </div>
@@ -63,20 +65,21 @@ function ProfileMenu({ close }: { close: () => void }) {
 }
 function ProfileButton({ show, collapsed }: { show: () => void; collapsed: boolean }) {
   const { w } = useApp()
-  const name = t('账号菜单') + ' · ' + w.me.name
+  const name = workspaceName(w.me)
+  const label = t('账号菜单') + ' · ' + name
   return (
     <button
       className="profile-button"
-      title={name}
-      aria-label={collapsed ? name : undefined}
+      title={label}
+      aria-label={collapsed ? label : undefined}
       aria-description={t('账号菜单')}
       aria-haspopup="dialog"
       onClick={show}
     >
       <span aria-hidden="true">
-        <Avatar name={w.me.name} src={w.me.avatar} size={32} />
+        <Avatar name={name} src={w.me.avatar} size={32} />
       </span>
-      <span className="ellipsis">{w.me.name}</span>
+      <span className="ellipsis">{name}</span>
       <ChevronsUpDown size={16} />
     </button>
   )

@@ -112,6 +112,8 @@ export async function initLanguage() {
 }
 export const t = (s: string) =>
   lang === 'en' ? (Object.hasOwn(en, s) ? en[s] : s) : lang === 'zh-TW' ? convert(s) : s
+export const workspaceName = (me: Workshop['me']) =>
+  me.browserOnly && me.name === '本机工作区' ? t('本机工作区') : me.name
 export function message(key: string, ...values: (string | number)[]) {
   return t(key).replace(/\{(\d+)\}/g, (_, index) => String(values[Number(index)] ?? ''))
 }

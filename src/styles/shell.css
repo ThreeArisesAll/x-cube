@@ -1,3 +1,7 @@
+.shell,
+.guest-mast {
+  --mast-overlap: 52px;
+}
 .shell {
   --rail-width: 218px;
   --gutter: 36px;
@@ -37,15 +41,15 @@
 .mast::before {
   content: '';
   position: absolute;
-  inset: 0 0 -52px;
+  inset: 0 0 calc(-1 * var(--mast-overlap));
   background: var(--sky) var(--scene) 50% 54% / cover no-repeat;
   pointer-events: none;
 }
 .mast.studio-mast {
+  --mast-overlap: 68px;
   min-height: 190px;
 }
 .studio-mast::before {
-  bottom: -68px;
   background-position-y: 60%;
 }
 .mast.discovery-mast::before {
@@ -213,6 +217,17 @@
   flex: none;
   border-radius: 6px;
 }
+.quick-search {
+  margin-block-start: 12dvh;
+}
+.quick-search .modal-inner {
+  display: flex;
+  flex-direction: column;
+  max-height: 82dvh;
+}
+.quick-search .stack {
+  min-height: 0;
+}
 .quick-input {
   position: relative;
 }
@@ -225,17 +240,59 @@
 }
 .quick-input input[type='search'] {
   padding-left: 40px;
+  min-height: 44px;
 }
 .quick-results {
   display: grid;
   gap: 3px;
   max-height: 54dvh;
   overflow: auto;
+  overscroll-behavior: contain;
+}
+.quick-input:focus-within + .quick-results:not(:has(a:hover)) a:first-child {
+  background: var(--soft);
+  color: var(--accent-ink);
 }
 .quick-results a small {
   color: var(--muted);
+  flex: none;
+}
+.quick-results .empty {
+  padding-block: 32px;
+}
+@media (max-height: 560px) {
+  .quick-search {
+    margin-block-start: 5dvh;
+  }
+  .quick-search .modal-inner {
+    max-height: 90dvh;
+    padding-block: 14px;
+  }
+  .quick-search .modal-inner > header {
+    margin-bottom: 12px;
+  }
+}
+@media (max-width: 767px) {
+  .quick-input input[type='search'] {
+    font-size: 16px;
+  }
+  .quick-input input::placeholder {
+    font-size: 14px;
+  }
+}
+@media (max-width: 374px) {
+  .quick-input:lang(en) svg {
+    display: none;
+  }
+  .quick-input:lang(en) input[type='search'] {
+    padding-left: 12px;
+  }
 }
 
+.shell :is(.page-title, .rank-head, .taskbar) {
+  min-height: calc(2 * var(--mast-overlap));
+  align-content: center;
+}
 .shell .stack-lg > .page-title {
   margin-bottom: 0;
 }
@@ -408,6 +465,11 @@
 }
 @media (max-width: 740px) {
   .shell,
+  .guest-mast,
+  .mast.studio-mast {
+    --mast-overlap: 30px;
+  }
+  .shell,
   .guest-mast {
     --gutter: 14px;
   }
@@ -416,7 +478,6 @@
     min-height: 147px;
   }
   .mast::before {
-    bottom: -30px;
     background-position: 38% 45%;
   }
   .mast.studio-mast::before {
@@ -470,6 +531,11 @@
   }
   .shell .page-title {
     padding: 14px;
+  }
+}
+@media (max-width: 460px) {
+  .shell:has(.page-title > .subtitle + .side) {
+    --mast-overlap: 46px;
   }
 }
 @media (max-width: 449px) {

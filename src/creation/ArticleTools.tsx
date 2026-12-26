@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react'
 import { Bold, Heading2, Heading3, List, Quote, Table2 } from 'lucide-react'
 import { Button } from '../components/ui'
 import { useApp, t } from '../core'
-import { markdownHTML, themes } from '../tools/markdown'
+import { manuscriptHTML } from '../tools/markdown'
 
 const formats = [
   ['二级标题', Heading2, '## '],
@@ -30,10 +30,7 @@ export function ArticleTools({
 }) {
   const [preview, show] = useState(false)
   const { toast } = useApp()
-  const html = useMemo(
-    () => (preview ? markdownHTML(body, title, '', themes[0][0], false, true) : ''),
-    [title, body, preview],
-  )
+  const html = useMemo(() => (preview ? manuscriptHTML(body, title) : ''), [title, body, preview])
   function format(mark: string) {
     const node = input()
     if (!node) return
