@@ -16,31 +16,50 @@ import { postLength } from '../../shared/thread'
 import { Originality } from './Originality'
 import { TimeForm } from './Planner'
 import { CreationRecord } from './Record'
+import { Editorial } from './Editorial'
+import { articleTitle } from '../../shared/editorial'
 export function DraftCard({ draft: d }: { draft: Draft }) {
+  const [active, open] = useState(false)
+  return (
+    <>
+      <DraftBody key={d.updated} draft={d} annotate={() => open(true)} />
+      {active && <Editorial draft={d} close={() => open(false)} />}
+    </>
+  )
+}
+function DraftBody({ draft: d, annotate }: { draft: Draft; annotate: () => void }) {
   const { w, act } = useApp(),
     [q] = useQuery(),
     [text, set] = useState(d.text),
+    [title, rename] = useState(articleTitle(d)),
     [mode, open] = useState(
       q.get('draft') === d.id && q.get('register') && !d.url && !locked(d.delivery) ? 'publish' : '',
     ),
     [link, url] = useState(d.url || '')
   const { busy, run, error } = useJob()
   const frozen = locked(d.delivery)
+  const [assisted, setAssisted] = useState(false)
+  const count = d.annotations?.filter((c) => !c.resolved).length || 0
   const thread = !!d.parts && d.parts.length > 1
-  const story = d.derivation?.format === 'X 长文'
+  const story = articleTitle(d) !== undefined
   const posted = d.status === '已发布'
   const tracked = posted ? publishedPost(d, w.posts) : null
   const save = async (extra: object = {}, msg = '已保存') => {
     const result = await act(
       'draft',
-      { id: d.id, expected: d.updated, ...(mode === 'edit' ? { text } : {}), ...extra },
+      { id: d.id, expected: d.updated, ...(mode === 'edit' ? { text, title, assisted } : {}), ...extra },
       msg,
     )
     if (result !== undefined) open('')
   }
   const adapt = () =>
     run(async () => {
-      const { result } = await request<{ result: string }>('generate', { op: 'voice', text })
+      const { result } = await request<{ result: string }>('generate', {
+        op: 'voice',
+        text,
+        background: { facts: d.background?.facts },
+      })
+      setAssisted(true)
       set(result)
       open('edit')
     })
@@ -58,8 +77,26 @@ export function DraftCard({ draft: d }: { draft: Draft }) {
           {story ? 'X Article' : thread ? d.parts!.length + ' ' + t('条串推') : postLength(text) + ' / 280'}
         </span>
       </div>
+      {story &&
+        (mode === 'edit' ? (
+          <input
+            aria-label={t('长文标题')}
+            maxLength={160}
+            value={title}
+            onChange={(e) => rename(e.target.value)}
+          />
+        ) : (
+          <h3>{title}</h3>
+        ))}
       {mode === 'edit' ? (
         <textarea autoFocus value={text} rows={7} onChange={(e) => set(e.target.value)} />
+      ) : story && text.length > 500 ? (
+        <details>
+          <summary className="accent">
+            {t('展开长文')} · {text.length} {t('字')}
+          </summary>
+          <p className="pre mt">{text}</p>
+        </details>
       ) : (
         <p className="pre">{text}</p>
       )}
@@ -69,7 +106,7 @@ export function DraftCard({ draft: d }: { draft: Draft }) {
           <A className="link" to={'/drafts?draft=' + d.derivation.sourceId}>
             查看来源稿 →
           </A>
-          {d.derivation.title}
+          {!story && d.derivation.title}
         </div>
       )}
       {d.quote && (
@@ -134,6 +171,8 @@ export function DraftCard({ draft: d }: { draft: Draft }) {
                 size="sm"
                 onClick={() => {
                   set(d.text)
+                  rename(articleTitle(d))
+                  setAssisted(false)
                   open('')
                 }}
               >
@@ -150,6 +189,12 @@ export function DraftCard({ draft: d }: { draft: Draft }) {
           )}
           {mode !== 'edit' && (
             <>
+              {d.status === '草稿' && (
+                <Button size="sm" onClick={annotate}>
+                  {t('批注改稿')}
+                  {count ? ' · ' + count : ''}
+                </Button>
+              )}
               <CopyButton value={text} />
               {!thread && !story && (
                 <a
@@ -247,8 +292,10 @@ export function DraftCard({ draft: d }: { draft: Draft }) {
             restore={
               thread
                 ? undefined
-                : (value) => {
+                : (value, oldTitle) => {
                     set(value)
+                    rename(oldTitle ?? articleTitle(d))
+                    setAssisted(true)
                     open('edit')
                   }
             }

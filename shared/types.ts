@@ -70,6 +70,11 @@ export type Alert = {
   postIds?: string[]
 }
 export type Draft = {
+  articleTitle?: string
+  background?: import('./editorial').Background
+  annotations?: import('./editorial').Annotation[]
+  revisionUndo?: import('./editorial').RevisionUndo
+  edits?: import('./editorial').EditRecord[]
   derivation?: import('./formats').Derivation
   brief?: import('./creator').Brief
   selected?: string
@@ -152,6 +157,8 @@ export type VideoInfo = {
   imported?: boolean
   fromDraft?: string
   script?: string
+  narrated?: boolean
+  chapterStarts?: number[]
   id: string
   title: string
   ratio: string
@@ -293,7 +300,7 @@ export type Workshop = {
   keys: KeyInfo[]
   visits: { at: number; tool: string }[]
   dataAt: number
-  providers: { grok: boolean; video: boolean }
+  providers: { grok: boolean; video: boolean; transcription?: boolean; narration?: boolean }
   videos: VideoInfo[]
   origin: string
 }

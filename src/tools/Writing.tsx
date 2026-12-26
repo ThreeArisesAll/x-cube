@@ -252,7 +252,11 @@ function TextTool() {
                     <Button
                       size="sm"
                       onClick={() =>
-                        act('draft', { id: draft.id, expected: draft.updated, text: out }, '已更新原草稿')
+                        act(
+                          'draft',
+                          { id: draft.id, expected: draft.updated, text: out, assisted: true },
+                          '已更新原草稿',
+                        )
                       }
                     >
                       {t('更新原草稿')}

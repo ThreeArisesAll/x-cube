@@ -33,6 +33,21 @@ const review = z.record(z.string(), z.object({ title: z.string(), text: z.string
 const history = z.array(
   z.object({ before: z.string(), after: z.string(), at: z.number(), style: z.string() }),
 )
+const noteProject = z.object({
+  title: z.string().max(180),
+  body: z.string().max(30000),
+  topics: z.string().max(500),
+  theme: z.string().max(100),
+  sourceVersion: z.number().int(),
+  slides: z
+    .array(
+      z.union([
+        z.object({ heading: z.string().max(64), text: z.string().max(400) }),
+        z.object({ image: z.string().regex(/^[a-f0-9]{20}$/) }),
+      ]),
+    )
+    .max(8),
+})
 function usable(key: string, raw: string) {
   try {
     const value = JSON.parse(raw)
@@ -43,6 +58,7 @@ function usable(key: string, raw: string) {
     if (key.startsWith('studio.') && key.endsWith('.details'))
       return Array.isArray(value) && value.every((v) => typeof v === 'string')
     if (key.startsWith('rewriter.') && key.endsWith('.history')) return history.safeParse(value).success
+    if (key.startsWith('edition.') && key.endsWith('.rednote')) return noteProject.safeParse(value).success
     return typeof value === 'string'
   } catch {
     return false

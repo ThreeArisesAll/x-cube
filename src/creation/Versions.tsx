@@ -5,17 +5,32 @@ import { A, t, useApp, useQuery, useJob, request, download } from '../core'
 import { Box, Button, Segments, CopyButton, Tag, Meter } from '../components/ui'
 import { type Draft } from '../../shared/types'
 import { authorOf } from '../../shared/creator'
-import { formats, type Derivation, shortVersion, readScenes, scenesOf } from '../../shared/formats'
+import {
+  formats,
+  type Derivation,
+  shortVersion,
+  readScenes,
+  scenesOf,
+  sceneLines,
+  clipRatios,
+  type Scene,
+} from '../../shared/formats'
 import { postLength, splitText } from '../../shared/thread'
-import { PreviewVideo } from './Footage'
+import { Storyboard, ChapterPlayer } from './Storyboard'
+import { WriterSelect } from '../components/WriterSelect'
 import { Images } from './MediaShelf'
 import { markdownHTML, divideArticle, themes } from '../tools/markdown'
 import { bitmap, copyHTML, savePages } from '../tools/export'
 import './versions.css'
+import { RedNote } from './RedNote'
 type Format = Derivation['format']
-const names = Object.fromEntries(formats.map((f) => [f, f])) as Record<Format, string>
+const names = { ...Object.fromEntries(formats.map((f) => [f, f])), 小红书: '小红书' } as Record<
+  Format | '小红书',
+  string
+>
 const sourceTitle = (d: Draft) =>
   d.derivation?.title ||
+  d.articleTitle ||
   d.brief?.topic ||
   d.text
     .split(/[。！？\n]/)[0]
@@ -51,7 +66,12 @@ export function Versions() {
   const { w } = useApp()
   const [q, patch] = useQuery()
   const source = w.drafts.find((d) => d.id === q.get('draft')) || w.drafts.find((d) => d.status !== '归档')
-  const format = formats.find((f) => f === q.get('format')) || source?.derivation?.format || formats[0]
+  const format =
+    q.get('format') === '小红书'
+      ? '小红书'
+      : formats.find((f) => f === q.get('format')) ||
+        source?.derivation?.format ||
+        (source?.articleTitle !== undefined ? 'X 长文' : formats[0])
   if (!source)
     return (
       <Box title="从一份草稿开始">
@@ -80,7 +100,11 @@ export function Versions() {
         </A>
       </div>
       <Segments items={names} value={format} onChange={(format) => patch({ draft: source.id, format })} />
-      <Make key={source.id + format + source.updated} d={source} f={format} />
+      {format === '小红书' ? (
+        <RedNote key={source.id} draft={source} />
+      ) : (
+        <Make key={source.id + format + source.updated} d={source} f={format} />
+      )}
     </div>
   )
 }
@@ -101,6 +125,10 @@ function Make({ d, f }: { d: Draft; f: Format }) {
   const [pages, assign] = useState<string[]>([])
   const [index, pick] = useState(0)
   const [videoId, play] = useWorkspace(key + 'videoId', '')
+  const [ratio, chooseRatio] = useWorkspace(key + 'ratio', '3:4')
+  const [audio, chooseAudio] = useWorkspace(key + 'audio', 'silent')
+  const narrated = audio === 'narrated'
+  const [prior, remember] = useState<string>()
   const hidden = useRef<HTMLDivElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
   const surface = useRef<HTMLDivElement>(null)
@@ -123,9 +151,23 @@ function Make({ d, f }: { d: Draft; f: Format }) {
     .split('\n')
     .map((s) => s.trim())
     .filter(Boolean)
+  const scenes = useMemo(() => {
+    if (video)
+      try {
+        return readScenes(text)
+      } catch {
+        return null
+      }
+  }, [video, text])
   const jobs = w.videos.filter((v) => v.fromDraft === d.id)
-  const job = jobs.find((v) => v.id === videoId) || jobs[0]
-  const pending = job && ['queued', 'rendering'].includes(job.state)
+  const match = (v: (typeof jobs)[number]) =>
+    v.ratio === ratio && !!v.narrated === narrated && v.script === JSON.stringify(scenes)
+  const job =
+    jobs.find((v) => v.id === videoId && match(v)) ||
+    jobs.find(match) ||
+    jobs.find((v) => v.id === videoId) ||
+    jobs[0]
+  const pending = video && w.videos.some((v) => ['queued', 'rendering'].includes(v.state))
   useEffect(() => {
     if (!pending) return
     const timer = setInterval(() => void reload().catch(() => {}), 2000)
@@ -197,7 +239,7 @@ function Make({ d, f }: { d: Draft; f: Format }) {
     (cards && !pages.length) ||
     (info && points.length > 6) ||
     (f === '短推' && postLength(text) > 280) ||
-    (video && job?.state !== 'done') ||
+    (video && (!scenes || job?.state !== 'done' || !match(job))) ||
     ((cards || info || video) && (!caption.trim() || postLength(caption) > 280))
   const [first, setFirst] = useState(0)
   const save = () =>
@@ -231,11 +273,18 @@ function Make({ d, f }: { d: Draft; f: Format }) {
       const result = await request<{ id: string }>('videos', {
         fromDraft: d.id,
         scenes,
-        ratio: '3:4',
+        ratio,
+        narrated,
         text: (title.trim() || scenes[0].title).slice(0, 600),
       })
       play(result.id)
       await reload()
+    })
+  const script = () =>
+    run(async () => {
+      const result = await request<Scene[]>('editorial/scenes', { id: d.id, expected: d.updated })
+      remember(text)
+      edit(sceneLines(result))
     })
   const styleSheet = { background: themeData[1], color: themeData[2], fontFamily: themeData[5] }
   return (
@@ -273,6 +322,7 @@ function Make({ d, f }: { d: Draft; f: Format }) {
               )}
               <textarea
                 rows={video ? 6 : 11}
+                disabled={video && busy}
                 value={text}
                 onChange={(e) => {
                   edit(e.target.value)
@@ -285,7 +335,7 @@ function Make({ d, f }: { d: Draft; f: Format }) {
             <small className="muted">
               {t(
                 video
-                  ? '每行一章，用竖线分开标题与步骤。步骤用逗号分隔。保留 2–5 章，每章 2–6 步。'
+                  ? '每行一章，格式为「标题｜步骤一，步骤二｜口播」。保留 2–5 章，每章 2–6 步。口播留空时朗读标题和步骤。'
                   : info
                     ? '从原稿摘取前六条，调整顺序与措辞后导出。'
                     : f === '串推'
@@ -295,6 +345,49 @@ function Make({ d, f }: { d: Draft; f: Format }) {
                         : '图片链接以文字保留，避免预览自动访问外部网站。',
               )}
             </small>
+            {video && (
+              <>
+                <div className="actions">
+                  <Button size="sm" busy={busy} onClick={script}>
+                    AI 生成分镜与口播
+                  </Button>
+                  {prior !== undefined && (
+                    <Button
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => {
+                        edit(prior)
+                        remember(undefined)
+                      }}
+                    >
+                      还原分镜
+                    </Button>
+                  )}
+                  <WriterSelect />
+                </div>
+                <small className="muted">
+                  {t('AI 将读取原稿、核对资料和写作偏好。分镜预览、配音和渲染均在本机完成。')}
+                </small>
+                <div className="actions">
+                  <Segments
+                    items={Object.fromEntries(clipRatios.map((r) => [r, r]))}
+                    value={ratio}
+                    onChange={chooseRatio}
+                    label={t('画幅')}
+                  />
+                  {w.providers.narration && (
+                    <label className="line">
+                      <input
+                        type="checkbox"
+                        checked={narrated}
+                        onChange={(e) => chooseAudio(e.target.checked ? 'narrated' : 'silent')}
+                      />
+                      {t('本机中文口播与字幕')}
+                    </label>
+                  )}
+                </div>
+              </>
+            )}
             {(info || cards || video) && (
               <label className="field">
                 {t('配发文字')} · {postLength(caption)} / 280
@@ -320,8 +413,16 @@ function Make({ d, f }: { d: Draft; f: Format }) {
             )}
             <div className="line wrap">
               {video && (
-                <Button disabled={!text.trim() || pending} busy={busy} onClick={generate}>
-                  渲染无声短片
+                <Button disabled={!scenes || pending || !w.providers.video} busy={busy} onClick={generate}>
+                  {t(
+                    !w.providers.video
+                      ? '未安装 FFmpeg'
+                      : pending
+                        ? '正在生成…'
+                        : narrated
+                          ? '渲染口播短片'
+                          : '渲染无声短片',
+                  )}
                 </Button>
               )}
               <Button
@@ -384,18 +485,43 @@ function Make({ d, f }: { d: Draft; f: Format }) {
               </div>
             ))}
           {video &&
+            (scenes ? (
+              <Storyboard scenes={scenes} ratio={ratio} narrated={narrated} title={title.trim()} />
+            ) : (
+              <p className="muted">{t('填写完整分镜即可预览每章画面。')}</p>
+            ))}
+          {video &&
             (job ? (
               <div className="stack">
-                <select aria-label={t('选择成片')} value={job.id} onChange={(e) => play(e.target.value)}>
+                <select
+                  aria-label={t('选择成片')}
+                  value={job.id}
+                  onChange={(e) => {
+                    const selected = jobs.find((v) => v.id === e.target.value)!
+                    play(selected.id)
+                    chooseRatio(selected.ratio)
+                    chooseAudio(selected.narrated ? 'narrated' : 'silent')
+                    if (selected.script && selected.script !== JSON.stringify(scenes)) {
+                      remember(text)
+                      edit(sceneLines(JSON.parse(selected.script)))
+                    }
+                  }}
+                >
                   {jobs.map((v) => (
                     <option key={v.id} value={v.id}>
-                      {new Date(v.at).toLocaleString()} · {v.title}
+                      {v.ratio} · {t(v.narrated ? '口播' : '无声')} · {new Date(v.at).toLocaleString()} ·{' '}
+                      {v.title}
                     </option>
                   ))}
                 </select>
                 {job.state === 'done' ? (
                   <>
-                    <PreviewVideo id={job.id} />
+                    {!match(job) && (
+                      <p className="warn">
+                        {t('分镜、画幅或配音已变，以下是此前成片。请重新渲染后再另存。')}
+                      </p>
+                    )}
+                    <ChapterPlayer video={job} />
                     <a className="btn" download href={'/api/videos/' + job.id + '/video.mp4?download=1'}>
                       {t('下载 MP4')}
                     </a>
@@ -409,9 +535,7 @@ function Make({ d, f }: { d: Draft; f: Format }) {
                   <p className="bad">{job.error}</p>
                 )}
               </div>
-            ) : (
-              <p>{t('检查分镜，点击渲染后可预览并关联到新草稿。')}</p>
-            ))}
+            ) : null)}
           {poster && (
             <>
               {cards && (

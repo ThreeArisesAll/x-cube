@@ -11,9 +11,11 @@ export type Voice = {
   at: number
   count: number
   sourceIds: string[]
+  postSummary?: string
   summary: string
 }
 export type Creator = {
+  habits?: import('./habits.ts').Habit[]
   publicHandle: string
   positioning: string
   audience: string
@@ -115,7 +117,10 @@ export function deriveVoice(posts: Post[], drafts: Draft[], at: number): Voice {
     }
   }
   // Summarize repeat editing choices without forwarding private draft text.
-  const edits = drafts.filter((d) => d.versions?.length && d.status !== '归档').slice(0, 80)
+  const postSummary = summary.join('\n')
+  const edits = drafts
+    .filter((d) => d.versions?.length && d.status !== '归档' && !d.edits?.some((e) => e.kind !== 'manual'))
+    .slice(0, 80)
   if (edits.length >= 3) {
     const changes = edits.map((d) => ({ before: d.firstText || d.versions!.at(-1)!, after: d.text }))
     for (const [label, fn] of [
@@ -129,7 +134,13 @@ export function deriveVoice(posts: Post[], drafts: Draft[], at: number): Voice {
         summary.push('最近 ' + changes.length + ' 次改稿中有 ' + n + ' 次' + label + '。')
     }
   }
-  return { at, count: sample.length, sourceIds: sample.map((p) => p.id), summary: summary.join('\n') }
+  return {
+    at,
+    count: sample.length,
+    sourceIds: sample.map((p) => p.id),
+    summary: summary.join('\n'),
+    postSummary,
+  }
 }
 export const publishedPost = (draft: Draft, posts: Post[]) =>
   draft.url

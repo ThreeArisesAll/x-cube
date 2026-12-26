@@ -7,6 +7,7 @@ import { promotional, topicOf, topics, examplesByAuthor } from './radar.ts'
 
 export const ideaStages = ['灵感', '待研究', '待创作'] as const
 export type Idea = {
+  evidence?: import('./extraction.ts').Evidence
   id: string
   title: string
   topic: string

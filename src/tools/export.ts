@@ -36,14 +36,15 @@ export async function savePages(
   count: number,
   render: (i: number) => Promise<Result>,
   progress?: (text: string) => void,
+  extraFiles: Record<string, Uint8Array> = {},
 ) {
   if (!count) throw Error('还没有可导出的内容')
   const pdf = format === 'PDF' ? await (await import('pdf-lib')).PDFDocument.create() : null
-  const files: Record<string, Uint8Array> = {}
+  const files: Record<string, Uint8Array> = { ...extraFiles }
   for (let i = 0; i < count; i++) {
     progress?.('正在导出 ' + (i + 1) + ' / ' + count)
     const { blob, width, height } = await render(i)
-    if (format === 'PNG' && count === 1) {
+    if (format === 'PNG' && count === 1 && !Object.keys(extraFiles).length) {
       download(blob, name + '.png')
       return
     }

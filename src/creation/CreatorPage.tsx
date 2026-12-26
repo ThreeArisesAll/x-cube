@@ -4,6 +4,7 @@ import { BookOpen, Fingerprint, UserRound } from 'lucide-react'
 import { A, t, useApp, clock, useJob, request } from '../core'
 import { Box, Button, Tag } from '../components/ui'
 import { authorOf, emptyCreator, ownExamples } from '../../shared/creator'
+import { Habits } from './Habits'
 
 const fields = [
   ['positioning', '账号定位', '擅长什么，能给读者带来什么'],
@@ -36,53 +37,63 @@ export function CreatorPage() {
     })
   return (
     <div className="studio-grid">
-      <Box
-        title="写作偏好"
-        icon={UserRound}
-        sub="手填偏好优先于提炼的文风。"
-        extra={form.version > 0 && <Tag>v{form.version}</Tag>}
-      >
-        <div className="stack">
-          {w.me.browserOnly && (
-            <label className="field">
-              {t('关联公开账号（选填）')}
-              <input
-                value={form.publicHandle}
-                placeholder="@username"
-                maxLength={300}
-                onChange={(e) => set({ ...form, publicHandle: e.target.value })}
-              />
-              <small className="muted">
-                {t(
-                  '保存后按该作者推荐、核对链接和复盘。只使用本机已有数据，不登录、不合并其他工作区。更换账号将清除旧的文风样本。',
-                )}
-              </small>
-            </label>
-          )}
-          {fields.map(([key, label, example]) => (
-            <label className="field" key={key}>
-              {t(label)}
-              <textarea
-                className="short-copy"
-                placeholder={t(example)}
-                maxLength={1500}
-                rows={2}
-                value={form[key]}
-                onChange={(e) => set({ ...form, [key]: e.target.value })}
-              />
-            </label>
-          ))}
-          <div className="actions">
-            <Button tone="primary" busy={busy} onClick={() => save()}>
-              保存档案
-            </Button>
+      <div className="stack-lg">
+        <Box
+          title="写作偏好"
+          icon={UserRound}
+          sub="手填偏好优先于提炼的文风。"
+          extra={form.version > 0 && <Tag>v{form.version}</Tag>}
+        >
+          <div className="stack">
+            {w.me.browserOnly && (
+              <label className="field">
+                {t('关联公开账号（选填）')}
+                <input
+                  value={form.publicHandle}
+                  placeholder="@username"
+                  maxLength={300}
+                  onChange={(e) => set({ ...form, publicHandle: e.target.value })}
+                />
+                <small className="muted">
+                  {t(
+                    '保存后按该作者推荐、核对链接和复盘。只使用本机已有数据，不登录、不合并其他工作区。更换账号将清除旧的文风样本。',
+                  )}
+                </small>
+              </label>
+            )}
+            {fields.map(([key, label, example]) => (
+              <label className="field" key={key}>
+                {t(label)}
+                <textarea
+                  className="short-copy"
+                  placeholder={t(example)}
+                  maxLength={1500}
+                  rows={2}
+                  value={form[key]}
+                  onChange={(e) => set({ ...form, [key]: e.target.value })}
+                />
+              </label>
+            ))}
+            <div className="actions">
+              <Button tone="primary" busy={busy} onClick={() => save()}>
+                保存档案
+              </Button>
+            </div>
+            <small className="muted">
+              {t(
+                '本地提炼不消耗模型额度。主动请求 AI 写作、改语气或写评论时，会同时使用档案中的写作要求。',
+              )}
+            </small>
+            {error && <span className="bad">{error}</span>}
           </div>
-          <small className="muted">
-            {t('本地提炼不消耗模型额度。主动请求 AI 写作、改语气或写评论时，会同时使用档案中的写作要求。')}
-          </small>
-          {error && <span className="bad">{error}</span>}
-        </div>
-      </Box>
+        </Box>
+        <Habits
+          value={form.habits || []}
+          change={(habits) => set({ ...form, habits })}
+          save={() => save()}
+          saving={busy}
+        />
+      </div>
       <div className="stack-lg">
         <Box title="从作品和改稿中学习" icon={Fingerprint} sub="仅分析自己的原创和修改记录。">
           <div className="stack-sm">

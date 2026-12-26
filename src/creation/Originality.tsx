@@ -129,7 +129,7 @@ export function Originality({ draft: d, close }: { draft: Draft; close: () => vo
                   if (
                     await act(
                       'draft',
-                      { id: d.id, expected: d.updated, text: copy },
+                      { id: d.id, expected: d.updated, text: copy, assisted: true },
                       '已保留原稿并采用新版本',
                     )
                   )

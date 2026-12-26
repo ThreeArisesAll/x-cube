@@ -1,4 +1,5 @@
 import { postCharge, type Charge, type AccessState } from '../shared/spending.ts'
+import { articleTitle } from '../shared/editorial.ts'
 import { deliveryEstimate, publicationLog } from './spending.ts'
 import { videoAsset } from './footage.ts'
 import { uploadVideo } from './upload.ts'
@@ -104,7 +105,7 @@ export function publicationCommand(
       publicationLog(u, d, job.message, now)
       delete d.planned
     } else {
-      requireThat(d.derivation?.format !== 'X 长文', '长文请复制到 X 文章编辑器确认发布')
+      requireThat(articleTitle(d) === undefined, '长文请复制到 X 文章编辑器确认发布')
       requireThat(account && canPublish(u, account), '当前工作区没有配置发布权限')
       const a = Buffer.from(account.approval),
         b = Buffer.from(input.approval)

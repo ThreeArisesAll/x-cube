@@ -1,5 +1,6 @@
-import { addImage, removeImage, saveIdea } from './ideas.ts'
+import { addImage, removeImage, saveIdea, savePitches } from './ideas.ts'
 import { derive } from './versions.ts'
+import { editAnnotations } from './editorial.ts'
 import { storeRates } from './spending.ts'
 import { commentImport, saveReader } from './readers.ts'
 import { trialAction, checkTrial } from './trials.ts'
@@ -8,6 +9,7 @@ import { conversation } from './engagement.ts'
 import { z } from 'zod'
 import { slug, same } from '../shared/types.ts'
 import type { Draft } from '../shared/types.ts'
+import type { Article } from '../shared/editorial.ts'
 import {
   get,
   remove,
@@ -21,7 +23,7 @@ import {
   recordChanges,
   transaction,
 } from './store.ts'
-import { draftText, briefSchema, updateCreator, editDraft, postId } from './drafts.ts'
+import { draftText, briefSchema, updateCreator, editDraft, postId, backgroundSchema } from './drafts.ts'
 const num = z.number().nonnegative().max(1e12)
 const timestamp = z.number().int().positive().max(8640000000000000)
 const prefs = z
@@ -52,11 +54,20 @@ const prefs = z
   })
   .partial()
 
-export function addDrafts(id: string, versions: string[], mode: string, source?: string, input?: unknown) {
+export function addDrafts(
+  id: string,
+  versions: string[],
+  mode: string,
+  source?: string,
+  input?: unknown,
+  options: { background?: unknown; article?: Pick<Article, 'title' | 'questions'> } = {},
+) {
   const u = user(id),
     now = Date.now(),
     group = uid()
   const brief = input ? { ...briefSchema.parse(input), profileVersion: u.creator?.version } : undefined
+  const { article } = options
+  const background = backgroundSchema.optional().parse(options.background)
   if (brief) checkTrial(u, brief)
   const idea = u.ideas?.find((i) => i.id === brief?.ideaId)
   if (brief?.ideaId) requireThat(idea, '请先保存本工作区的选题')
@@ -64,9 +75,17 @@ export function addDrafts(id: string, versions: string[], mode: string, source?:
   const drafts: Draft[] = versions.map((s, i) => ({
     id: uid(),
     text: draftText.parse(s),
+    articleTitle: article?.title,
+    annotations: article?.questions.map(({ anchor, text }) => ({
+      id: uid(),
+      anchor,
+      resolved: false,
+      messages: [{ by: 'ai', text, at: now }],
+    })),
     parts: idea?.images.length ? [{ text: s.trim(), images: idea.images }] : undefined,
     planned: idea?.due,
     brief,
+    background: background?.facts || background?.privateNotes ? background : undefined,
     group,
     mode: versions.length > 1 ? mode + ' · ' + (i + 1) : mode,
     source,
@@ -172,6 +191,9 @@ export function mutate(id: string, op: string, body: Record<string, unknown>) {
       case 'idea':
         result = saveIdea(u, body, now)
         break
+      case 'pitches':
+        result = savePitches(u, body, now)
+        break
       case 'image':
         result = addImage(u, body, now)
         break
@@ -182,7 +204,10 @@ export function mutate(id: string, op: string, body: Record<string, unknown>) {
         result = updateCreator(u, body, now)
         break
       case 'draft':
-        result = editDraft(u, key, body, now)
+        result = editDraft(u, key, body, now, body.assisted === true ? 'assisted' : 'manual')
+        break
+      case 'editorial':
+        result = editAnnotations(u, body, now)
         break
       case 'key':
         result = createKey(

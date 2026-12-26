@@ -2,6 +2,7 @@ import { Bookmark, ChevronRight, FileCheck2, History, PenLine, Lightbulb } from 
 import { A, t, relative, useApp } from '../core'
 import { Box } from '../components/ui'
 import type { Post } from '../../shared/types'
+import { articleTitle } from '../../shared/editorial'
 
 export function RecentWork({ mine }: { mine: Post[] }) {
   const { w } = useApp()
@@ -9,7 +10,7 @@ export function RecentWork({ mine }: { mine: Post[] }) {
     .filter((d) => d.status !== '归档')
     .map((d) => ({
       id: d.id,
-      title: d.text,
+      title: articleTitle(d) || d.text,
       at: d.updated,
       kind: d.status,
       icon: d.status === '草稿' ? PenLine : FileCheck2,

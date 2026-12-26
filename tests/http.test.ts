@@ -12,7 +12,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { tools, isPostTool } from '../shared/interface.ts'
 import { DAY } from '../shared/types.ts'
 const password = 'workshop tests use a long phrase'
-const dir = mkdtempSync(join(tmpdir(), 'xw-http-'))
+const dir = mkdtempSync(join(tmpdir(), '.xw-http-'))
 let base: string,
   port: number,
   service: ChildProcess,
@@ -682,6 +682,13 @@ test('视频导入拒绝无效轨道和跨工作区访问，删除需先解除�
   const v = await result.json()
   assert(result.ok, v.error)
   assert(v.imported && v.bytes)
+  const stream = base + '/api/videos/' + v.id + '/video.mp4'
+  const segment = await fetch(stream, { headers: { cookie, range: 'bytes=0-19' } })
+  assert.equal(segment.status, 206)
+  assert.deepEqual(Buffer.from(await segment.arrayBuffer()), video.subarray(0, 20))
+  const file = await fetch(stream + '?download=1', { headers: { cookie } })
+  assert.match(file.headers.get('content-disposition') || '', /attachment/)
+  assert.deepEqual(Buffer.from(await file.arrayBuffer()), video)
   const d = (await call('action/draft-new', { text: '已上传短片' })).v.result[0]
   await call('action/draft', { id: d.id, parts: [{ text: d.text, images: [], video: v.id }] })
   assert.equal((await call('videos/remove', { id: v.id })).s, 400)
@@ -751,4 +758,78 @@ test('创作编辑内容按工作区保存，旧版本和冲突可找回，跨�
   await start()
   assert.deepEqual(await read('editors'), [{ key, raw: incoming, version: 3 }])
   assert.equal((await read('editors/copies')).length, 4)
+})
+
+test('带原话来源和私有备注的长文可以重启恢复，其他工作区不能读写或发起改稿', async () => {
+  cookie = ''
+  await call('connect', { open: true })
+  const owner = cookie
+  const w = (await call('state')).v
+  const headers = { 'X-Workspace': w.me.id }
+  const material = (
+    await call(
+      'action/idea',
+      { title: '访谈', kind: '素材', notes: '讲师：现场用了 20 分钟。\n听众：我有个问题。' },
+      headers,
+    )
+  ).v.result
+  const pitch = { title: '计时', quote: '现场用了 20 分钟。', angle: '比较同一任务。', check: '核实记录' }
+  const input = { id: material.id, expected: material.updated, speaker: '讲师', pitches: [pitch] }
+  const idea = (await call('action/pitches', input, headers)).v.result[0]
+  const d = (
+    await call(
+      'action/draft-new',
+      {
+        text: pitch.quote,
+        articleTitle: '复测记录',
+        brief: { ideaId: idea.id, goal: 'bookmarks' },
+        background: { privateNotes: '本机限定备注' },
+      },
+      headers,
+    )
+  ).v.result[0]
+  const change = {
+    id: d.id,
+    expected: d.updated,
+    op: 'add',
+    anchor: { part: 0, start: 5, quote: '20 分钟' },
+    text: '确认数字',
+  }
+  const annotated = await call('action/editorial', change, headers)
+  assert.equal(annotated.s, 200, JSON.stringify(annotated.v))
+  const endpoint = 'editorial/' + d.id
+  const revision = annotated.v.result.updated
+  assert.deepEqual((await call(endpoint + '?since=' + revision, undefined, headers)).v, {})
+  assert.equal((await call('action/editorial', change, headers)).s, 400)
+  const silent = (body: Uint8Array<ArrayBuffer>, id?: string) =>
+    fetch(base + '/api/transcribe', {
+      method: 'POST',
+      body,
+      headers: { cookie, 'Content-Type': 'application/octet-stream', ...(id ? { 'X-Workspace': id } : {}) },
+    })
+  const bad = new Uint8Array(35)
+  assert.equal((await silent(bad)).status, 415)
+  assert.equal((await silent(bad, 'other')).status, 409)
+  assert.equal((await silent(bad, w.me.id)).status, 400)
+  cookie = ''
+  assert.equal((await call(endpoint)).s, 401)
+  await call('connect', { open: true })
+  assert.equal((await call(endpoint)).s, 400)
+  assert.equal((await call('action/editorial', { ...change, expected: revision })).s, 400)
+  assert.equal((await call('editorial/revise', { id: d.id, expected: revision })).s, 400)
+  assert.equal((await call('editorial/extract', input)).s, 400)
+  assert(!JSON.stringify((await call('state')).v).includes('本机限定备注'))
+  cookie = owner
+  service.kill()
+  await once(service, 'exit')
+  await start()
+  const stored = (await call(endpoint, undefined, headers)).v.draft
+  assert.equal(stored.background.privateNotes, '本机限定备注')
+  assert.equal(stored.annotations[0].anchor.quote, '20 分钟')
+  assert.equal(stored.articleTitle, '复测记录')
+  assert.equal(stored.text, pitch.quote)
+  assert(!stored.delivery)
+  assert(!JSON.stringify((await call('public')).v).includes('本机限定备注'))
+  const recovered = (await call('state')).v.ideas.find((i: { id: string }) => i.id === idea.id)
+  assert.equal(recovered.evidence.materialId, material.id)
 })

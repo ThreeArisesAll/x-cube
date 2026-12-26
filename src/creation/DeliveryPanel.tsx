@@ -9,6 +9,7 @@ import { PreviewVideo } from './Footage'
 import { Estimate } from './Operations'
 import { Images } from './MediaShelf'
 import { localTime } from './IdeaForm'
+import { articleTitle } from '../../shared/editorial'
 
 export function DeliveryPanel({ draft: d }: { draft: Draft }) {
   const { w, reload, toast } = useApp()
@@ -30,7 +31,7 @@ export function DeliveryPanel({ draft: d }: { draft: Draft }) {
       await reload()
       toast(action === 'queue' ? '已加入发布队列' : action === 'cancel' ? '已取消排期' : '已保存核对结果')
     })
-  if (d.derivation?.format === 'X 长文') return null
+  if (articleTitle(d) !== undefined) return null
   if (!job && (!w.canPublish || d.status !== '草稿')) return null
   return (
     <>

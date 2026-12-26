@@ -81,7 +81,7 @@ export default function Video() {
           )}
           <Controls
             label={t('比例')}
-            choices={['3:4 竖版', '9:16 全屏', '1:1 方形']}
+            choices={['3:4 竖版', '9:16 全屏', '16:9 横屏', '1:1 方形']}
             value={ratio}
             choose={size}
           />

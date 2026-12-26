@@ -6,13 +6,22 @@ import { useApp, t, useJob, request } from '../core'
 import { Button, Modal, Segments } from '../components/ui'
 import { BriefFields } from './Record'
 import { MediaShelf } from './MediaShelf'
+import { AudioNotes } from './AudioNotes'
 
 export function localTime(at?: number) {
   if (!at) return ''
   const d = new Date(at)
   return new Date(at - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 }
-export function IdeaForm({ initial, close }: { initial: Partial<Idea>; close: () => void }) {
+export function IdeaForm({
+  initial,
+  close,
+  extract,
+}: {
+  initial: Partial<Idea>
+  close: () => void
+  extract?: (material: Idea) => void
+}) {
   const { w, reload, toast } = useApp()
   const { run, busy, error } = useJob()
   const [form, set] = useState({
@@ -30,7 +39,22 @@ export function IdeaForm({ initial, close }: { initial: Partial<Idea>; close: ()
   } as Idea)
   const [links, change] = useState(initial.links?.join('\n') || '')
   const [remove, confirm] = useState(false)
-  const save = (del = false) =>
+  const [recording, pause] = useState(false)
+  const importText = (file: File) =>
+    run(async () => {
+      if (!/\.(md|txt|markdown|srt|vtt)$/i.test(file.name) || file.size > 120000)
+        throw Error('请选择 30,000 字以内的文本文件')
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()).trim()
+      const notes = [form.notes.trim(), text].filter(Boolean).join('\n\n')
+      if (!text || text.includes('\u0000') || notes.length > 30000)
+        throw Error('文件为空或追加后超过 30,000 字，原笔记已保留')
+      set((prev) => ({
+        ...prev,
+        title: prev.title || file.name.replace(/\.[^.]+$/, '').slice(0, 180),
+        notes,
+      }))
+    })
+  const save = (del = false, suggest = false) =>
     run(async () => {
       const rows = links
         .split(/\n/)
@@ -38,7 +62,7 @@ export function IdeaForm({ initial, close }: { initial: Partial<Idea>; close: ()
         .filter(Boolean)
       if (!del && rows.some((s) => !/^https?:\/\/\S+$/i.test(s)))
         throw Error('每行填写一条完整的 http 或 https 链接')
-      await request('action/idea', {
+      const { result } = await request<{ result: Idea | true }>('action/idea', {
         ...form,
         due: form.due ?? null,
         links: rows,
@@ -48,6 +72,7 @@ export function IdeaForm({ initial, close }: { initial: Partial<Idea>; close: ()
       await reload()
       toast(del ? '已删除' : form.kind === '选题' ? '已存入选题库' : '已存入素材库')
       close()
+      if (suggest && result !== true) extract?.(result)
     })
   return (
     <Modal title={initial.id ? '编辑选题或素材' : '收进创作库'} wide close={close}>
@@ -55,7 +80,9 @@ export function IdeaForm({ initial, close }: { initial: Partial<Idea>; close: ()
         <Segments
           items={{ 选题: '选题', 素材: '素材' }}
           value={form.kind}
-          onChange={(kind) => set({ ...form, kind })}
+          onChange={(kind) => {
+            if (!recording && !busy) set({ ...form, kind })
+          }}
         />
         <label className="field">
           {t('标题')}
@@ -116,14 +143,47 @@ export function IdeaForm({ initial, close }: { initial: Partial<Idea>; close: ()
             />
           </label>
         )}
+        {form.kind === '素材' && (
+          <label className="field">
+            {t('追加文本或逐字稿（UTF-8）')}
+            <input
+              type="file"
+              disabled={busy}
+              accept=".txt,.md,.markdown,.srt,.vtt"
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                e.target.value = ''
+                if (file) void importText(file)
+              }}
+            />
+          </label>
+        )}
+        {form.kind === '素材' && (
+          <AudioNotes
+            pause={pause}
+            remaining={30000 - form.notes.trim().length - (form.notes.trim() ? 2 : 0)}
+            append={(text, title) =>
+              set((prev) => ({
+                ...prev,
+                title: prev.title || title,
+                notes: [prev.notes.trim(), text].filter(Boolean).join('\n\n'),
+              }))
+            }
+          />
+        )}
         <label className="field">
           {t('素材与笔记')}
           <textarea
             value={form.notes}
-            maxLength={5000}
+            disabled={busy}
+            maxLength={30000}
+            rows={form.kind === '素材' ? 7 : 3}
             placeholder={t('记录自己的经历、数据或待核实的问题')}
             onChange={(e) => set({ ...form, notes: e.target.value })}
           />
+          <small className="muted">
+            {form.notes.length} / 30,000 {form.kind === '素材' && t('保存后可从本人原话提炼选题。')}
+          </small>
         </label>
         <label className="field">
           {t('来源链接（每行一条，最多 12 条）')}
@@ -132,9 +192,22 @@ export function IdeaForm({ initial, close }: { initial: Partial<Idea>; close: ()
         <MediaShelf value={form.images} onChange={(images) => set({ ...form, images })} />
         {error && <p className="bad">{error}</p>}
         <div className="actions">
-          <Button tone="primary" busy={busy} disabled={!form.title.trim()} onClick={() => save()}>
+          <Button
+            tone="primary"
+            busy={busy}
+            disabled={recording || !form.title.trim()}
+            onClick={() => save()}
+          >
             保存到创作库
           </Button>
+          {form.kind === '素材' && extract && (
+            <Button
+              disabled={busy || recording || !form.notes.trim() || !form.title.trim()}
+              onClick={() => save(false, true)}
+            >
+              保存并提炼选题
+            </Button>
+          )}
           {initial.id && (
             <Button tone="danger" disabled={busy} onClick={() => (remove ? save(true) : confirm(true))}>
               {t(remove ? '确认删除' : '删除')}

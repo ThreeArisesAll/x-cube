@@ -131,6 +131,7 @@ export function capture(id: string, input: unknown) {
             ],
           },
           stamp,
+          'import',
         )
         path = '/drafts?draft=' + d.id
       }

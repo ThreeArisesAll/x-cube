@@ -136,7 +136,12 @@ export function studioTool(uid: string, right: KeyRight, name: string, input: un
     case 'get_creator_profile':
       return {
         author,
-        profile: u.creator ?? null,
+        profile: u.creator
+          ? {
+              ...u.creator,
+              habits: u.creator.habits?.filter((h) => h.enabled).map(({ rule }) => ({ rule })),
+            }
+          : null,
         strategies: trials.filter((t) => t.decision?.adopted).map((t) => t.decision?.lesson),
       }
     case 'compare_drafts': {

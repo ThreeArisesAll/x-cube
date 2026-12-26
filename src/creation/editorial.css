@@ -1,0 +1,51 @@
+.modal.editorial {
+  max-width: min(95vw, 1120px);
+}
+.editorial-grid {
+  display: grid;
+  gap: 24px;
+  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr);
+  align-items: start;
+}
+.editorial-grid > .stack {
+  max-height: 68vh;
+  overflow-y: auto;
+  padding: 1px 6px 10px 1px;
+}
+.editorial-grid textarea {
+  line-height: 1.7;
+}
+.editorial-grid textarea::selection {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.editorial-quote {
+  text-align: left;
+  padding: 6px 10px;
+  border-left: 3px solid var(--control);
+  background: var(--bg);
+  color: var(--muted);
+}
+.editorial-quote:is(:focus-visible, :hover) {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  background: var(--soft);
+}
+.editorial-revise {
+  padding-block: 12px;
+  border-block: 1px solid var(--faint);
+}
+@media (max-width: 800px) {
+  .editorial-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .editorial-grid > .stack {
+    max-height: none;
+    padding-right: 1px;
+    overflow: visible;
+  }
+  .editorial-grid textarea[rows='12'] {
+    height: 200px;
+  }
+}

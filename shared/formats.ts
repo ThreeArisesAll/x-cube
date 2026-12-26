@@ -1,5 +1,7 @@
 import { splitText, postLength } from './thread.ts'
 export const formats = ['短推', '串推', 'X 长文', '信息图', '图文卡片', '短片'] as const
+export const clipRatios = ['3:4', '9:16', '16:9', '1:1'] as const
+export type Scene = { title: string; steps: string[]; narration?: string }
 export type Derivation = {
   sourceId: string
   revision: number
@@ -44,14 +46,15 @@ export function readScenes(lines: string) {
     .split('\n')
     .filter((s) => s.trim())
     .map((s) => {
-      const [title, ...rest] = s.trim().split(/[|｜]/)
+      const [title, list = '', ...rest] = s.trim().split(/[|｜]/)
+      const narration = rest.join('｜').trim()
       return {
         title: title.trim(),
-        steps: rest
-          .join(' ')
+        steps: list
           .split(/[，,→]/)
           .map((s) => s.trim())
           .filter(Boolean),
+        ...(narration ? { narration } : {}),
       }
     })
   if (
@@ -61,11 +64,17 @@ export function readScenes(lines: string) {
       (s) =>
         !s.title ||
         s.title.length > 40 ||
+        (s.narration?.length || 0) > 160 ||
         s.steps.length < 2 ||
         s.steps.length > 6 ||
         s.steps.some((v) => v.length > 50),
     )
   )
-    throw Error('需要 2–5 行章节，每行输入标题（最多 40 字）和 2–6 个步骤（每步最多 50 字）。')
+    throw Error(
+      '需要 2–5 行章节，每行输入标题（最多 40 字）和 2–6 个步骤（每步最多 50 字），口播可留空，最多 160 字。',
+    )
   return scenes
+}
+export function sceneLines(scenes: Scene[]) {
+  return scenes.map((s) => [s.title, s.steps.join('，'), s.narration].filter(Boolean).join('｜')).join('\n')
 }

@@ -113,6 +113,22 @@
 .idea-entry h3 {
   font-size: 17px;
 }
+.source-note {
+  padding: 8px 12px;
+  border-left: 3px solid var(--accent);
+  background: var(--soft);
+}
+.extract-lines {
+  max-height: 220px;
+  overflow: auto;
+}
+.modal .audio-lang {
+  width: auto;
+}
+.creation [id^='material-']:target {
+  border-color: var(--accent);
+  scroll-margin-block-start: 100px;
+}
 .idea-entry .idea-index {
   color: var(--accent-ink);
   font:
@@ -140,6 +156,15 @@
 .file-add:focus-within {
   background: var(--soft);
   border-color: var(--accent);
+}
+.media-drop {
+  padding: 10px;
+  border: 1px dashed var(--control);
+  border-radius: var(--btn-rad);
+}
+.media-drop:is(:hover, :focus-within, :focus-visible) {
+  border-color: var(--accent);
+  background: var(--soft);
 }
 .studio-images,
 .image-choices {
@@ -523,4 +548,27 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;
   }
+}
+.article-tools {
+  gap: 4px;
+}
+.article-tools .btn:focus-visible,
+.article-tools .btn[aria-pressed='true'] {
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  background: var(--soft);
+}
+.article-live {
+  max-height: 440px;
+  border: 1px solid var(--border);
+  border-radius: var(--btn-rad);
+  overflow: auto;
+}
+.modal .writer-choice,
+.creation .writer-choice {
+  flex-wrap: wrap;
+}
+.modal .writer-choice select,
+.creation .writer-choice select {
+  max-width: 100%;
 }

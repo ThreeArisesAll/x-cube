@@ -19,7 +19,7 @@ export const toolSections: { id: string; name: string; tools: Tool[] }[] = [
     tools: [
       ['文本改写', '调整文风、翻译或去 AI 味', PenLine, '/tools/rewrite-text'],
       ['热门写法', '按主题查找高互动帖子', Flame, '/tools/hot-playbook'],
-      ['创作者档案', '管理受众、文风和代表作品', Fingerprint, '/studio?tab=voice'],
+      ['创作者档案', '管理受众、文风、代表作品和改稿习惯', Fingerprint, '/studio?tab=voice'],
       ['X 双语阅读', '安装翻译与素材采集扩展', Languages, '/polyglot'],
     ],
   },
@@ -27,7 +27,7 @@ export const toolSections: { id: string; name: string; tools: Tool[] }[] = [
     id: 'media',
     name: '排版与导出',
     tools: [
-      ['一稿多用', '将草稿转为串推、长文、图卡或短片', Layers, '/studio?tab=versions'],
+      ['一稿多用', '将草稿转为串推、长文、图卡、小红书笔记或短片', Layers, '/studio?tab=versions'],
       ['文章转图', '将 Markdown 排成长图、分页卡片或公众号文章', Images, '/tools/article-to-image'],
       ['文字卡片', '逐字排版，导出图片或 PDF', Type, '/textcard/editor/'],
       ['蜡笔流程图', '把步骤画成海报或无声短片', Workflow, '/tools/statechart-video'],

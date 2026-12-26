@@ -10,21 +10,32 @@ import { z } from 'zod'
 import { all, user, uid, save, alert, requireThat, put, remove, transaction } from './store.ts'
 import type { UserData } from './store.ts'
 import { generate } from './grok.ts'
-import type { Clip, Scene } from './animate.ts'
+import type { Clip } from './animate.ts'
+import { clipRatios, type Scene } from '../shared/formats.ts'
 import type { VideoInfo } from '../shared/types.ts'
-type Job = { uid: string; id: string; text: string; title: string; ratio: string; scenes?: Scene[] }
+type Job = {
+  uid: string
+  id: string
+  text: string
+  title: string
+  ratio: string
+  scenes?: Scene[]
+  narrated?: boolean
+}
 const scenes = z
   .array(
     z.object({
       title: z.string().trim().min(1).max(40),
       steps: z.array(z.string().trim().min(1).max(50)).min(2).max(6),
+      narration: z.string().trim().min(1).max(160).optional(),
     }),
   )
   .min(2)
   .max(5)
 const params = z.object({
   text: z.string().trim().min(1).max(600),
-  ratio: z.enum(['3:4', '9:16', '1:1']),
+  ratio: z.enum(clipRatios),
+  narrated: z.boolean().optional(),
   scenes: scenes.optional(),
 })
 
@@ -48,7 +59,13 @@ function update(job: Job, patch: Partial<VideoInfo>) {
 async function build(job: Job) {
   update(job, { state: 'rendering', progress: 1 })
   const chapters = job.scenes || scenes.parse(await generate({ op: 'diagram', text: job.text }))
-  const clip: Clip = { title: job.title, dir: dir(job.uid, job.id), ratio: job.ratio, scenes: chapters }
+  const clip: Clip = {
+    title: job.title,
+    dir: dir(job.uid, job.id),
+    ratio: job.ratio,
+    scenes: chapters,
+    narrated: job.narrated,
+  }
   mkdirSync(clip.dir, { recursive: true })
   update(job, { chapters: chapters.map((s) => s.title), progress: 5 })
   await new Promise<void>((resolve, reject) => {
@@ -63,6 +80,8 @@ async function build(job: Job) {
     })
     worker.on('message', (p) => {
       if (typeof p === 'number') update(job, { progress: 5 + Math.round(p * 0.93) })
+      else if (p && typeof p === 'object' && 'chapterStarts' in p && Array.isArray(p.chapterStarts))
+        update(job, { chapterStarts: p.chapterStarts })
     })
     worker.once('error', reject)
     worker.once('exit', (code) => {
@@ -188,8 +207,21 @@ export function videoRoutes() {
     rmSync(dir(u.me.id, video.id), { recursive: true, force: true })
     res.json({ ok: true })
   })
+  router.post('/preview', async (req, res) => {
+    const {
+      text,
+      ratio,
+      scenes: chapters,
+      index,
+      narrated,
+    } = params.extend({ scenes, index: z.number().int().nonnegative() }).parse(req.body)
+    requireThat(index < chapters.length, '找不到这个分镜')
+    const { animator } = await import('./animate.ts')
+    const { draw } = animator({ title: text, dir: '', ratio, scenes: chapters, narrated })
+    res.json({ image: draw(index, 1, true).toDataURL('image/png') })
+  })
   router.post('/', (req, res) => {
-    const { text, ratio, scenes } = params.parse(req.body),
+    const { text, ratio, scenes, narrated } = params.parse(req.body),
       id = uid(),
       u = user(res.locals.id)
     requireThat(
@@ -197,7 +229,8 @@ export function videoRoutes() {
       '有一条短片正在生成，请先等待它完成。',
     )
     const title = text.split(/[\n，。；]/)[0].slice(0, 20) || '状态图'
-    const job = { uid: u.me.id, id, text, ratio, title, scenes }
+    requireThat(!narrated || (scenes && existsSync('/usr/bin/say')), '本机口播需要 macOS 和完整分镜。')
+    const job = { uid: u.me.id, id, text, ratio, title, scenes, narrated }
     const fromDraft = z.string().optional().parse(req.body.fromDraft)
     if (fromDraft)
       requireThat(
@@ -209,6 +242,7 @@ export function videoRoutes() {
       id,
       title,
       ratio,
+      narrated,
       state: 'queued',
       progress: 0,
       at: Date.now(),
@@ -240,10 +274,10 @@ export function videoRoutes() {
         /^(?:[1-5]\.png|video\.mp4)$/.test(file),
       '短片不存在、尚未生成或已到期',
     )
-    const path = join(dir(u.me.id, item.id), file)
-    requireThat(existsSync(path), '文件不存在')
-    if (req.query.download) res.download(path, item.title + '-' + file)
-    else res.sendFile(path)
+    const root = dir(u.me.id, item.id)
+    requireThat(existsSync(join(root, file)), '文件不存在')
+    if (req.query.download) res.download(file, item.title + '-' + file, { root })
+    else res.sendFile(file, { root })
   })
   return router
 }

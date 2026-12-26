@@ -9,9 +9,14 @@ import { get, postsFor, requireThat } from './store.ts'
 import type { UserData } from './store.ts'
 import { assetIds, checkImages } from './ideas.ts'
 import { bodyOf } from '../shared/thread.ts'
+import { articleTitle, draftBlocks, moveAnnotations, type EditRecord } from '../shared/editorial.ts'
 import { parseLink } from './ingest.ts'
 
 export const draftText = z.string().trim().min(1, '内容不能为空').max(30000)
+export const backgroundSchema = z.object({
+  facts: z.string().trim().max(6000).default(''),
+  privateNotes: z.string().trim().max(6000).default(''),
+})
 export const postId = z.string().regex(/^\d{5,23}$/)
 export const briefSchema = z.object({
   ideaId: z
@@ -42,6 +47,16 @@ const profile = z.object({
   tone: short,
   rules: short,
   avoid: short,
+  habits: z
+    .array(
+      z.object({
+        rule: z.string().trim().min(1).max(240),
+        enabled: z.boolean(),
+        sources: z.array(z.string().max(80)).max(6).default([]),
+      }),
+    )
+    .max(24)
+    .optional(),
   usePosts: z.boolean().default(true),
   examples: z.array(postId).max(6).default([]),
 })
@@ -61,6 +76,7 @@ export function updateCreator(u: UserData, body: Record<string, unknown>, now: n
   }
   const creator = {
     ...fields,
+    habits: fields.habits ?? prev.habits,
     examples,
     publicHandle: u.me.browserOnly ? handle : '',
     version: prev.version + 1,
@@ -131,6 +147,7 @@ export function registerPost(u: UserData, draft: Draft, url: string, now: number
 const edit = z
   .object({
     text: draftText,
+    title: z.string().trim().max(160),
     sections: z.array(z.string().max(500)).max(49),
     status: z.enum(['草稿', '已发布', '归档']),
     url: z.string().max(500),
@@ -161,7 +178,13 @@ const edit = z
     brief: briefSchema,
   })
   .partial()
-export function editDraft(u: UserData, key: string, body: Record<string, unknown>, now: number) {
+export function editDraft(
+  u: UserData,
+  key: string,
+  body: Record<string, unknown>,
+  now: number,
+  kind: EditRecord['kind'] = 'manual',
+) {
   const d = u.drafts.find((row) => row.id === key)
   requireThat(d, '找不到指定草稿')
   requireThat(
@@ -183,12 +206,20 @@ export function editDraft(u: UserData, key: string, body: Record<string, unknown
     return
   }
   const change = edit.parse(body)
+  const before = draftBlocks(d)
+  const title = articleTitle(d)
+  if (change.title !== undefined) {
+    requireThat(title !== undefined, '只有 X 长文可以单独改标题')
+    if (d.derivation?.format === 'X 长文') d.derivation.title = change.title
+    else d.articleTitle = change.title
+  }
   if (change.review !== undefined) {
     requireThat(d.status === '已发布' && d.url, '请先登记已发布链接')
     if (change.review === null) delete d.review
     else d.review = { ...change.review, at: now }
   }
   if (change.parts) {
+    requireThat(title === undefined || change.parts.length === 1, 'X 长文不能拆成串推，请在一稿多用里另存')
     for (const part of change.parts) {
       checkImages(u, part.images)
       if (part.video) {
@@ -217,14 +248,19 @@ export function editDraft(u: UserData, key: string, body: Record<string, unknown
       delete d.planned
     }
   }
-  if (change.text && d.text !== change.text) {
-    if (!change.parts && d.parts) {
+  if ((change.text && d.text !== change.text) || title !== articleTitle(d)) {
+    if (change.text && !change.parts && d.parts) {
       requireThat(d.parts.length === 1, '多段稿件请在串推编辑器内逐条修改，以保留配图')
       d.parts[0].text = change.text
     }
     d.firstText ??= d.versions?.at(-1) || d.text
     d.versions = [d.text, ...(d.versions || [])].slice(0, 12)
-    d.text = change.text
+    d.edits = [{ kind, at: Math.max(d.updated + 1, now), title }, ...(d.edits || [])].slice(0, 12)
+    d.text = change.text ?? d.text
+  }
+  if (change.parts || change.text || change.title !== undefined) {
+    delete d.revisionUndo
+    moveAnnotations(d, before)
   }
   if (change.brief) requireThat(d.brief?.ideaId === change.brief.ideaId, '不能替换原选题')
   if (change.brief)

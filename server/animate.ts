@@ -2,21 +2,24 @@ import { createCanvas } from '@napi-rs/canvas'
 import rough from 'roughjs'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { writeFileSync } from 'node:fs'
+import { writeFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { appName } from '../shared/types.ts'
-export type Scene = { title: string; steps: string[] }
-export type Clip = { title: string; scenes: Scene[]; ratio: string; dir: string }
+import { narrate, sampleRate } from './narration.ts'
+import type { Scene } from '../shared/formats.ts'
+export type Clip = { title: string; scenes: Scene[]; ratio: string; dir: string; narrated?: boolean }
 const ink = '#243143',
   colors = ['#fcbb39', '#77b6f7', '#f08263', '#5bc5a6', '#cc92e1', '#f1a381']
 const clamp = (v: number) => Math.min(1, Math.max(0, v))
 const ease = (v: number) => 1 - Math.pow(1 - clamp(v), 3)
 export function animator(job: Clip) {
   const { ratio, title, scenes } = job
-  const width = 864,
-    height = ratio === '9:16' ? 1536 : ratio === '1:1' ? 864 : 1152
-  const canvas = createCanvas(width, height),
+  const wide = ratio === '16:9'
+  const scale = wide || ratio === '9:16' ? 1.25 : 1
+  const width = wide ? 1536 : 864,
+    height = ratio === '9:16' ? 1536 : ratio === '1:1' || wide ? 864 : 1152
+  const canvas = createCanvas(width * scale, height * scale),
     ctx = canvas.getContext('2d'),
     rc = rough.canvas(canvas as unknown as HTMLCanvasElement)
   const base = createCanvas(width, height),
@@ -34,14 +37,15 @@ export function animator(job: Clip) {
       b.fillStyle = '#76583328'
       b.fillRect(x, y, 1.6, 1.6)
     }
-  function draw(index: number, progress: number, poster = false) {
+  ctx.scale(scale, scale)
+  function draw(index: number, progress: number, poster = false, caption = '') {
     const scene = scenes[index],
       steps = scene.steps,
       n = steps.length,
       pen = colors[(index + 2) % 6]
     const time = progress * 20,
-      head = height > 900 ? 230 : 182,
-      bottom = height - 110,
+      head = wide ? 110 : height > 900 ? 230 : 182,
+      bottom = height - (job.narrated ? 172 : 110),
       interval = (bottom - head) / n,
       boxH = Math.min(interval * 0.65, 130)
     const paint = (
@@ -93,7 +97,7 @@ export function animator(job: Clip) {
     ctx.translate(0, (1 - ease(progress * 16)) * 26)
     ctx.globalAlpha = poster ? 1 : clamp(progress * 22 + 0.14)
     paint(
-      'GE WU   /   ' +
+      'CHAPTER   /   ' +
         String(index + 1).padStart(2, '0') +
         '   OF   ' +
         String(scenes.length).padStart(2, '0'),
@@ -104,10 +108,11 @@ export function animator(job: Clip) {
       ink,
       'left',
     )
-    paint(title.slice(0, 19), 807, 54, 22, 345, ink, 'right')
-    line(52, 85, 806, 85, ink, 2)
-    const hy = height > 900 ? 156 : 139
-    rc.rectangle(207, hy + 12, 452, 28, {
+    paint(title.slice(0, 19), width - 57, 54, 22, wide ? 750 : 345, ink, 'right')
+    line(52, 85, width - 58, 85, ink, 2)
+    const hy = wide ? 405 : height > 900 ? 156 : 139
+    const center = wide ? 334 : 432
+    rc.rectangle(center - 226, hy + 12, 452, 28, {
       fill: pen,
       fillStyle: 'zigzag',
       stroke: 'transparent',
@@ -116,12 +121,13 @@ export function animator(job: Clip) {
       roughness: 1,
       seed: 8,
     })
-    paint(scene.title, 432, hy, 54, 674)
-    star(73, hy - 2, 24, colors[index % 6], time * 0.15)
-    star(790, hy - 1, 18, colors[3], -time * 0.16)
+    paint(scene.title, center, hy, wide ? 62 : 54, wide ? 540 : 674)
+    star(73, wide ? hy - 123 : hy - 2, 24, colors[index % 6], time * 0.15)
+    star(wide ? 575 : 790, wide ? hy + 110 : hy - 1, 18, colors[3], -time * 0.16)
+    if (wide) paint(String(index + 1).padStart(2, '0'), center, hy - 130, 88, 125, pen)
     ctx.restore()
     const overall = poster ? n : Math.min(n, Math.max(0, ((progress - 0.055) * n) / 0.83))
-    const xy = (i: number) => [width / 2 + (i % 2 === 0 ? -55 : 55), head + interval * (i + 0.5)]
+    const xy = (i: number) => [width - 432 + (i % 2 === 0 ? -55 : 55), head + interval * (i + 0.5)]
     for (let i = 0; i < n; i++) {
       const [x, y] = xy(i),
         pct = poster ? 1 : ease((overall - i) * 1.9)
@@ -170,7 +176,7 @@ export function animator(job: Clip) {
       paint(String(i + 1), left + 40, 0, 26, 40)
       paint(steps[i], 35, 0, Math.min(37, boxH * 0.48), 388)
       ctx.restore()
-      const sx = i % 2 ? 125 : 743,
+      const sx = width - 864 + (i % 2 ? 125 : 743),
         sy = y + 6 * Math.sin(time * 1.8 + i)
       ctx.save()
       ctx.globalAlpha = pct
@@ -203,12 +209,18 @@ export function animator(job: Clip) {
       ctx.restore()
     }
     const foot = height - 61
+    if (caption) {
+      ctx.fillStyle = ink
+      ctx.fillRect(50, foot - 90, width - 100, 58)
+      paint(caption, width / 2, foot - 60, wide ? 35 : 31, width - 138, '#fff8e9')
+    }
     paint(appName + '   /   状态图', 55, foot, 21, 297, ink, 'left')
     for (let i = 0; i < scenes.length; i++) {
       const w = 328 / scenes.length
-      line(475 + w * i, foot, 475 + w * (i + 1) - 12, foot, '#dfd6c6', 6)
+      const left = width - 389
+      line(left + w * i, foot, left + w * (i + 1) - 12, foot, '#dfd6c6', 6)
       const pct = i < index ? 1 : i === index ? progress : 0
-      if (pct) line(475 + w * i, foot, 475 + w * i + (w - 12) * pct, foot, colors[(i + 2) % 6], 6)
+      if (pct) line(left + w * i, foot, left + w * i + (w - 12) * pct, foot, colors[(i + 2) % 6], 6)
     }
     if (!poster && progress > 0.982 && index < scenes.length - 1) {
       ctx.fillStyle = '#fff8e9'
@@ -218,12 +230,21 @@ export function animator(job: Clip) {
     }
     return canvas
   }
-  return { width, height, draw }
+  return { width: canvas.width, height: canvas.height, draw }
 }
 export async function encode(job: Clip) {
   const { draw, width, height } = animator(job),
     fps = 15,
-    frames = fps * 60
+    audio = job.narrated ? narrate(job.scenes, job.dir, fps) : undefined,
+    frames = audio?.frames ?? fps * 60
+  const chapters =
+    audio?.chapters ||
+    job.scenes.map((_, i) => ({
+      start: Math.ceil((i * frames) / job.scenes.length),
+      frames: frames / job.scenes.length,
+      captions: [],
+    }))
+  process.send?.({ chapterStarts: chapters.map((c) => c.start / fps) })
   const ff = spawn(
     'ffmpeg',
     [
@@ -241,7 +262,22 @@ export async function encode(job: Clip) {
       String(fps),
       '-i',
       'pipe:0',
-      '-an',
+      ...(audio
+        ? [
+            '-f',
+            's16le',
+            '-ar',
+            String(sampleRate),
+            '-ac',
+            '1',
+            '-i',
+            audio.file,
+            '-c:a',
+            'aac',
+            '-b:a',
+            '128k',
+          ]
+        : ['-an']),
       '-c:v',
       'libx264',
       '-threads',
@@ -269,9 +305,10 @@ export async function encode(job: Clip) {
     for (let i = 0; i < job.scenes.length; i++)
       writeFileSync(join(job.dir, i + 1 + '.png'), draw(i, 1, true).toBuffer('image/png'))
     for (let i = 0; i < frames; i++) {
-      const time = (i / frames) * job.scenes.length,
-        index = Math.floor(time)
-      const canvas = draw(index, time - index)
+      const index = chapters.findLastIndex((c) => c.start <= i)
+      const chapter = chapters[index]
+      const caption = chapter.captions.findLast((c) => c.begin <= i)
+      const canvas = draw(index, (i - chapter.start) / chapter.frames, false, caption?.text)
       if (ff.exitCode != null || ff.stdin.destroyed) throw Error(message || '编码器已停止')
       const frame = Buffer.from(canvas.data())
       if (!ff.stdin.write(frame)) await once(ff.stdin, 'drain')
@@ -283,6 +320,8 @@ export async function encode(job: Clip) {
   } catch (e) {
     ff.kill()
     throw e
+  } finally {
+    if (audio) rmSync(audio.file, { force: true })
   }
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

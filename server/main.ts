@@ -53,8 +53,10 @@ import { parseInput, parseLink } from './ingest.ts'
 import { authorOf } from '../shared/creator.ts'
 import { publicationCommand, startPublisher } from './publishing.ts'
 import { readImage } from './ideas.ts'
-import { briefSchema } from './drafts.ts'
+import { briefSchema, backgroundSchema } from './drafts.ts'
 import { mutate, addDrafts } from './actions.ts'
+import { editorialPreview, parseArticle } from './editorialAI.ts'
+import { hasTranscriber, transcribe } from './transcription.ts'
 import { appName, same, slug } from '../shared/types.ts'
 import type { Post } from '../shared/types.ts'
 process.umask(0o077)
@@ -63,6 +65,8 @@ const dev = process.argv.includes('--dev'),
 const origin = 'http://127.0.0.1:' + port
 const app = express()
 const providers = {
+  transcription: hasTranscriber,
+  narration: existsSync('/usr/bin/say'),
   grok: available,
   video: spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0,
 }
@@ -92,6 +96,11 @@ app.use((req, res, next) => {
     if (
       req.method === 'POST' &&
       !req.is('application/json') &&
+      !(
+        req.path === '/api/transcribe' &&
+        req.is('application/octet-stream') &&
+        req.headers['x-workspace']
+      ) &&
       !(req.path === '/api/videos/import' && req.is('video/mp4') && req.headers['x-workspace'])
     )
       return void res.sendStatus(415)
@@ -136,6 +145,17 @@ api.use((req, res, next) => {
 })
 api.use('/editors', editorRoutes())
 api.use('/videos', videoRoutes())
+api.post(
+  '/transcribe',
+  express.raw({ type: 'application/octet-stream', limit: '64mb', inflate: false }),
+  async (req, res) => {
+    requireThat(req.headers['x-workspace'] === res.locals.id, '请先刷新并核对当前工作区')
+    const controller = new AbortController()
+    res.once('close', () => controller.abort())
+    const text = await transcribe(req.body, req.query.language, controller.signal)
+    res.json({ text })
+  },
+)
 let collector: ReturnType<typeof startCollector>
 let publicFeed: ReturnType<typeof startPublicFeed>
 api.get('/ranking-pool', (_, res) => {
@@ -388,8 +408,16 @@ api.post('/publish/:key', (req, res) => {
 api.post('/action/:op', (req, res) => {
   const { id } = res.locals
   if (req.params.op === 'draft-new') {
+    const title = z.string().trim().min(1).max(160).optional().parse(req.body.articleTitle)
     res.json({
-      result: addDrafts(id, [req.body.text], '手写草稿', req.body.source, req.body.brief),
+      result: addDrafts(
+        id,
+        [req.body.text],
+        title ? 'X 长文' : '手写草稿',
+        req.body.source,
+        req.body.brief,
+        { background: req.body.background, article: title ? { title, questions: [] } : undefined },
+      ),
       ok: true,
     })
     return
@@ -487,12 +515,21 @@ api.get('/usage', async (_, res) => {
   recordUsage(res.locals.id, receipt)
   res.json(receipt)
 })
+api.get('/editorial/:id', (req, res) => {
+  const draft = user(res.locals.id).drafts.find((d) => d.id === req.params.id)
+  requireThat(draft, '找不到指定草稿')
+  res.json(draft.updated === Number(req.query.since) ? {} : { draft })
+})
+api.post('/editorial/:op', async (req, res) => {
+  res.json(await editorialPreview(res.locals.id, req.params.op, req.body))
+})
 api.post('/generate', async (req, res) => {
   const id = res.locals.id,
     body = aiRequest.parse(req.body),
     { me, creator, prefs } = user(id)
   body.provider ??= prefs.writer || 'grok'
   const brief = briefSchema.optional().parse(req.body.brief)
+  const background = backgroundSchema.optional().parse(req.body.background)
   if (body.op === 'breakdown') {
     const p = body.ref && get<Post>('post', body.ref)
     requireThat(p, '找不到素材')
@@ -503,12 +540,18 @@ api.post('/generate', async (req, res) => {
     authorOf({ me, creator }),
     [body.ref, ...(body.examples || [])],
     get<number>('meta', 'dataAt') || Date.now(),
-    body.op === 'write' || body.op === 'voice',
+    body.op === 'write' || body.op === 'longform' || body.op === 'voice',
   )
-  const result = await generate(body, { me, posts, creator })
+  const result = await generate(body, { me, posts, creator, facts: background?.facts })
+  if (body.op === 'longform') {
+    const article = parseArticle(result)
+    const drafts = addDrafts(id, [article.text], 'X 长文', body.ref, brief, { background, article })
+    res.json({ drafts, provider: body.provider })
+    return
+  }
   const drafts =
     body.op === 'write' && req.body.alternative !== true
-      ? addDrafts(id, result as string[], '起草', body.ref, brief)
+      ? addDrafts(id, result as string[], '起草', body.ref, brief, { background })
       : undefined
   res.json({ result, drafts, provider: body.provider })
 })

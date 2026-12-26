@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import { useLocation } from 'react-router-dom'
 import { BookMarked, ChevronRight, Compass, Plus, BookmarkPlus } from 'lucide-react'
 import { A, t, fmt, relative, useApp, useQuery, clock } from '../core'
 import { Box, Button, Segments, Tag } from '../components/ui'
@@ -7,6 +8,7 @@ import type { Idea, Suggestion } from '../../shared/ideas'
 import { dateKey, HOUR } from '../../shared/types'
 import { IdeaForm } from './IdeaForm'
 import { Images } from './MediaShelf'
+import { ExtractIdeas, EvidenceNote } from './ExtractIdeas'
 
 export function IdeaLibrary() {
   const { w } = useApp()
@@ -18,13 +20,21 @@ export function IdeaLibrary() {
   const [search, set] = useState('')
   const [kind, filter] = useState('全部')
   const [sort, order] = useState('优先级')
+  const [material, extract] = useState<Idea>()
+  const { hash } = useLocation()
+  useEffect(() => {
+    if (hash.startsWith('#material-')) {
+      filter('全部')
+      set('')
+    }
+  }, [hash])
   const goal = goalFor(q.get('goal') || w.prefs.goal)
   const suggestions = w.suggestions || []
   const rows = (w.ideas || [])
     .filter(
       (i) =>
         (kind === '全部' || kind === i.kind) &&
-        [i.title, i.angle, i.topic, i.notes, i.links.join(' ')]
+        [i.title, i.angle, i.topic, i.notes, i.evidence?.quote, i.evidence?.title, i.links.join(' ')]
           .join(' ')
           .toLowerCase()
           .includes(search.toLowerCase()),
@@ -203,7 +213,7 @@ export function IdeaLibrary() {
           {!rows.length && <p className="muted">{t('暂无匹配的选题或素材。')}</p>}
           <div className="cols-2">
             {rows.map((i) => (
-              <div className="inset stack-sm" key={i.id}>
+              <div className="inset stack-sm" key={i.id} id={'material-' + i.id}>
                 <div className="line wrap">
                   <Tag>{i.kind}</Tag>
                   {i.kind === '选题' && (
@@ -216,7 +226,8 @@ export function IdeaLibrary() {
                 </div>
                 <b>{i.title}</b>
                 {i.angle && <p>{i.angle}</p>}
-                {i.notes && <p className="clamp muted">{i.notes}</p>}
+                <EvidenceNote idea={i} />
+                {i.notes && i.notes !== i.evidence?.quote && <p className="clamp muted">{i.notes}</p>}
                 <Images ids={i.images} />
                 {!!i.links.length && (
                   <div className="line wrap">
@@ -231,6 +242,11 @@ export function IdeaLibrary() {
                   <Button size="sm" onClick={() => open(i)}>
                     编辑
                   </Button>
+                  {i.kind === '素材' && i.notes && (
+                    <Button size="sm" onClick={() => extract(i)}>
+                      提炼选题
+                    </Button>
+                  )}
                   <A className="btn primary sm" to={'/studio?idea=' + i.id}>
                     带入起草
                   </A>
@@ -245,9 +261,11 @@ export function IdeaLibrary() {
           </div>
         </div>
       </Box>
+      {material && <ExtractIdeas material={material} close={() => extract(undefined)} />}
       {initial && (
         <IdeaForm
           initial={initial}
+          extract={extract}
           close={() => {
             open(null)
             if (q.has('ref')) patch({ ref: null }, true)

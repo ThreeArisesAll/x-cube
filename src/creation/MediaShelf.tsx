@@ -41,12 +41,53 @@ async function add(file: File) {
   })
   return (await request<{ result: Media }>('action/image', { name: file.name, data })).result.id
 }
-export function MediaShelf({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+export function MediaShelf({
+  value,
+  onChange,
+  onImport,
+}: {
+  value: string[]
+  onChange: (v: string[]) => void
+  onImport?: (pending: boolean) => void
+}) {
   const { w, act, reload } = useApp()
   const { busy, run, error } = useJob()
   const [confirm, ask] = useState('')
+  function receive(files: File[]) {
+    if (!files.length || busy) return
+    void run(async () => {
+      if (value.length + files.length > 4) throw Error('最多选择四张图片')
+      const ids = [...value]
+      onImport?.(true)
+      try {
+        for (const file of files) ids.push(await add(file))
+      } finally {
+        if (ids.length > value.length) onChange(ids)
+        onImport?.(false)
+        await reload()
+      }
+    })
+  }
   return (
-    <div className="stack-xs">
+    <div
+      className="stack-xs media-drop"
+      tabIndex={0}
+      role="group"
+      aria-label={t('本地配图')}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) e.preventDefault()
+      }}
+      onDrop={(e) => {
+        e.preventDefault()
+        receive(Array.from(e.dataTransfer.files))
+      }}
+      onPaste={(e) => {
+        if (e.clipboardData.files.length) {
+          e.preventDefault()
+          receive(Array.from(e.clipboardData.files))
+        }
+      }}
+    >
       <div className="between">
         <b>
           {t('本地配图')} · {value.length}/4
@@ -62,17 +103,7 @@ export function MediaShelf({ value, onChange }: { value: string[]; onChange: (v:
             onChange={(e) => {
               const files = Array.from(e.target.files || [])
               e.target.value = ''
-              if (files.length)
-                run(async () => {
-                  if (value.length + files.length > 4) throw Error('最多选择四张图片')
-                  const ids = [...value]
-                  try {
-                    for (const file of files) ids.push(await add(file))
-                  } finally {
-                    onChange(ids)
-                    await reload()
-                  }
-                })
+              receive(files)
             }}
           />
         </label>
@@ -127,7 +158,7 @@ export function MediaShelf({ value, onChange }: { value: string[]; onChange: (v:
         </div>
       )}
       <small className="muted">
-        {t('JPEG 或 PNG，每张最多 4 MB。导入后保存在本工作区，按选中顺序排列。')}
+        {t('可拖入或在此粘贴 JPEG、PNG。每张最多 4 MB，保存在本工作区，按选中顺序排列。')}
       </small>
     </div>
   )

@@ -53,7 +53,7 @@ export function CreationRecord({
 }: {
   draft: Draft
   close: () => void
-  restore?: (text: string) => void
+  restore?: (text: string, title?: string) => void
 }) {
   const { w, act } = useApp()
   const [brief, set] = useState<Brief>(d.brief || { goal: goalFor(w.prefs.goal) })
@@ -137,9 +137,10 @@ export function CreationRecord({
             <Diff before={d.firstText || d.versions.at(-1)!} after={d.text} mode="diff" />
             {d.versions.map((v, i) => (
               <div key={i} className="inset stack-xs">
+                {d.edits?.[i]?.title && <b>{d.edits[i].title}</b>}
                 <p className="pre">{v}</p>
                 {restore && (
-                  <Button size="sm" onClick={() => restore(v)}>
+                  <Button size="sm" onClick={() => restore(v, d.edits?.[i]?.title)}>
                     {t('载入此版本')}
                   </Button>
                 )}

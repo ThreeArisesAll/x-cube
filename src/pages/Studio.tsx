@@ -1,6 +1,6 @@
 import { useWorkspace } from '../editorState'
 import { WriterSelect } from '../components/WriterSelect'
-import { useState, useMemo, useEffect, lazy, Suspense } from 'react'
+import { useState, useMemo, useEffect, useRef, lazy, Suspense } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Inbox, Sparkles } from 'lucide-react'
 import type { Draft } from '../../shared/types'
@@ -17,6 +17,9 @@ import { Engagement } from '../creation/Engagement'
 import { Readers } from '../creation/Readers'
 import { Planner } from '../creation/Planner'
 import { IdeaLibrary } from '../creation/IdeaLibrary'
+import { EvidenceNote } from '../creation/ExtractIdeas'
+import { BackgroundFields } from '../creation/BackgroundFields'
+import { ArticleTools } from '../creation/ArticleTools'
 import { Images } from '../creation/MediaShelf'
 import type { Suggestion } from '../../shared/ideas'
 import { DraftCard } from '../creation/DraftCard'
@@ -32,6 +35,7 @@ import { structures as shapes } from '../../shared/types'
 const Versions = lazy(() => import('../creation/Versions').then((m) => ({ default: m.Versions })))
 const structures = ['自动选择', ...shapes]
 const lengths = ['短（80 字以内）', '中（120–260 字）', '长（300–600 字）']
+const articleLengths = ['精简（600–900 字）', '标准（1,200–1,800 字）', '深入（2,000–3,000 字）']
 function Drafts() {
   const { w } = useApp(),
     [q, patch] = useQuery(),
@@ -44,7 +48,10 @@ function Drafts() {
         (!q.has('idea') || d.brief?.ideaId === q.get('idea')) &&
         (!focus || d.id === focus) &&
         (status === '全部' || status === d.status) &&
-        [d.text, d.brief?.topic, d.brief?.angle].join(' ').toLowerCase().includes(search.toLowerCase()),
+        [d.text, d.articleTitle, d.derivation?.title, d.brief?.topic, d.brief?.angle]
+          .join(' ')
+          .toLowerCase()
+          .includes(search.toLowerCase()),
     )
     .sort((a, b) => b.updated - a.updated)
   return (
@@ -76,7 +83,7 @@ function Drafts() {
         <div className="cols-2 start">
           {rows.map((d) => (
             <Box key={d.id} flat>
-              <DraftCard key={d.id + ':' + d.updated} draft={d} />
+              <DraftCard draft={d} />
             </Box>
           ))}
         </div>
@@ -140,12 +147,20 @@ function Write() {
     ...(pick ? [pick.sources[0].id] : []),
   ].join('.')
   const [text, set] = useWorkspace(draftKey, initial)
+  const [format, setFormat] = useWorkspace(draftKey + '.format', 'post')
+  const longform = format === 'article'
+  const [title, setTitle] = useWorkspace(draftKey + '.title', chosen?.title?.slice(0, 160) || '')
+  const input = useRef<HTMLTextAreaElement>(null)
+  const [facts, setFacts] = useWorkspace(draftKey + '.facts', '')
+  const [privateNotes, setPrivateNotes] = useWorkspace(draftKey + '.privateNotes', '')
+  const background = { facts, privateNotes }
   const preferred = q.get('structure') || ref?.structure || '自动选择'
   const [structure, choose] = useWorkspace(
     draftKey + '.structure',
     structures.includes(preferred) ? preferred : '自动选择',
   )
-  const [length, change] = useWorkspace(draftKey + '.length', lengths[1]),
+  const sizes = longform ? articleLengths : lengths
+  const [length, change] = useWorkspace(draftKey + (longform ? '.articleLength' : '.length'), sizes[1]),
     [details, edit] = useWorkspace(draftKey + '.details', ['', '', ''])
   const trial = w.trials?.find(
     (x) => !x.decision && x.id === q.get('trial') && x.author.toLowerCase() === authorOf(w).toLowerCase(),
@@ -201,15 +216,19 @@ function Write() {
   const write = async (manual = false) =>
     run(async () => {
       if (manual) {
-        await request('action/draft-new', {
+        if (longform && !title.trim()) throw Error('手写长文请填写标题')
+        const { result } = await request<{ result: Draft[] }>('action/draft-new', {
           text,
+          articleTitle: longform ? title : undefined,
           source: ref?.id,
           brief,
+          background,
         })
-        setResult([])
+        setResult(longform ? result.map((d) => d.id) : [])
       } else {
         const { drafts } = await request<{ drafts: Draft[] }>('generate', {
-          op: 'write',
+          op: longform ? 'longform' : 'write',
+          background,
           text: text.trim() || ref?.text || topic,
           brief,
           goal: goals[brief.goal],
@@ -218,6 +237,7 @@ function Write() {
           ref: ref?.id,
           examples: references.slice(0, 3),
           details: [
+            longform && title.trim() && '标题建议：' + title,
             brief.topic && '选题：' + brief.topic,
             brief.angle && '角度：' + brief.angle,
             brief.reason && '动机：' + brief.reason,
@@ -230,7 +250,7 @@ function Write() {
         setResult(drafts.map((p) => p.id))
       }
       await reload()
-      toast(manual ? '已保存手写草稿' : '3 个版本已存入草稿箱')
+      toast(longform ? '长文已存入草稿箱' : manual ? '已保存手写草稿' : '3 个版本已存入草稿箱')
     })
   const shown = w.drafts.filter((p) => result.includes(p.id))
   return (
@@ -246,7 +266,10 @@ function Write() {
             }
           >
             <div className="stack-sm">
-              {chosen.notes && <p className="pre">{chosen.notes}</p>}
+              <EvidenceNote idea={chosen} />
+              {chosen.notes && chosen.notes !== chosen.evidence?.quote && (
+                <p className="pre extract-lines">{chosen.notes}</p>
+              )}
               <Images ids={chosen.images} />
               <div className="line wrap">
                 {chosen.links.map((l, i) => (
@@ -320,11 +343,30 @@ function Write() {
         )}
         <Box>
           <div className="stack">
+            <div className="between">
+              <Segments items={{ post: '帖子', article: 'X 长文' }} value={format} onChange={setFormat} />
+              {longform && <small className="muted">{t('需确认的问题会单独放进批注。')}</small>}
+            </div>
+            {longform && (
+              <>
+                <label className="field">
+                  {t('长文标题')}
+                  <input
+                    value={title}
+                    placeholder={t('AI 起草时可留空')}
+                    maxLength={160}
+                    onChange={(e) => setTitle(e.target.value)}
+                  />
+                </label>
+                <ArticleTools title={title} body={text} input={() => input.current} change={set} />
+              </>
+            )}
             <label className="field">
               <b>{t('正文')}</b>
               <textarea
-                maxLength={5000}
-                rows={5}
+                maxLength={30000}
+                ref={input}
+                rows={longform ? 12 : 5}
                 value={text}
                 onKeyDown={(e) => {
                   if (
@@ -351,7 +393,7 @@ function Write() {
                     const note = w.ideas?.find((i) => i.id === e.target.value)?.notes
                     if (!note) return
                     const next = [text, note].filter(Boolean).join('\n\n')
-                    if (next.length > 5000) return toast('合并后超过 5000 字，请先精简正文')
+                    if (next.length > 30000) return toast('合并后超过 30,000 字，请先精简正文')
                     set(next)
                   }}
                 >
@@ -446,7 +488,7 @@ function Write() {
                   <label className="field">
                     {t('长度')}
                     <select value={length} onChange={(e) => change(e.target.value)}>
-                      {lengths.map((s) => (
+                      {sizes.map((s) => (
                         <option value={s} key={s}>
                           {t(s)}
                         </option>
@@ -456,6 +498,13 @@ function Write() {
                 </div>
               </div>
             </details>
+            <BackgroundFields
+              value={background}
+              change={(v) => {
+                setFacts(v.facts)
+                setPrivateNotes(v.privateNotes)
+              }}
+            />
             <WriterSelect />
             <div className="actions">
               <Button
@@ -466,12 +515,12 @@ function Write() {
                 onClick={() => write()}
               >
                 <Sparkles />
-                {t('AI 起草 3 版')}
+                {t(longform ? 'AI 起草长文' : 'AI 起草 3 版')}
               </Button>
               <Button
                 size="big"
                 aria-keyshortcuts="Meta+Enter Control+Enter"
-                disabled={busy || !text.trim()}
+                disabled={busy || !text.trim() || (longform && !title.trim())}
                 onClick={() => write(true)}
               >
                 {t('保存草稿')}
@@ -487,7 +536,7 @@ function Write() {
       {shown.length ? (
         <Box title={t('本次起草')} icon={Inbox} flat>
           {shown.map((d) => (
-            <DraftCard key={d.id + ':' + d.updated} draft={d} />
+            <DraftCard key={d.id} draft={d} />
           ))}
         </Box>
       ) : (
