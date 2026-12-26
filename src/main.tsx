@@ -1,5 +1,5 @@
 import { loadEditors } from './editorState'
-import { mergedDestination } from './navigation'
+import { mergedDestination, studioRequest } from './navigation'
 import { dailyRoute } from '../shared/dailyLink'
 import { useState, useEffect, lazy, Suspense, useCallback, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -48,12 +48,7 @@ function pageRequest(pathname: string, search: string) {
   if (part === 'account' && q.get('tab') === 'alerts') return 'personal'
   if (part === 'account' && q.get('tab') === 'brief') return 'research/brief'
   if (part === 'drafts') return 'writing-view'
-  if (part === 'studio') {
-    const tab = q.get('tab')
-    if (tab === 'tools') return 'personal'
-    const filter = tab === 'board' || tab === 'calendar' ? 'tab=board' : search
-    return 'writing-view?filter=' + encodeURIComponent(filter)
-  }
+  if (part === 'studio') return studioRequest(q)
   if (part.startsWith('radar/topics/')) {
     const topic = part.slice('radar/topics/'.length)
     try {

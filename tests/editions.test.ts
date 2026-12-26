@@ -101,6 +101,11 @@ test('定格后补采及历史导入不改变分数、排名、获奖和外部�
   const stats = appearances(w.posts, fetched, 'mirage', 'day', w.editions)
   assert.equal(stats.items[0].rank, 2)
   assert.equal(stats.items[0].reconstructed, false)
+  const single = (await queryTool('get_post', { id: rows[1].id }, w)) as { appearances: typeof stats.items }
+  assert.deepEqual(
+    single.appearances,
+    stats.items.filter((item) => item.postId === rows[1].id),
+  )
   const ranking = await queryTool('get_daily_board', { date: day }, w)
   assert.ok(JSON.stringify(ranking).includes('3000'))
   assert.ok(!JSON.stringify(ranking).includes('99999'))

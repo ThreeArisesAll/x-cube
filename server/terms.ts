@@ -24,7 +24,9 @@ export function indexWords(db: DatabaseSync) {
    WHERE term IN (SELECT value FROM json_each(?)) GROUP BY doc)
  SELECT d.value FROM scores s JOIN docs d ON d.rowid=s.doc WHERE d.collection='post'`
     const order = "ORDER BY s.hits DESC,json_extract(d.value,'$.at') DESC,d.id DESC"
-    const search = db.prepare(`${scored} AND d.id<>? ${order} LIMIT 4`)
+    const search = db.prepare(`${scored} AND d.id<>?
+      AND s.hits>=coalesce((SELECT hits FROM scores ORDER BY hits DESC LIMIT 1 OFFSET 4),1)
+      ${order} LIMIT 4`)
     const matching = db.prepare(`${scored} AND json_extract(d.value,'$.type') IN ('原创','引用')
       AND json_extract(d.value,'$.at')>? AND json_extract(d.value,'$.at')<=? ${order}`)
     return {

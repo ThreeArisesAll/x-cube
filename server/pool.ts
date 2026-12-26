@@ -1,7 +1,7 @@
 import { db, postsSince, revision } from './store.ts'
 import { DAY } from '../shared/types.ts'
 import type { Post } from '../shared/types.ts'
-import { median } from '../shared/analytics.ts'
+import { baselines, median } from '../shared/analytics.ts'
 
 // Author scoring and baselines need five small values, never bodies or observation histories.
 export const originals = `collection='post' AND json_extract(value,'$.type') IN ('原创','引用')`
@@ -26,6 +26,27 @@ let cache:
       baselines: Map<string, number>
     }
   | undefined
+const authorViews = db.prepare(`SELECT json_extract(value,'$.at') AS at,
+ json_extract(value,'$.handle') AS handle,json_extract(value,'$.type') AS type,
+ json_extract(value,'$.views') AS views FROM docs INDEXED BY post_author
+ WHERE collection='post' AND lower(json_extract(value,'$.handle'))=?`)
+
+export function baselineLookup(at: number) {
+  const version = revision()
+  const selected = new Map<string, number | undefined>()
+  return (handle: string) => {
+    const key = handle.toLowerCase()
+    if (cache?.at === at && cache.version === version) return cache.baselines.get(key)
+    if (!selected.has(key)) {
+      const rows = authorViews.iterate(key) as unknown as Iterable<
+        Pick<Post, 'at' | 'handle' | 'type' | 'views'>
+      >
+      selected.set(key, baselines(rows, at).get(key))
+    }
+    return selected.get(key)
+  }
+}
+
 export function authorPool(now: number) {
   const version = revision()
   if (cache && cache.at === now && cache.version === version) return cache

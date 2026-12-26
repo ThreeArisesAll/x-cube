@@ -102,6 +102,28 @@ export const navigation: Record<Section, Navigation> = {
 
 export const creatorPage = studio('voice', '创作者档案', UserRoundPen)
 export const settingsPage: Destination = { id: 'settings', label: '设置', icon: Settings2, to: '/settings' }
+export function studioRequest(params: URLSearchParams) {
+  const tab = params.get('tab')
+  if (tab === 'tools') return 'personal'
+  const filter = new URLSearchParams()
+  function include(...keys: string[]) {
+    for (const key of keys) {
+      const value = params.get(key)
+      if (value) filter.set(key, value)
+    }
+  }
+  if (tab === 'calendar' || tab === 'board') filter.set('tab', 'board')
+  else if (tab === 'engage') {
+    filter.set('tab', tab)
+    include(params.get('view') === 'readers' ? 'view' : 'post')
+  } else {
+    include('tab', 'ref', 'idea')
+    if (tab === 'ideas') include('goal')
+    else if (!['review', 'ops', 'trials', 'voice', 'versions'].includes(tab || ''))
+      include('topic', 'formula')
+  }
+  return 'writing-view?filter=' + encodeURIComponent(filter.toString())
+}
 export function navigationGroups(section: Section): NavGroup[] {
   const { direct, groups } = navigation[section]
   if (section === 'account') return [{ label: '我的 X', links: direct }, ...groups]

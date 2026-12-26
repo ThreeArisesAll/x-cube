@@ -623,3 +623,96 @@ test('雷达话题先整库计数和排序再分页，末页不重叠，最早�
     assert.equal(read(999999).page, pages)
   }
 })
+
+test('搜索按原文子串匹配，跨批次更新、移出窗口和缺少增量时与全量一致', async () => {
+  const { searchPosts } = await import('../server/search.ts')
+  const { put, revision, all } = await import('../server/store.ts')
+  const { original } = await import('../shared/analytics.ts')
+  const from = at - 30 * DAY
+  const sample = (i: number) => ({
+    ...recent('CaseProbe', 920000 + i),
+    at: from + 10,
+    text: '片段KEẞ A_100% 反例',
+    title: 'Case 标题',
+  })
+  const compare = (query: string, cutoff = from, limit = 4) => {
+    const expected = all<import('../shared/types.ts').Post>('post')
+      .filter(
+        (p) =>
+          original(p) &&
+          p.at >= cutoff &&
+          [p.text, p.title, p.handle].join(' ').toLowerCase().includes(query.toLowerCase()),
+      )
+      .sort((a, b) => b.at - a.at || b.id.localeCompare(a.id))
+    assert.deepEqual(searchPosts(query, cutoff, limit), {
+      total: expected.length,
+      items: expected.slice(0, limit),
+    })
+  }
+  ingest(
+    {
+      posts: [
+        ...Array.from({ length: 8 }, (_, i) => sample(i)),
+        { ...sample(8), at: from },
+        { ...sample(9), at: from - 1 },
+      ],
+    },
+    '测试',
+  )
+  for (const q of ['keß', '段K', '例 case', '标题 CASEprobe', 'A_100%', 'A_1%', 'caseprobe']) compare(q)
+  ingest(
+    {
+      posts: [
+        { ...sample(7), text: '内容已更正', fetched: at + 1 },
+        { ...sample(6), type: '回复', fetched: at + 1 },
+      ],
+    },
+    '测试',
+  )
+  ingest(
+    {
+      posts: [
+        { ...sample(6), type: '转发', fetched: at + 2 },
+        { ...sample(10), at: at - 1000 },
+      ],
+    },
+    '测试',
+  )
+  compare('A_100%')
+  compare('内容已更正')
+  compare('CaseProbe', from + 11)
+  compare('CaseProbe', from)
+  put('meta', 'revision', revision() + 1)
+  compare('CaseProbe')
+})
+
+test('作者基线按请求覆盖临界时间、大小写与未达门槛，更新后不复用旧值', async () => {
+  const { baselineLookup, authorPool } = await import('../server/pool.ts')
+  const { postsFor } = await import('../server/store.ts')
+  const sample = (i: number) => ({
+    ...recent('BaseLimit', 930000 + i),
+    at: at - (i === 0 ? 30 : i) * DAY,
+    views: 300 + 10 * i,
+  })
+  ingest(
+    {
+      posts: [
+        ...Array.from({ length: 10 }, (_, i) => sample(i)),
+        { ...sample(10), at: at - DAY + 1 },
+        { ...sample(11), at: at - 30 * DAY - 1 },
+        { ...sample(12), type: '回复' },
+        { ...sample(13), views: null },
+      ],
+    },
+    '测试',
+  )
+  for (const time of [at, at + 1, at - 1]) {
+    const reference = baselines(postsFor(['BaseLimit']), time).get('baselimit')
+    assert.equal(baselineLookup(time)('BASELIMIT'), reference)
+    assert.equal(authorPool(time).baselines.get('baselimit'), reference)
+    assert.equal(baselineLookup(time)('baselimit'), reference)
+  }
+  assert.equal(authorPool(at).baselines.get('baselimit'), 345)
+  ingest({ posts: [{ ...sample(4), views: 2000, fetched: at + 1 }] }, '测试')
+  assert.equal(baselineLookup(at)('BaseLimit'), 355)
+})

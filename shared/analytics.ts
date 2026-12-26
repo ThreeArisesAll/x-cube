@@ -98,9 +98,9 @@ export function surgeLeaders(posts: Post[], at: number) {
 }
 export function isChinese(text: string) {
   const s = text.replace(/https?:\/\/\S+|[@#]\w+/g, '').trim()
-  const zh = (s.match(/\p{Script=Han}/gu) || []).length,
-    kana = (s.match(/[\u3040-\u30ff]/g) || []).length
-  return kana < Math.max(3, zh / 4) && (zh > 0 || s.split(/\s+/).length <= 2)
+  const kana = s.match(/[\u3040-\u30ff]/g)?.length ?? 0
+  if (kana < 3) return /\p{Script=Han}/u.test(s) || s.split(/\s+/).length <= 2
+  return (s.match(/\p{Script=Han}/gu)?.length ?? 0) > 4 * kana
 }
 export function worthComment(p: Post) {
   const replies = p.replies ?? 0,
@@ -256,41 +256,73 @@ export function articleActions(p: Post, posts: Post[], at = p.fetched) {
     p.region === 'overseas' ? '值得翻译' : '',
   ].filter(Boolean)
 }
-export function quality(p: Post, posts: Post[], at: number) {
+function projectArticle(p: Post, at: number) {
+  const fraction = ageFraction((at - p.at) / HOUR)
+  const extrapolate = (v: number | null) => (v == null ? null : Math.round(v / fraction))
+  return {
+    ...p,
+    views: extrapolate(p.views),
+    likes: extrapolate(p.likes),
+    bookmarks: extrapolate(p.bookmarks),
+    replies: extrapolate(p.replies),
+    quotes: extrapolate(p.quotes),
+    reposts: extrapolate(p.reposts),
+  }
+}
+function percentile(rows: Post[], metric: (p: Post) => number, batch: boolean) {
+  if (!batch)
+    return (p: Post) => {
+      const value = metric(p)
+      let below = 0
+      for (const row of rows) if (metric(row) < value) below++
+      return below / rows.length
+    }
+  const values = rows.map(metric).sort((a, b) => a - b)
+  return (p: Post) => {
+    const value = metric(p)
+    let low = 0,
+      high = values.length
+    while (low < high) {
+      const mid = (low + high) >>> 1
+      if (values[mid] < value) low = mid + 1
+      else high = mid
+    }
+    return low / values.length
+  }
+}
+export function qualityScorer(posts: Post[], at: number, batch = true) {
   const pool = posts.filter(
     (x) =>
       x.form === '长文' && x.views && x.region !== 'overseas' && inRange(x, at, 90) && at - x.at >= DAY,
   )
-  if (!p.views || pool.length < 2) return null
-  const projected = at - p.at < DAY
-  if (projected) {
-    const fraction = ageFraction((at - p.at) / HOUR)
-    const extrapolate = (v: number | null) => (v == null ? null : Math.round(v / fraction))
-    p = {
-      ...p,
-      views: extrapolate(p.views),
-      likes: extrapolate(p.likes),
-      bookmarks: extrapolate(p.bookmarks),
-      replies: extrapolate(p.replies),
-      quotes: extrapolate(p.quotes),
-      reposts: extrapolate(p.reposts),
-    }
-  }
   const rate = median(pool.map((x) => engagement(x) / x.views!))
-  function percentile(fn: (p: Post) => number, rows = pool) {
-    return rows.length ? rows.filter((x) => fn(x) < fn(p)).length / rows.length : 0
-  }
-  const size = percentile((t) => Math.log1p(engagement(t)))
-  const efficiency = percentile((t) => (engagement(t) + 2000 * rate) / ((t.views ?? 0) + 2000))
-  const valid = pool.filter((x) => x.baseline)
-  const rel =
-    !p.baseline || valid.length < 2
-      ? null
-      : percentile((t) => Math.log(Math.min(30, Math.max(0.03, (t.views ?? 0) / t.baseline!))), valid)
-  const score = Math.round(
-    100 * (rel == null ? 0.55 * size + 0.45 * efficiency : 0.45 * size + 0.35 * efficiency + 0.2 * rel),
+  const sizeOf = percentile(pool, (t) => Math.log1p(engagement(t)), batch)
+  const efficiencyOf = percentile(
+    pool,
+    (t) => (engagement(t) + 2000 * rate) / ((t.views ?? 0) + 2000),
+    batch,
   )
-  return { size, efficiency, rel, score, projected, count: pool.length }
+  const valid = pool.filter((x) => x.baseline)
+  const relativeToBaseline = percentile(
+    valid,
+    (t) => Math.log(Math.min(30, Math.max(0.03, (t.views ?? 0) / t.baseline!))),
+    batch,
+  )
+  return (p: Post) => {
+    if (!p.views || pool.length < 2) return null
+    const projected = at - p.at < DAY
+    if (projected) p = projectArticle(p, at)
+    const size = sizeOf(p)
+    const efficiency = efficiencyOf(p)
+    const rel = p.baseline && valid.length >= 2 ? relativeToBaseline(p) : null
+    const score = Math.round(
+      100 * (rel == null ? 0.55 * size + 0.45 * efficiency : 0.45 * size + 0.35 * efficiency + 0.2 * rel),
+    )
+    return { size, efficiency, rel, score, projected, count: pool.length }
+  }
+}
+export function quality(p: Post, posts: Post[], at: number) {
+  return p.views ? qualityScorer(posts, at, false)(p) : null
 }
 export function channelMatches(p: Post, channel = 'all') {
   switch (channel) {
@@ -353,6 +385,8 @@ export function rankPosts(posts: Post[], at: number, o: RankOpts = {}) {
         : p.region !== 'overseas' && isChinese(p.text)) &&
       (!surge || (!p.hotOnly && velocity(p, at) != null)),
   )
+  let scorer: ReturnType<typeof qualityScorer> | undefined
+  const grade = (p: Post) => (scorer ??= qualityScorer(posts, at))(p)?.score ?? -1
   const score = (p: Post) =>
     sort === 'surge'
       ? velocity(p, at)
@@ -361,7 +395,7 @@ export function rankPosts(posts: Post[], at: number, o: RankOpts = {}) {
         : sort === 'weighted'
           ? engagement(p)
           : sort === 'quality'
-            ? quality(p, posts, at)?.score
+            ? grade(p)
             : sort === 'time'
               ? p.at
               : p[Object.hasOwn(metrics, sort) ? (sort as Metric) : 'views']
@@ -370,7 +404,7 @@ export function rankPosts(posts: Post[], at: number, o: RankOpts = {}) {
       ? [...filtered].sort((a, b) => (b.views ?? 0) - (a.views ?? 0)).slice(0, 500)
       : filtered
   const ranked = o.articles
-    ? distinctArticles(candidates.filter(eligibleArticle), posts, (p) => quality(p, posts, at)?.score ?? -1)
+    ? distinctArticles(candidates.filter(eligibleArticle), posts, grade)
     : candidates
   const sorted = ranked
     .map((p) => ({ p, n: score(p) ?? -1 }))

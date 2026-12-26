@@ -31,7 +31,8 @@ db.close = () => {
   spaces.close()
   closeMarket()
 }
-db.exec(`CREATE INDEX IF NOT EXISTS post_author ON docs(lower(json_extract(value,'$.handle'))) WHERE collection='post';
+db.exec(`PRAGMA main.mmap_size=4294967296;
+CREATE INDEX IF NOT EXISTS post_author ON docs(lower(json_extract(value,'$.handle'))) WHERE collection='post';
 CREATE INDEX IF NOT EXISTS post_published ON docs(json_extract(value,'$.at')) WHERE collection='post';`)
 export const wordIndex = indexWords(db)
 export function postsFor(handles: string[]): Post[] {
@@ -294,6 +295,18 @@ export function revision() {
 }
 type DeltaIds = { posts: string[]; people: string[] }
 const deltaRetention = 128
+export function changesSince(since: number, version: number) {
+  if (since > version || version - since > deltaRetention) return
+  const posts = new Set<string>(),
+    people = new Set<string>()
+  for (let v = since + 1; v <= version; v++) {
+    const change = get<DeltaIds>('delta', String(v))
+    if (!change) return
+    for (const id of change.posts) posts.add(id)
+    for (const handle of change.people) people.add(handle)
+  }
+  return { posts, people }
+}
 export function recordChanges(changes: DeltaIds) {
   const next = revision() + 1
   put('meta', 'revision', next)
@@ -496,17 +509,9 @@ export function syncFor(
   since: number,
 ): SyncPacket {
   const version = revision()
-  const full = (): SyncPacket => ({ mode: 'full', state: snapshotFor(id, providers, origin) })
-  if (since > version || version - since > deltaRetention) return full()
-  const posts = new Set<string>(),
-    people = new Set<string>()
-  for (let v = since + 1; v <= version; v++) {
-    const change = get<DeltaIds>('delta', String(v))
-    // A daily/weekly close changes the edition catalogue and needs a fresh snapshot.
-    if (!change) return full()
-    change.posts.forEach((key) => posts.add(key))
-    change.people.forEach((key) => people.add(key))
-  }
+  const changes = changesSince(since, version)
+  if (!changes) return { mode: 'full', state: snapshotFor(id, providers, origin) }
+  const { posts, people } = changes
   return {
     mode: 'delta',
     since,

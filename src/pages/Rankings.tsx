@@ -38,7 +38,7 @@ import {
   measuredSurge,
   surgeLeaders,
   articleActions,
-  quality,
+  qualityScorer,
   tags,
   sum,
 } from '../../shared/analytics'
@@ -135,7 +135,7 @@ function RankedPost({
   sort,
   view,
   max,
-  article = false,
+  gradeArticle,
   badge,
 }: {
   p: Post
@@ -143,7 +143,7 @@ function RankedPost({
   sort: string
   view: string
   max: number
-  article?: boolean
+  gradeArticle?: ReturnType<typeof qualityScorer>
   badge?: string
 }) {
   const { w } = useApp(),
@@ -163,8 +163,9 @@ function RankedPost({
         </div>
       </article>
     )
+  const article = !!gradeArticle
   const classes = article ? articleActions(p, w.posts, w.dataAt) : tags(p, w.dataAt)
-  const grade = article ? quality(p, w.posts, w.dataAt) : null
+  const grade = gradeArticle?.(p)
   const details = '/rankings/articles/' + p.id
   return (
     <article className={view === 'list' ? 'rank-row box as-list' : 'rank-row box'}>
@@ -543,6 +544,10 @@ function Daily() {
     go = useGo(),
     { pathname, search } = useLocation()
   const route = dailyRoute(pathname, search)
+  const gradeArticle = useMemo(
+    () => (route?.kind === 'articles' ? qualityScorer(w.posts, w.dataAt) : undefined),
+    [route?.kind, w.posts, w.dataAt],
+  )
   if (!route) return <NoData>{t('这期没有样本。')}</NoData>
   if (w.daily && (w.daily.kind !== route.kind || w.daily.search !== route.filter)) return <Busy />
   const { kind: board, params: q } = route
@@ -704,7 +709,7 @@ function Daily() {
               max={(board === 'articles' ? rows[0].bookmarks : rows[0].views) || 1}
               sort={board === 'articles' ? 'bookmarks' : 'views'}
               view="card"
-              article={board === 'articles'}
+              gradeArticle={gradeArticle}
             />
           ))}
         </div>
@@ -793,6 +798,10 @@ export default function Rankings() {
     setCount(article ? 50 : 20)
   }, [key, path])
   const at = w.dataAt
+  const gradeArticle = useMemo(
+    () => (article ? qualityScorer(w.posts, at) : undefined),
+    [article, w.posts, at],
+  )
   const surgeTop = useMemo(
     () =>
       w.liveBoard ? new Set(w.liveBoard.leaders) : surge ? surgeLeaders(w.posts, at) : new Set<string>(),
@@ -1240,7 +1249,7 @@ export default function Rankings() {
                             key={p.id}
                             sort={sort}
                             i={i + offset}
-                            article={article}
+                            gradeArticle={gradeArticle}
                             badge={surgeTop.has(p.id) ? '极速飙升' : undefined}
                             max={w.liveBoard?.high || score(rows[0], sort, at) || 1}
                             view={view}

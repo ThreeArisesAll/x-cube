@@ -15,7 +15,7 @@ import { enrich, sum } from '../shared/analytics.ts'
 import { examplesByAuthor, promotional } from '../shared/radar.ts'
 import { parseLink } from './ingest.ts'
 import { get, postsFor, workspace, user, requireThat } from './store.ts'
-import { authorPool } from './pool.ts'
+import { baselineLookup } from './pool.ts'
 import { researchPool } from './research.ts'
 import { rollingPosts } from './liveBoard.ts'
 
@@ -46,7 +46,7 @@ export function topicView(
   if (sort === 'bookmarks' || sort === 'replies') row.rows.sort((a, b) => (b[sort] ?? 0) - (a[sort] ?? 0))
   const requested = Number(q.get('start'))
   const offset = Number.isSafeInteger(requested) && requested > 1 ? Math.min(row.count, requested) - 1 : 0
-  const { baselines } = authorPool(w.dataAt)
+  const baseline = baselineLookup(w.dataAt)
   return {
     ...base,
     topic: {
@@ -62,7 +62,7 @@ export function topicView(
     },
     posts: row.rows.slice(offset, offset + 50).map((p) => ({
       ...p,
-      baseline: baselines.get(p.handle.toLowerCase()),
+      baseline: baseline(p.handle),
       history: [],
       article: undefined,
     })),

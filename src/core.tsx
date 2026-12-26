@@ -169,16 +169,20 @@ export function OnRoute() {
   }, [loc.pathname, loc.hash, tab])
   return null
 }
+const formatNumber =
+  lang === 'en'
+    ? new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format
+    : new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1, useGrouping: false }).format
 export const fmt = (n?: number | null) =>
   n == null || !Number.isFinite(n)
     ? '—'
     : lang === 'en'
-      ? new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
+      ? formatNumber(n)
       : n >= 1e8
         ? +(n / 1e8).toFixed(1) + '亿'
         : n >= 1e4
           ? +(n / 1e4).toFixed(n >= 1e5 ? 0 : 1) + '万'
-          : n.toLocaleString('zh-CN', { maximumFractionDigits: 1, useGrouping: false })
+          : formatNumber(n)
 export const integer = (n?: number | null) => (n == null ? '—' : n.toLocaleString(lang))
 export const sign = (n?: number | null) =>
   n == null ? '—' : (n > 0 ? '+' : n < 0 ? '−' : '±') + fmt(Math.abs(n))

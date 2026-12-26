@@ -1,16 +1,17 @@
 import { DAY } from '../shared/types.ts'
-import { classify, inRange, original, rankPosts, sum } from '../shared/analytics.ts'
+import { baselines, classify, inRange, original, rankPosts, sum } from '../shared/analytics.ts'
 import { topics } from '../shared/radar.ts'
 import type { SampleRequest, SampleResult } from '../shared/research.ts'
 import { get, postsFor, user, wordIndex } from './store.ts'
 import { rollingPosts } from './liveBoard.ts'
-import { authorPool } from './pool.ts'
+import { baselineLookup } from './pool.ts'
 
 export function samplesFor(id: string, request: SampleRequest): SampleResult {
   const at = get<number>('meta', 'dataAt') || Date.now()
+  const mine = request.kind === 'week' ? postsFor([user(id).me.handle]) : []
   const rows =
     request.kind === 'week'
-      ? postsFor([user(id).me.handle])
+      ? mine
           .filter((p) => original(p) && inRange(p, at, 7))
           .sort((a, b) => (b.views ?? 0) - (a.views ?? 0) || b.at - a.at || b.id.localeCompare(a.id))
       : request.kind === 'morning'
@@ -21,11 +22,12 @@ export function samplesFor(id: string, request: SampleRequest): SampleResult {
             at,
           )
   if (request.kind === 'playbook') rows.sort((a, b) => (b[request.metric] ?? 0) - (a[request.metric] ?? 0))
-  const { baselines } = authorPool(at)
+  const own = request.kind === 'week' && baselines(mine, at)
+  const baseline = own ? (handle: string) => own.get(handle.toLowerCase()) : baselineLookup(at)
   const items = rows.slice(0, request.kind === 'playbook' ? 20 : 6).map((p) => ({
     ...classify(p),
     ...p,
-    baseline: baselines.get(p.handle.toLowerCase()),
+    baseline: baseline(p.handle),
     history: [],
     article: undefined,
   }))

@@ -16,6 +16,7 @@ import {
   velocity,
   worthComment,
   quality,
+  qualityScorer,
   eligibleArticle,
   articleActions,
 } from '../shared/analytics.ts'
@@ -96,6 +97,9 @@ test('中文过滤、排序、时窗和讨论标签', () => {
   assert.equal(isChinese('Hello from a new AI product.'), false)
   assert.equal(isChinese('Astra 实测 http://example.com'), true)
   assert.equal(isChinese('これはテストです。'), false)
+  assert.equal(isChinese('あい'), true)
+  assert.equal(isChinese('あいう' + '文'.repeat(12)), false)
+  assert.equal(isChinese('あいう' + '文'.repeat(13)), true)
   const a = post(0, { likes: 6, replies: 20 }),
     b = post(1, { likes: 33, replies: 150 }),
     c = post(6, { likes: 90, type: '回复' })
@@ -307,6 +311,48 @@ test('长文缺少作者基线时采用 55% 和 45% 两个权重，未满一天�
   assert.equal(q.score, 55)
   assert.equal(q.projected, false)
   assert.equal(quality({ ...p, at: at - HOUR }, rows, at)?.projected, true)
+})
+test('批量质量分只统计严格低于目标的样本，保留预估、空值和同分次序', () => {
+  const article = (i: number, change: Partial<Post> = {}) =>
+    post(i, {
+      handle: 'writer' + i,
+      at: at - DAY,
+      form: '长文',
+      views: 1000,
+      bookmarks: 400,
+      baseline: 1000,
+      ...change,
+    })
+  const rows = [
+    article(1),
+    article(2),
+    article(3, { views: 500, bookmarks: 300 }),
+    article(4, { baseline: undefined, bookmarks: 800 }),
+    article(5, { at: at - HOUR, bookmarks: 350 }),
+    article(6, { views: 0 }),
+    article(7, { at: at - 90 * DAY }),
+    article(8, { region: 'overseas' }),
+  ]
+  const grade = qualityScorer(rows, at)
+  assert.deepEqual(
+    rows.map(grade),
+    rows.map((p) => quality(p, rows, at)),
+  )
+  assert.deepEqual(grade(rows[0]), {
+    size: 0.25,
+    efficiency: 0,
+    rel: 1 / 3,
+    score: 18,
+    projected: false,
+    count: 4,
+  })
+  assert.equal(grade(rows[5]), null)
+  assert.equal(qualityScorer([rows[0]], at)(rows[1]), null)
+  for (const articles of [true, false])
+    assert.deepEqual(
+      rankPosts(rows, at, { window: '7d', sort: 'quality', articles }).map((p) => p.id),
+      [4, 5, 2, 1, 3, 6].map((i) => rows[i - 1].id),
+    )
 })
 test('以中文表述的海外长文摘要不混入中文推文榜', () => {
   const p = post(1, { region: 'overseas', form: '长文', bookmarks: 500 })

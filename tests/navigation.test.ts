@@ -1,8 +1,49 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { activePage, navigation, mergedDestination } from '../src/navigation.ts'
+import { activePage, navigation, mergedDestination, studioRequest } from '../src/navigation.ts'
 
 const location = (path: string, lang = 'zh-CN') => new URL('/' + lang + path, 'http://localhost')
+
+test('写作台仅在服务端所需数据变化时变更请求，保留编辑用的完整查询参数', () => {
+  const request = (query: string) => studioRequest(new URLSearchParams(query))
+  assert.equal(request(''), 'writing-view?filter=')
+  assert.equal(request('tab=tools&group=media'), 'personal')
+  for (const [before, after] of [
+    ['', 'start=sheet-' + crypto.randomUUID()],
+    ['trial=first&arm=A&goal=leads', 'trial=second&arm=B&goal=bookmarks'],
+    ['tab=board', 'tab=calendar'],
+    ['tab=review&draft=1&goal=leads', 'tab=review&draft=2&goal=replies'],
+    ['tab=versions&draft=1&format=串推', 'tab=versions&draft=2&format=短片'],
+    ['tab=trials&trial=first', 'trial=new&tab=trials'],
+    ['tab=ops&draft=1', 'tab=ops'],
+    ['tab=engage&view=readers', 'tab=engage&view=readers&mode=对话&root=3'],
+    ['ref=1&idea=2&topic=A+B', 'topic=A%20B&idea=2&ref=1&ref=3&start=rank_row'],
+    ['tab=ideas&goal=leads', 'tab=ideas&tab=tools&goal=leads&goal=replies'],
+  ])
+    assert.equal(request(before), request(after), after)
+  const params = new URLSearchParams('start=sheet-123&goal=leads&ref=1&ref=2')
+  const original = params.toString()
+  studioRequest(params)
+  assert.equal(params.toString(), original)
+})
+
+test('写作台保留参考帖、素材、话题、模板、选题目标与互动上下文的精确值', () => {
+  for (const query of [
+    'ref=123456&idea=AbC&topic=AI%2B中文+%26+素材&formula=first',
+    'tab=ideas&goal=leads&ref=123456',
+    'tab=engage&post=123456',
+    'tab=engage&view=readers',
+    'tab=review&idea=AbC',
+    'tab=voice&ref=123456',
+    'tab=IDEAS&topic=AI',
+  ]) {
+    const params = new URLSearchParams(query)
+    const url = new URL(studioRequest(params), 'http://localhost')
+    assert.equal(url.pathname, '/writing-view')
+    const filter = new URLSearchParams(url.searchParams.get('filter')!)
+    assert.deepEqual(Object.fromEntries(filter), Object.fromEntries(params), query)
+  }
+})
 
 test('写作台与我的 X 的直达入口和分组链接分别指向唯一页面', () => {
   assert.equal(navigation.account.title, '我的 X')

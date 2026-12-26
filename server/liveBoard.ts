@@ -3,7 +3,7 @@ import { setImmediate } from 'node:timers/promises'
 import { DAY, HOUR, metrics, windows } from '../shared/types.ts'
 import type { Post, Workshop, Person, Metric } from '../shared/types.ts'
 import { classify, rankPosts, measuredSurge, surgeLeaders, velocity } from '../shared/analytics.ts'
-import { db, get, workspace, revision } from './store.ts'
+import { changesSince, db, get, workspace, revision } from './store.ts'
 
 // A 120-minute freshness limit plus a 90-minute comparison needs at most four hours.
 // The full history stays on disk. Keep the last reading even if old, so it cannot pass as a new estimate.
@@ -20,20 +20,15 @@ let index: { since: number; version: number; values: Map<string, Post> } | undef
 function loadWindow(from: number, cutoff: number) {
   const v = revision()
   const since = Math.floor(from / HOUR) * HOUR
-  if (index && index.version > v) index = undefined
   if (index && index.version !== v) {
-    for (let i = index.version + 1; i <= v; i++) {
-      const diff = get<{ posts: string[] }>('delta', String(i))
-      if (!diff) {
-        index = undefined
-        break
-      }
-      for (const id of diff.posts) {
+    const changes = changesSince(index.version, v)
+    if (!changes) index = undefined
+    else
+      for (const id of changes.posts) {
         const p = get<Post>('post', id)
         if (p && p.at >= index.since) index.values.set(id, boardRow(p, cutoff))
         else index.values.delete(id)
       }
-    }
   }
   index ??= { since: Number.MAX_SAFE_INTEGER, version: v, values: new Map() }
   index.version = v
@@ -79,8 +74,7 @@ export function liveBoard(
   const person = get<Person>('person', attrs.me.handle.toLowerCase())
   return { ...attrs, people: person ? [person] : [], editions: [], ...boardPage(attrs.dataAt, search) }
 }
-export function boardPage(at: number, search: string, include?: (p: Post) => boolean) {
-  const q = new URLSearchParams(search)
+function rankBoard(at: number, q: URLSearchParams, include?: (p: Post) => boolean) {
   const range = q.get('window') || '24h'
   const window = ['1h', '6h', '24h', '7d'].includes(range) ? range : '24h'
   const surge = q.get('tab') === 'surge',
@@ -106,10 +100,54 @@ export function boardPage(at: number, search: string, include?: (p: Post) => boo
     },
   )
   const leaderIds = surge ? surgeLeaders(group.select(raw, 'ai', false), at) : new Set<string>()
+  let searchOnly = 0,
+    indexedOnly = 0
+  for (const p of rows) {
+    if (!p.hotOnly) continue
+    if (group.reason(p, scope) === 'index') indexedOnly++
+    else searchOnly++
+  }
+  return {
+    rows,
+    leaderIds,
+    group,
+    scope,
+    high: rows.length ? (sort === 'surge' ? velocity(rows[0], at) : rows[0][sort]) || 1 : 1,
+    admitted:
+      scope === 'indexed'
+        ? [...group.tracked].filter((h) => group.member(h, 'indexed')).length
+        : group.tracked.size,
+    searchOnly,
+    indexedOnly,
+    measured: surge ? data.filter((p) => measuredSurge(p, at)).length : 0,
+  }
+}
+
+let lastBoard:
+  | {
+      key: string
+      include?: (p: Post) => boolean
+      result: ReturnType<typeof rankBoard>
+    }
+  | undefined
+
+export function boardPage(at: number, search: string, include?: (p: Post) => boolean) {
+  const q = new URLSearchParams(search)
   const rank = Number(q.get('start'))
+  q.delete('start')
+  const key = q.toString()
+  if (
+    !lastBoard ||
+    lastBoard.key !== key ||
+    lastBoard.include !== include ||
+    lastBoard.result.group !== audience(at)
+  ) {
+    lastBoard = { key, include, result: rankBoard(at, q, include) }
+  }
+  const { rows, leaderIds, group, scope, high, admitted, searchOnly, indexedOnly, measured } =
+    lastBoard.result
   const offset = Number.isSafeInteger(rank) && rank > 1 ? Math.max(0, Math.min(rows.length, rank) - 1) : 0
   const visible = rows.slice(offset, offset + 100)
-  const high = rows.length ? (sort === 'surge' ? velocity(rows[0], at) : rows[0][sort]) || 1 : 1
   return {
     posts: visible.map((p) => ({
       ...classify(p),
@@ -133,17 +171,14 @@ export function boardPage(at: number, search: string, include?: (p: Post) => boo
           },
         ]),
       ),
-      admitted:
-        scope === 'indexed'
-          ? [...group.tracked].filter((h) => group.member(h, 'indexed')).length
-          : group.tracked.size,
+      admitted,
       ai: group.core.size,
-      searchOnly: rows.filter((p) => p.hotOnly && group.reason(p, scope) !== 'index').length,
-      indexedOnly: rows.filter((p) => p.hotOnly && group.reason(p, scope) === 'index').length,
+      searchOnly,
+      indexedOnly,
       total: rows.length,
       offset,
       high,
-      measured: surge ? data.filter((p) => measuredSurge(p, at)).length : 0,
+      measured,
       leaders: visible.filter((p) => leaderIds.has(p.id)).map((p) => p.id),
     },
   }

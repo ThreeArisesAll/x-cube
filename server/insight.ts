@@ -7,7 +7,7 @@ import { boardHonors } from '../shared/editions.ts'
 import { dailyPosts, enrich, quotesPost, classify, appearances } from '../shared/analytics.ts'
 import { all, db, get, postsFor, wordIndex, workspace } from './store.ts'
 import { periodPosts, periodCandidates } from './daily.ts'
-import { authorPool } from './pool.ts'
+import { baselineLookup } from './pool.ts'
 
 const quoting = db.prepare(`SELECT value FROM docs INDEXED BY quoted_posts
  WHERE collection='post' AND json_extract(value,'$.type')='引用'
@@ -62,13 +62,13 @@ export function insightView(
   const attrs = { ...w, people, editions: [] }
   if (!ref) return { ...attrs, posts: [] }
   const posts = enrich(postsFor([ref.handle]), w.dataAt)
-  const { baselines } = authorPool(w.dataAt)
+  const baseline = baselineLookup(w.dataAt)
   const preview = (p: Post): Post => ({
     ...classify(p),
     ...p,
     article: undefined,
     history: [],
-    baseline: baselines.get(p.handle.toLowerCase()),
+    baseline: baseline(p.handle),
   })
   const { related, quotes } = entryReferences(ref)
   return {

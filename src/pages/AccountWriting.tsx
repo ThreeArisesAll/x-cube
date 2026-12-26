@@ -1,6 +1,6 @@
 import { useWorkspace } from '../editorState'
 import { t } from '../core'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { A, useApp, integer, fmt, relative, DAY, useQuery, dateKey, NoData, md } from '../core'
 import { BookOpen, ArrowRight, SlidersHorizontal, BadgeDollarSign, ChartNoAxesCombined } from 'lucide-react'
 import { Box, Tag, Button, Modal, Segments, Meter, Next, Fold } from '../components/ui'
@@ -10,11 +10,12 @@ import { Report } from '../components/AI'
 import { ArticleView, StyleAudit, Measures } from './Details'
 import type { Revenue as Rev } from '../../shared/types'
 
-import { byAuthor, original, quality, sum, inRange, median } from '../../shared/analytics'
+import { byAuthor, original, qualityScorer, sum, inRange, median } from '../../shared/analytics'
 export function Articles() {
   const { w, act } = useApp(),
     [q, patch] = useQuery(),
     mine = byAuthor(w.posts, w.me.handle).filter((p) => p.form === '长文')
+  const gradeArticle = useMemo(() => qualityScorer(w.posts, w.dataAt), [w.posts, w.dataAt])
   const selected = mine.find((p) => p.id === q.get('article')),
     target = w.posts.find((p) => p.id === q.get('check'))
   const [mode, switchMode] = useState(target ? 'published' : 'draft'),
@@ -121,7 +122,7 @@ export function Articles() {
         flat
       >
         {mine.map((p) => {
-          const s = quality(p, w.posts, w.dataAt)
+          const s = gradeArticle(p)
           return (
             <div className="list-row stack-sm" key={p.id}>
               <div className="between">

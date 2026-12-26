@@ -8,7 +8,8 @@ import { findEdition, boardHonors, boardNames } from '../shared/editions.ts'
 import { boardAccounts, boardRows, periodPosts } from './daily.ts'
 import { articleRows, rankedAccounts } from './liveAccounts.ts'
 import { rollingPosts } from './liveBoard.ts'
-import { authorPool, originals } from './pool.ts'
+import { authorPool, baselineLookup } from './pool.ts'
+import { searchPosts } from './search.ts'
 import { researchPool } from './research.ts'
 import { statusFor } from './collection.ts'
 import express from 'express'
@@ -24,7 +25,7 @@ import {
   engagement,
   multiple,
   pace,
-  quality,
+  qualityScorer,
   original,
   trackedOriginal,
   articleActions,
@@ -58,21 +59,19 @@ export async function breakdown(p: Post, provider: 'codex' | 'grok' = 'grok') {
 }
 type ToolContext = Pick<Workshop, 'dataAt' | 'revision' | 'me' | 'patternCopies' | 'visits'>
 const countDocs = db.prepare('SELECT count(*) n FROM docs WHERE collection=?')
-const searchable =
-  db.prepare(`SELECT id,json_extract(value,'$.text') AS text,json_extract(value,'$.title') AS title,
- json_extract(value,'$.handle') AS handle FROM docs INDEXED BY post_published WHERE ${originals}
- AND json_extract(value,'$.at')>=? ORDER BY json_extract(value,'$.at') DESC,id DESC`)
 export async function queryTool(name: string, input: unknown, w: ToolContext) {
   const q = params.parse(input),
     at = w.dataAt,
     limit = q.limit ?? 20
   const who = w.me
+  let baseline: ReturnType<typeof baselineLookup> | undefined
   let articles: Post[] | undefined
+  let grade: ReturnType<typeof qualityScorer> | undefined
   const longReads = () => (articles ??= articleRows(at))
   function item(p: Post, index: number) {
     const { views, likes, replies, reposts, quotes, bookmarks } = p
     const rate = pace(p, at)
-    p = { ...p, baseline: authorPool(at).baselines.get(p.handle.toLowerCase()) }
+    p = { ...p, baseline: (baseline ??= baselineLookup(at))(p.handle) }
     return {
       rank: index + 1,
       id: p.id,
@@ -93,7 +92,7 @@ export async function queryTool(name: string, input: unknown, w: ToolContext) {
       ...(p.form === '长文'
         ? {
             title: p.title,
-            quality: quality(p, longReads(), at),
+            quality: (grade ??= qualityScorer(longReads(), at))(p),
             actions: articleActions(p, longReads(), at),
           }
         : {}),
@@ -178,14 +177,7 @@ export async function queryTool(name: string, input: unknown, w: ToolContext) {
     }
     case 'search_posts': {
       requireThat(q.q?.trim(), '请指定关键词 q')
-      const needle = q.q!.toLowerCase()
-      const items: Post[] = []
-      let total = 0
-      for (const row of searchable.iterate(at - 30 * DAY)) {
-        const text = [row.text, row.title, row.handle].join(' ').toLowerCase()
-        if (!text.includes(needle)) continue
-        if (++total <= limit) items.push(get<Post>('post', String(row.id))!)
-      }
+      const { items, total } = searchPosts(q.q!, at - 30 * DAY, limit)
       return { total, truncated: total > limit, items: items.map(item) }
     }
     case 'get_hot_posts':
@@ -246,20 +238,14 @@ export async function queryTool(name: string, input: unknown, w: ToolContext) {
     case 'breakdown_post': {
       const p = q.id && get<Post>('post', q.id)
       requireThat(p, '未找到此帖')
-      return name === 'get_post'
-        ? {
-            ...item(p, 0),
-            history: p.history,
-            appearances: appearances(
-              postsFor([p.handle]),
-              at,
-              p.handle,
-              'day',
-              all<Edition>('edition'),
-              periodPosts,
-            ).items.filter((x) => x.postId === p.id),
-          }
-        : { id: p.id, report: await breakdown(p, q.provider) }
+      if (name === 'breakdown_post') return { id: p.id, report: await breakdown(p, q.provider) }
+      const edition = get<Edition>('edition', 'day-' + dateKey(p.at))
+      const board = appearances([p], at, p.handle, 'day', edition ? [edition] : [], periodPosts)
+      return {
+        ...item(p, 0),
+        history: p.history,
+        appearances: board.items.filter((x) => x.postId === p.id),
+      }
     }
     case 'get_daily_board': {
       const weekly = q.period === 'week'
