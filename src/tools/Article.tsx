@@ -234,7 +234,7 @@ export default function Article() {
               )
             }
           >
-            <div className="article-scroller">
+            <div className="article-scroller" tabIndex={0}>
               <div ref={stage} className="article-stage" style={{ height: height * zoom }}>
                 <div
                   ref={preview}

@@ -1,5 +1,4 @@
 import { useWorkspace, useSaveStatus } from '../editorState'
-import { t } from '../core'
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { TextStyleKit } from '@tiptap/extension-text-style'
@@ -34,7 +33,7 @@ import {
   List,
   PaintBucket,
 } from 'lucide-react'
-import { A, useApp, useTitle, useQuery, notify, useJob } from '../core'
+import { A, t, useApp, useTitle, useQuery, notify, useJob } from '../core'
 import { Button, Segments, Modal } from '../components/ui'
 import { studioToolsUrl } from './catalog'
 import { templates, colors, ratios, paperSize, newPage, welcome } from './templates'
@@ -86,7 +85,7 @@ const fontNames = [
 ]
 const escape = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 type Project = { title: string; ratio: string; pages: PaperData[]; current: string }
-function fresh(html = welcome, template = 'warm', ratio = '3:4'): Project {
+function fresh(html = welcome, template = 'opening', ratio = '3:4'): Project {
   const page = newPage(html, template, '封面')
   return { title: '未命名项目', ratio, pages: [page], current: page.id }
 }
@@ -271,7 +270,7 @@ export default function TextEditor() {
     >
       <header className="tc-top">
         <A to={studioToolsUrl} className="tc-logo" title={t('返回创作工具')} aria-label={t('返回创作工具')}>
-          {t('字')}
+          <img src="/mark.svg" width={30} height={30} alt="" />
         </A>
         <input
           aria-label={t('项目名称')}
@@ -335,13 +334,15 @@ export default function TextEditor() {
                 <GripVertical size={14} />
                 <button
                   className="tc-select"
-                  aria-label={'选择第 ' + (i + 1) + ' 页，' + page.role}
+                  aria-description={'选择第 ' + (i + 1) + ' 页，' + page.role}
                   onClick={() => {
                     selectPage(page.id)
                     showPane(false)
                   }}
                 >
-                  <PreviewPaper page={page} ratio={ratio} />
+                  <div className="sample-face" aria-hidden="true">
+                    <PreviewPaper page={page} ratio={ratio} />
+                  </div>
                   <span className="ellipsis">
                     {i + 1}. {page.html.replace(/<[^>]+>/g, '').slice(0, 22) || '空白页面'}
                   </span>
@@ -609,11 +610,12 @@ export default function TextEditor() {
                 {templates.map(([id, title, , , category, palette]) => (
                   <button
                     key={id}
-                    aria-label={title + '，' + category}
                     aria-pressed={p.template === id}
                     onClick={() => update({ template: id, palette, background: undefined })}
                   >
-                    <Sample template={id} ratio={ratio} palette={palette} />
+                    <div className="sample-face" aria-hidden="true">
+                      <Sample template={id} ratio={ratio} palette={palette} />
+                    </div>
                     <b>{t(title)}</b>
                     <small>{category}</small>
                   </button>

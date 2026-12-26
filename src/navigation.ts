@@ -17,6 +17,8 @@ import {
   Radar,
   Stethoscope,
   Trophy,
+  UserRoundPen,
+  Settings2,
   Wrench,
   type LucideIcon,
 } from 'lucide-react'
@@ -98,6 +100,19 @@ export const navigation: Record<Section, Navigation> = {
   },
 }
 
+export const creatorPage = studio('voice', '创作者档案', UserRoundPen)
+export const settingsPage: Destination = { id: 'settings', label: '设置', icon: Settings2, to: '/settings' }
+export function navigationGroups(section: Section): NavGroup[] {
+  const { direct, groups } = navigation[section]
+  if (section === 'account') return [{ label: '我的 X', links: direct }, ...groups]
+  const [write, drafts, ideas, rankings, radar, tools] = direct
+  return [
+    { label: '创作', links: [write, drafts, ideas, tools] },
+    { label: '发现', links: [rankings, radar] },
+    { label: '运营', links: groups.flatMap((group) => group.links) },
+  ]
+}
+
 function sectionPath({ pathname, search, hash }: Pick<URL, 'pathname' | 'search' | 'hash'>) {
   const path = pathname.split('/')[2]
   const params = new URLSearchParams(search)
@@ -124,6 +139,16 @@ export function activePage(section: Section, location: Pick<URL, 'pathname' | 's
     groups.flatMap((group) => group.links).find((link) => link.to === to) ??
     direct[0]
   )
+}
+
+export function currentDestination(
+  section: Section | undefined,
+  location: Pick<URL, 'pathname' | 'search' | 'hash'>,
+) {
+  const page = location.pathname.split('/')[2]
+  if (page === 'settings') return settingsPage
+  if (page === 'studio' && new URLSearchParams(location.search).get('tab') === 'voice') return creatorPage
+  if (section) return activePage(section, location)
 }
 
 export function mergedDestination({ pathname, search, hash }: Pick<URL, 'pathname' | 'search' | 'hash'>) {

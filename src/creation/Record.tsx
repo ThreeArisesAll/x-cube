@@ -5,6 +5,8 @@ import type { Draft } from '../../shared/types'
 import { classify } from '../../shared/analytics'
 import { goals, goalFor } from '../../shared/creator'
 import type { Brief } from '../../shared/creator'
+import { VersionCompare } from './VersionCompare'
+import { articleTitle } from '../../shared/editorial'
 import { Diff } from '../components/Diff'
 
 export function BriefFields({ value, set }: { value: Brief; set: (b: Brief) => void }) {
@@ -59,6 +61,25 @@ export function CreationRecord({
   const [brief, set] = useState<Brief>(d.brief || { goal: goalFor(w.prefs.goal) })
   const [selected, choose] = useState(d.selected || '')
   const rows = w.drafts.filter((row) => row.group === d.group)
+  const versions = [
+    ...(d.versions || []).map((text, i) => ({
+      label: t('修改历史') + ' · v' + (d.versions!.length - i),
+      text,
+      title: d.edits?.[i]?.title,
+      canRestore: true,
+    })),
+    ...rows
+      .filter((row) => row.id !== d.id)
+      .map((row, i) => ({
+        label: t('备选稿') + ' ' + (i + 1) + ' · ' + t(row.mode) + (row.selected ? ' · ' + t('已选') : ''),
+        text: row.text,
+        title: articleTitle(row),
+        to: '/drafts?draft=' + row.id,
+      })),
+    ...(d.firstText && d.versions?.length && !d.versions.includes(d.firstText)
+      ? [{ label: t('初稿'), text: d.firstText }]
+      : []),
+  ]
   const labels = classify({ text: d.text, source: 'draft', form: '纯文字' })
   const save = async (pick?: string) => {
     if (await act('draft', { id: d.id, brief, expected: d.updated, selected: pick }, '已更新创作记录'))
@@ -77,39 +98,29 @@ export function CreationRecord({
         )}
         {clock(d.at)}
       </div>
-      <BriefFields value={brief} set={set} />
-      {brief.experiment && (
-        <p className="muted">
-          {t('采用的建议')} · {brief.experiment}
-        </p>
-      )}
-      {brief.details && <p className="inset pre">{brief.details}</p>}
-      <div className="line wrap">
-        {Array.from(new Set([d.source, ...(brief.references || [])]))
-          .filter(Boolean)
-          .map((id, i) => (
-            <A key={id} className="link" to={'/insight/' + id}>
-              {t('参考帖')} {i + 1}
-            </A>
-          ))}
-      </div>
-      {rows.length > 1 && (
-        <div className="record-variants">
-          {rows.map((row) => (
-            <div key={row.id} className="stack-xs inset" data-current={row.id === d.id}>
-              <b>
-                {row.mode} {row.selected && <Tag tone="good">已选</Tag>}
-              </b>
-              <p className="pre">{row.text}</p>
-              {row.id !== d.id && (
-                <A className="link" to={'/drafts?draft=' + row.id}>
-                  查看这版
+      <VersionCompare versions={versions} text={d.text} title={articleTitle(d)} restore={restore} />
+      {!versions.length && <p className="muted">{t('保存修改后，可以在这里对照历史版本。')}</p>}
+      <details className="growth-expand" open={!versions.length}>
+        <summary>{t('创作记录')}</summary>
+        <div className="stack-sm mt">
+          <BriefFields value={brief} set={set} />
+          {brief.experiment && (
+            <p className="muted">
+              {t('采用的建议')} · {brief.experiment}
+            </p>
+          )}
+          {brief.details && <p className="inset pre">{brief.details}</p>}
+          <div className="line wrap">
+            {Array.from(new Set([d.source, ...(brief.references || [])]))
+              .filter(Boolean)
+              .map((id, i) => (
+                <A key={id} className="link" to={'/insight/' + id}>
+                  {t('参考帖')} {i + 1}
                 </A>
-              )}
-            </div>
-          ))}
+              ))}
+          </div>
         </div>
-      )}
+      </details>
       <label className="field">
         {t('选用理由')}
         <input
@@ -127,28 +138,7 @@ export function CreationRecord({
           保存记录
         </Button>
       </div>
-      {d.versions?.length ? (
-        <details className="growth-expand">
-          <summary>
-            {t('修改历史')} · {d.versions.length}
-          </summary>
-          <div className="stack-sm">
-            <b>{t('从初稿到当前稿')}</b>
-            <Diff before={d.firstText || d.versions.at(-1)!} after={d.text} mode="diff" />
-            {d.versions.map((v, i) => (
-              <div key={i} className="inset stack-xs">
-                {d.edits?.[i]?.title && <b>{d.edits[i].title}</b>}
-                <p className="pre">{v}</p>
-                {restore && (
-                  <Button size="sm" onClick={() => restore(v, d.edits?.[i]?.title)}>
-                    {t('载入此版本')}
-                  </Button>
-                )}
-              </div>
-            ))}
-          </div>
-        </details>
-      ) : null}
+
       {d.publication && (
         <div className="stack-xs">
           <b>

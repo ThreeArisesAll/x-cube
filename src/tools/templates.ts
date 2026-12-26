@@ -1,4 +1,5 @@
 export const templates = [
+  ['opening', '开场', '3:4', '阅读卡', '杂志', 10],
   ['solid', '纯色', '3:4', '阅读卡', '纯色', 0],
   ['warm', '暖纸基础', '3:4', '阅读卡', '极简', 0],
   ['clean', '极简留白', '1:1', '阅读卡', '极简', 1],
@@ -28,6 +29,7 @@ export const colors = [
   ['玫瑰粉', '#fdf1ee', '#472322', '#b83d69', '#ffd0dd'],
   ['海报紫', '#f4efff', '#2f2843', '#6635c5', '#ddd0ff'],
   ['抹茶拿铁', '#f8f5db', '#333720', '#6a773d', '#e1e8a3'],
+  ['孔雀青', '#fffefa', '#183431', '#075c53', '#ffdbb9'],
 ] as const
 export const ratios: Record<string, [string, number, number]> = {
   '3:4': ['小红书', 1080, 1440],

@@ -1,3 +1,4 @@
+import { articleTitle } from '../../shared/editorial'
 import { locked, deliveryLabel } from '../../shared/delivery'
 import { useState } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Plus } from 'lucide-react'
@@ -14,10 +15,12 @@ export function TimeForm({
   item,
   initial,
   close,
+  onScheduled,
 }: {
   item: Omit<PlanItem, 'stage'>
   initial: number
   close: () => void
+  onScheduled?: (at: number) => void
 }) {
   const { act } = useApp()
   const [when, choose] = useState(localTime(initial))
@@ -26,7 +29,10 @@ export function TimeForm({
     const result = item.idea
       ? await act('idea', { id: item.id, expected: item.idea.updated, due: clear ? null : due })
       : await act('draft', { id: item.id, expected: item.draft!.updated, scheduled: clear ? null : due })
-    if (result !== undefined) close()
+    if (result !== undefined) {
+      if (!clear) onScheduled?.(due)
+      close()
+    }
   }
   return (
     <Modal title={item.idea ? '安排选题时间' : '设置发布提醒'} close={close}>
@@ -34,8 +40,18 @@ export function TimeForm({
         <b className="clamp">{item.title}</b>
         <label className="field">
           {t('本机时间')}
-          <input type="datetime-local" value={when} onChange={(e) => choose(e.target.value)} />
+          <input
+            type="datetime-local"
+            value={when}
+            aria-invalid={!(due > Date.now())}
+            onChange={(e) => choose(e.target.value)}
+          />
         </label>
+        {!(due > Date.now()) && (
+          <span className="bad small" role="alert">
+            {t('请选择未来的时间。')}
+          </span>
+        )}
         <p className="muted">
           {t(item.idea ? '只安排创作计划。' : '到时提醒，不自动发帖。保存时间后移到待发布。')}
         </p>
@@ -144,7 +160,10 @@ export function Planner({ calendar }: { calendar: boolean }) {
   const [date, select] = useState(dayStamp(new Date()))
   const [view, set] = useState('全部')
   const [search, find] = useState('')
-  const items = planItems(w, Date.now())
+  const items = planItems(w, Date.now()).map((item) => {
+    const title = item.draft && articleTitle(item.draft)
+    return title ? { ...item, title } : item
+  })
   const rows = items.filter((item) =>
     [item.title, item.idea?.notes, item.draft?.text].join(' ').toLowerCase().includes(search.toLowerCase()),
   )
@@ -173,15 +192,14 @@ export function Planner({ calendar }: { calendar: boolean }) {
     const item = rows.find((r) => r.id === id)
     if (item && !locked(item.draft?.delivery) && item.draft?.status !== '已发布') fn(item)
   }
+  const plannedTime = (key: string) => Math.max(+new Date(key + 'T18:00'), Date.now() + 3600000)
   const card = (r: PlanItem) => (
     <ItemCard
       key={r.id}
       item={r}
       edit={() => edit(r.idea!)}
       move={(s) => move(r, s)}
-      plan={() =>
-        plan({ item: r, initial: r.at || (calendar ? +new Date(date + 'T18:00') : Date.now() + 3600000) })
-      }
+      plan={() => plan({ item: r, initial: r.at || (calendar ? plannedTime(date) : Date.now() + 3600000) })}
     />
   )
   const today = dayStamp(new Date())
@@ -190,7 +208,7 @@ export function Planner({ calendar }: { calendar: boolean }) {
   const newIdea = (
     <Button
       tone="primary"
-      onClick={() => edit(calendar ? { due: +new Date(date + 'T18:00') } : stage ? { stage } : {})}
+      onClick={() => edit(calendar ? { due: plannedTime(date) } : stage ? { stage } : {})}
     >
       <Plus />
       {t('新建选题')}
@@ -202,6 +220,7 @@ export function Planner({ calendar }: { calendar: boolean }) {
         <div className="between">
           <div className="line studio-search">
             <input
+              aria-label={t('搜索选题和稿件')}
               type="search"
               value={search}
               onChange={(e) => find(e.target.value)}
@@ -264,7 +283,8 @@ export function Planner({ calendar }: { calendar: boolean }) {
                   <button
                     type="button"
                     key={key}
-                    aria-label={key + ' · ' + entries.length}
+                    title={key}
+                    aria-current={key === today ? 'date' : undefined}
                     aria-pressed={key === date}
                     data-today={key === today}
                     data-month={d.getMonth() === month.getMonth()}
@@ -281,6 +301,7 @@ export function Planner({ calendar }: { calendar: boolean }) {
                     }}
                     onClick={() => select(key)}
                   >
+                    <span className="visually-hidden">{key.slice(0, 8)}</span>
                     <b>{d.getDate()}</b>
                     {entries.length > 0 && <small className="day-count">{entries.length}</small>}
                     {entries.slice(0, 2).map((i) => (
@@ -344,6 +365,7 @@ export function Planner({ calendar }: { calendar: boolean }) {
                   <section
                     key={c}
                     className="pipeline-column"
+                    data-stage={c}
                     aria-label={t(c)}
                     onDragOver={(e) => e.preventDefault()}
                     onDrop={(e) => {
@@ -354,7 +376,14 @@ export function Planner({ calendar }: { calendar: boolean }) {
                     <h2 className="between">
                       {t(c)} <span className="muted small">{items.length}</span>
                     </h2>
-                    <div className="pipeline-items">{items.map(card)}</div>
+                    <div className="pipeline-items">
+                      {items.map(card)}
+                      {!items.length && (
+                        <small className="muted">
+                          {t(ideaStages.some((stage) => stage === c) ? '暂无选题' : '暂无稿件')}
+                        </small>
+                      )}
+                    </div>
                   </section>
                 )
               })}
@@ -362,7 +391,17 @@ export function Planner({ calendar }: { calendar: boolean }) {
         </>
       )}
       {idea && <IdeaForm initial={idea} close={() => edit(null)} />}
-      {time && <TimeForm {...time} close={() => plan(null)} />}
+      {time && (
+        <TimeForm
+          {...time}
+          close={() => plan(null)}
+          onScheduled={(at) => {
+            const when = new Date(at)
+            change(when)
+            select(dayStamp(when))
+          }}
+        />
+      )}
     </div>
   )
 }

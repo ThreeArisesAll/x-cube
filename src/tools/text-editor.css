@@ -3,36 +3,30 @@
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: #10100f;
-  color: #f4f2ed;
-  --tc-panel: #1d1d1b;
-  --tc-edge: #3e3e3c;
-  --tc-orange: #cd5b38;
-  --tc-sub: #a09e99;
+  background: var(--bg);
+  color: var(--ink);
+  --tc-panel: var(--paper);
+  --tc-edge: var(--border);
+  --tc-sub: var(--muted);
   display: flex;
   flex-direction: column;
   font-size: 12px;
   line-height: 18px;
-  color-scheme: dark;
 }
 .tc:has(input) {
   font-size: 12px;
 }
 .tc button,
 .tc-action {
-  border-radius: 4px;
+  border-radius: var(--inner);
   min-height: 24px;
   transition: background 0.15s;
   line-height: 18px;
 }
 .tc button:not(.tc-select):hover,
 .tc-action:hover {
-  background: #383736;
-  color: white;
-}
-.tc button:not(.tc-select):focus-visible {
-  color: #ffc492;
-  background: #382822;
+  background: var(--soft);
+  color: var(--accent-ink);
 }
 .tc button svg {
   width: 15px;
@@ -58,19 +52,19 @@
   place-items: center;
   width: 26px;
   height: 26px;
-  color: #fff;
-  background: var(--tc-orange);
+  color: var(--accent-text);
+  background: var(--accent);
   font-weight: 800;
-  border-radius: 5px;
+  border-radius: var(--inner);
   flex-shrink: 0;
 }
 .tc input:not([type='checkbox'], [type='radio'], [type='color'], [type='range'], [type='file']),
 .tc select {
   font-size: 12px;
-  color: #e6e5e2;
-  border: 1px solid var(--tc-edge);
-  background: #252524;
-  border-radius: 4px;
+  color: var(--ink);
+  border: 1px solid var(--control);
+  background: var(--paper);
+  border-radius: var(--inner);
   padding: 2px 7px;
   min-height: 26px;
   line-height: 17px;
@@ -85,18 +79,18 @@
 .tc .tc-top > .tc-ratio {
   padding: 4px 12px;
   border: 1px solid var(--tc-edge);
-  background: #292927;
+  background: var(--bg);
   font-size: 11px;
   gap: 8px;
 }
 .tc .tc-export {
-  background: var(--tc-orange);
-  color: white;
+  background: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
   padding: 5px 14px;
 }
 .tc .tc-reset {
-  color: #e89b7d;
+  color: var(--warn);
   font-size: 11px;
 }
 .tc-body {
@@ -127,13 +121,13 @@
 .tc-thumb {
   border: 1px solid var(--tc-edge);
   padding: 8px;
-  border-radius: 7px;
+  border-radius: var(--inner);
   position: relative;
   margin-bottom: 9px;
 }
 .tc-thumb[data-on='true'] {
-  border-color: var(--tc-orange);
-  background: #332624;
+  border-color: var(--accent);
+  background: var(--soft);
 }
 .tc-thumb > svg {
   position: absolute;
@@ -155,7 +149,7 @@
 }
 .tc-select .ellipsis {
   width: 100%;
-  color: #ed9378;
+  color: var(--warn);
   font-size: 11px;
 }
 .tc-page-role {
@@ -176,15 +170,15 @@
   height: 13px;
 }
 .tc-thumb button:not(.tc-select) {
-  width: 20px;
-  color: #dedbd6;
+  width: 24px;
+  color: var(--ink);
 }
 .tc .tc-add {
   margin: 10px;
-  border: 1px dashed #555;
-  color: #f5f5f3;
+  border: 1px dashed var(--control);
+  color: var(--ink);
   padding: 6px;
-  background: #272726;
+  background: var(--bg);
 }
 .tc-slim .tc-body {
   grid-template-columns: 46px minmax(0, 1fr) 340px;
@@ -202,7 +196,7 @@
 }
 .tc-board {
   border-radius: 12px;
-  background: #ece7db;
+  background: var(--paper);
   min-width: 110px;
 }
 .tc-status {
@@ -227,7 +221,7 @@
   padding: 1px 10px;
 }
 .tc-warn {
-  color: #f88f61;
+  color: var(--warn);
 }
 .tc-floating {
   position: absolute;
@@ -242,8 +236,8 @@
   width: max-content;
   max-width: 96%;
   padding: 6px;
-  background: #262625;
-  border: 1px solid #484746;
+  background: var(--paper);
+  border: 1px solid var(--border);
   border-radius: 8px;
   z-index: 4;
 }
@@ -292,8 +286,8 @@
   border-radius: 0;
 }
 .tc-styles > nav button[aria-pressed='true'] {
-  border-color: var(--tc-orange);
-  color: #e07b57;
+  border-color: var(--accent);
+  color: var(--warn);
 }
 .tc-panel {
   padding: 14px;
@@ -309,15 +303,16 @@
 }
 .tc-scope {
   padding: 8px;
-  background: #242423;
+  background: var(--bg);
   border: 1px solid var(--tc-edge);
-  border-radius: 5px;
+  border-radius: var(--inner);
 }
 .tc-scope button {
   padding: 2px 8px;
 }
 .tc-scope [aria-pressed='true'] {
-  background: var(--tc-orange);
+  color: var(--accent-text);
+  background: var(--accent);
 }
 .tc-templates {
   display: grid;
@@ -333,14 +328,14 @@
 }
 .tc-templates .paper-preview {
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: var(--inner);
   pointer-events: none;
 }
 .tc-templates > button[aria-pressed='true'] .paper-preview {
-  border: 2px solid var(--tc-orange);
+  border: 2px solid var(--accent);
 }
 .tc-templates > button[aria-pressed='true'] b {
-  color: #e27a57;
+  color: var(--accent-ink);
 }
 .tc-templates b {
   font-size: 11px;
@@ -354,7 +349,7 @@
   align-items: center;
   gap: 4px;
   border: 1px solid var(--tc-edge);
-  background: #262626;
+  background: var(--bg);
   padding: 10px;
 }
 .tc-colors span {
@@ -366,7 +361,7 @@
   border-radius: 3px;
 }
 .tc-colors[aria-pressed='true'] {
-  border-color: var(--tc-orange);
+  border-color: var(--accent);
 }
 .tc-chip {
   width: 38px;
@@ -495,5 +490,66 @@
   }
   .tc-status {
     font-size: 10px;
+  }
+}
+.tc .sample-face {
+  width: 100%;
+}
+.tc-select .sample-face {
+  width: 86px;
+}
+.tc-floating {
+  border-radius: var(--middle);
+  padding: 9px;
+}
+.tc-panel .tc-scope {
+  border-radius: var(--btn-rad);
+}
+.tc-panel .tc-action,
+.tc-panel .tc-colors {
+  border-radius: var(--btn-rad);
+}
+.tc-thumb {
+  border-radius: var(--btn-rad);
+}
+.tc .tc-export:hover:not(:disabled) {
+  background: var(--accent-hover);
+  color: var(--accent-text);
+}
+.tc .tc-logo {
+  background: none;
+}
+.tc .tc-logo img {
+  width: 26px;
+  height: 26px;
+}
+.tc .tc-center {
+  background: var(--rail);
+}
+.tc .tiptap:focus-visible {
+  border-inline-start: 2px solid var(--c-accent);
+  padding-left: 8px;
+  margin-left: -10px;
+}
+.tc .tc-styles > nav button[aria-pressed='true'] {
+  color: var(--accent-ink);
+}
+.tc .tc-templates b,
+.tc .tc-status button,
+.tc .tc-panel > small {
+  font-size: 12px;
+}
+
+.tc .tc-top button,
+.tc .tc-status button {
+  min-width: 26px;
+  min-height: 28px;
+}
+@media (max-width: 540px) {
+  .tc .tc-top {
+    gap: 4px;
+  }
+  .tc .tc-status button {
+    font-size: 11px;
   }
 }

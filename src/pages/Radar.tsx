@@ -334,7 +334,7 @@ function Evidence() {
             </Box>
           ))}
       </div>
-      <div className="table-scroll">
+      <div className="table-scroll" tabIndex={0}>
         <table>
           <thead>
             <tr>
@@ -548,7 +548,7 @@ function Overview({ loading }: { loading: boolean }) {
           '四个榜：这周比上周',
           '按跑赢作者平时的作品数排序。涨跌是两周跑赢比例之差，点击可查看参与计算的帖子。',
         )}
-        <div className="cols-4">
+        <div className="cols-4 radar-axes">
           {Object.entries(axes).map(([key, name]) => {
             const stats = table[key]
             return (
@@ -559,7 +559,7 @@ function Overview({ loading }: { loading: boolean }) {
                     onClick={() => show({ name: row.name, axis: key as Axis })}
                     className="list-row between full left"
                   >
-                    <div className="grow stack-xs">
+                    <div className="grow stack-xs radar-readings">
                       <b>{row.name}</b>
                       <small className="muted">
                         跑赢 {row.winners} / {row.measured} · {row.win == null ? '样本不足' : row.win + '%'}

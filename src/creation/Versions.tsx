@@ -82,24 +82,26 @@ export function Versions() {
     )
   return (
     <div className="stack">
-      <div className="between">
-        <select
-          aria-label={t('来源稿件')}
-          className="grow"
-          value={source.id}
-          onChange={(e) => patch({ draft: e.target.value })}
-        >
-          {w.drafts.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.mode} · {sourceTitle(d)}
-            </option>
-          ))}
-        </select>
-        <A className="link" to={'/drafts?draft=' + source.id}>
-          打开来源稿 ↗
-        </A>
+      <div className="stack glass taskbar">
+        <div className="between">
+          <select
+            aria-label={t('来源稿件')}
+            className="grow"
+            value={source.id}
+            onChange={(e) => patch({ draft: e.target.value })}
+          >
+            {w.drafts.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.mode} · {sourceTitle(d)}
+              </option>
+            ))}
+          </select>
+          <A className="link" to={'/drafts?draft=' + source.id}>
+            打开来源稿 ↗
+          </A>
+        </div>
+        <Segments items={names} value={format} onChange={(format) => patch({ draft: source.id, format })} />
       </div>
-      <Segments items={names} value={format} onChange={(format) => patch({ draft: source.id, format })} />
       {format === '小红书' ? (
         <RedNote key={source.id} draft={source} />
       ) : (
@@ -465,7 +467,7 @@ function Make({ d, f }: { d: Draft; f: Format }) {
           </div>
         </Box>
       </div>
-      <Box title="预览与导出">
+      <Box className="edition-preview" title="预览与导出">
         <div className="stack">
           {f === '短推' && (
             <>

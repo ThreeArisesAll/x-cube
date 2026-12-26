@@ -36,7 +36,7 @@ export function CreatorPage() {
       toast(learn ? '已重新提炼，并保留你的规则' : '已保存创作者档案')
     })
   return (
-    <div className="studio-grid">
+    <div className="studio-grid creator-layout">
       <div className="stack-lg">
         <Box
           title="写作偏好"
@@ -61,19 +61,21 @@ export function CreatorPage() {
                 </small>
               </label>
             )}
-            {fields.map(([key, label, example]) => (
-              <label className="field" key={key}>
-                {t(label)}
-                <textarea
-                  className="short-copy"
-                  placeholder={t(example)}
-                  maxLength={1500}
-                  rows={2}
-                  value={form[key]}
-                  onChange={(e) => set({ ...form, [key]: e.target.value })}
-                />
-              </label>
-            ))}
+            <div className="creator-fields">
+              {fields.map(([key, label, example]) => (
+                <label className="field" key={key}>
+                  {t(label)}
+                  <textarea
+                    className="short-copy"
+                    placeholder={t(example)}
+                    maxLength={1500}
+                    rows={2}
+                    value={form[key]}
+                    onChange={(e) => set({ ...form, [key]: e.target.value })}
+                  />
+                </label>
+              ))}
+            </div>
             <div className="actions">
               <Button tone="primary" busy={busy} onClick={() => save()}>
                 保存档案

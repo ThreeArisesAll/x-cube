@@ -5,6 +5,7 @@ import { CollectionPanel } from '../components/CollectionPanel'
 import { useCollection, jobTime } from '../collection'
 import { defaultQuery } from '../../shared/collection'
 import { useRef, useState } from 'react'
+import { Appearance } from '../components/Appearance'
 import { useLocation } from 'react-router-dom'
 import {
   A,
@@ -544,53 +545,71 @@ function ProfileSettings() {
     [name, edit] = useState(w.me.name)
   return (
     <div className="stack-lg">
-      <Box
-        title={t('本地工作区')}
-        icon={UserRound}
-        extra={
-          <A className="link" to="/login">
-            {t('切换或添加账号 →')}
-          </A>
-        }
-      >
-        <div className="actions">
-          <Avatar name={w.me.name} src={w.me.avatar} size={42} />
-          <b>{w.me.browserOnly ? t('本机工作区') : '@' + w.me.handle}</b>
-          <input
-            aria-label={t('显示名称')}
-            style={{ maxWidth: 300 }}
-            maxLength={60}
-            value={name}
-            onChange={(e) => edit(e.target.value)}
-          />
-          <Button disabled={!name.trim()} onClick={() => act('profile', { name }, '已保存')}>
-            {t('保存')}
-          </Button>
-        </div>
-        {w.me.browserOnly ? (
-          <p className="muted small">
-            {t('草稿和观察名单保存在此浏览器对应的本机工作区。需要本人数据时，可选择添加 X 用户名。')}
-          </p>
-        ) : (
-          <>
-            {' '}
-            <label className="line mt">
+      <div className="settings-intro">
+        <div className="stack">
+          <Box
+            title={t('本地工作区')}
+            icon={UserRound}
+            extra={
+              <A className="link" to="/login">
+                {t('切换或添加账号 →')}
+              </A>
+            }
+          >
+            <div className="actions">
+              <Avatar name={w.me.name} src={w.me.avatar} size={42} />
+              <b>{w.me.browserOnly ? t('本机工作区') : '@' + w.me.handle}</b>
               <input
-                type="checkbox"
-                checked={w.prefs.rankRegistration !== false}
-                onChange={(e) => act('prefs', { rankRegistration: e.target.checked }, '已保存')}
+                aria-label={t('显示名称')}
+                style={{ maxWidth: 300 }}
+                maxLength={60}
+                value={name}
+                onChange={(e) => edit(e.target.value)}
               />
-              {t('通过本机工作区参与榜单')}
-            </label>
-            <p className="muted small">
-              {t(
-                '关闭后，单靠本机注册取得的跟踪资格会撤销，访客往期榜保留位置并隐去该账号。独立作者池、热门检索和扩展库仍可收录公开作品。',
-              )}
-            </p>
-          </>
-        )}
-      </Box>
-      <PasswordSettings />
+              <Button disabled={!name.trim()} onClick={() => act('profile', { name }, '已保存')}>
+                {t('保存')}
+              </Button>
+            </div>
+            {w.me.browserOnly ? (
+              <p className="muted small">
+                {t('草稿和观察名单保存在此浏览器对应的本机工作区。需要本人数据时，可选择添加 X 用户名。')}
+              </p>
+            ) : (
+              <>
+                {' '}
+                <label className="line mt">
+                  <input
+                    type="checkbox"
+                    checked={w.prefs.rankRegistration !== false}
+                    onChange={(e) => act('prefs', { rankRegistration: e.target.checked }, '已保存')}
+                  />
+                  {t('通过本机工作区参与榜单')}
+                </label>
+                <p className="muted small">
+                  {t(
+                    '关闭后，单靠本机注册取得的跟踪资格会撤销，访客往期榜保留位置并隐去该账号。独立作者池、热门检索和扩展库仍可收录公开作品。',
+                  )}
+                </p>
+              </>
+            )}
+          </Box>
+          <PasswordSettings />
+          <div className="actions settings-links">
+            <A className="link" to="/settings#workspace-storage">
+              {t('创作数据')}
+            </A>
+            <A className="link" to="/settings#collection">
+              {t('采集设置')}
+            </A>
+            <A className="link" to="/settings#data">
+              {t('数据管理')}
+            </A>
+          </div>
+        </div>
+        <Box title="显示设置">
+          <Appearance />
+        </Box>
+      </div>
       <WorkspaceStorage />
       <CollectionPanel />
       <Data />

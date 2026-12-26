@@ -1,0 +1,481 @@
+.write-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2.25fr) minmax(314px, 1fr);
+  gap: var(--gap);
+  align-items: start;
+}
+.manuscript {
+  display: flex;
+  flex-direction: column;
+  --measure: 32em;
+  --body: 1.17rem;
+  --leading: 1.87;
+}
+.write-layout > .manuscript {
+  min-height: min(666px, calc(100dvh - 236px));
+}
+.sheet-head,
+.sheet-actions {
+  padding: 16px var(--pad);
+}
+.sheet-head {
+  border-bottom: 1px solid var(--border);
+}
+.sheet-actions {
+  border-top: 1px solid var(--border);
+}
+.sheet-actions > .primary {
+  gap: 15px;
+  min-width: 124px;
+}
+.sheet-actions kbd {
+  font: 600 0.76rem var(--ui);
+}
+.sheet-controls,
+.sheet-extra {
+  gap: 2px;
+}
+.sheet-controls .btn,
+.sheet-extra .btn {
+  font-size: 0.875rem;
+  padding: 7px 9px;
+  gap: 6px;
+  min-height: 36px;
+  color: var(--muted);
+}
+.sheet-extra > .btn:first-child {
+  color: var(--accent-ink);
+}
+.sheet-controls .btn svg,
+.sheet-extra .btn svg {
+  height: 18px;
+  width: 18px;
+}
+.sheet-tools {
+  gap: 6px;
+  padding: 10px var(--pad) 0;
+}
+.sheet-tools .btn.ghost {
+  padding: 7px 9px;
+  color: var(--muted);
+}
+.sheet-tools .btn svg {
+  width: 17px;
+  height: 17px;
+}
+.sheet-tools .peek {
+  margin-left: auto;
+  display: none;
+}
+.sheet {
+  margin: 16px auto 0;
+  padding-inline: 40px;
+  width: min(100%, calc(var(--measure) + 80px));
+  font: 500 var(--body)/var(--leading) var(--book);
+  flex: 1;
+}
+.sheet textarea,
+.sheet textarea:focus {
+  display: block;
+  resize: none;
+  overflow-y: auto;
+  min-height: 0;
+  field-sizing: content;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  letter-spacing: 0.017em;
+  border: 0;
+  border-inline-start: 3px solid transparent !important;
+  border-radius: 0;
+  padding: 0 0 0 9px;
+  margin-left: -12px;
+  width: calc(100% + 12px);
+}
+.sheet textarea:focus-visible {
+  border-inline-start-color: var(--focus) !important;
+}
+.sheet textarea.sheet-title {
+  font: 760 1.87rem/1.46 var(--book);
+  letter-spacing: 0.005em;
+  margin-bottom: 20px;
+}
+.sheet textarea.sheet-copy {
+  min-height: 220px;
+}
+.sheet textarea.sheet-copy:only-child {
+  min-height: 300px;
+}
+.sheet textarea::placeholder {
+  font-weight: 460;
+}
+.sheet-preview {
+  margin-block: 28px;
+  line-height: 1.85;
+}
+.sheet-preview table {
+  white-space: normal;
+  table-layout: fixed;
+}
+.status-line {
+  padding: 14px var(--pad);
+  font-variant-numeric: tabular-nums;
+}
+.sheet-error {
+  padding: 0 var(--pad) 14px;
+  font-size: 0.85rem;
+}
+.references {
+  padding: var(--pad);
+  border-radius: var(--rad);
+  background: var(--paper);
+  border: 1px solid var(--rim);
+  align-self: stretch;
+}
+.desk-references h2,
+.source-picker blockquote {
+  font: 720 1.24rem/1.6 var(--book);
+}
+.desk-references > .segments {
+  background: none;
+  border-radius: 0;
+  padding: 0;
+  width: 100%;
+  gap: 20px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+}
+.desk-references > .segments button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 6px 0 10px;
+  border-radius: 0;
+}
+.desk-references > .segments button[aria-pressed='true'],
+.desk-references > .segments button[aria-pressed='true']:hover {
+  color: var(--accent-ink);
+  border-bottom-color: var(--accent);
+  background: none;
+}
+.desk-references .box {
+  border: 0;
+  background: none;
+}
+.desk-references :is(.box-head, .box-pad) {
+  padding: 0;
+  border: 0;
+}
+.desk-references .box-head {
+  min-height: 0;
+  margin-bottom: 12px;
+}
+.desk-references .box h2 {
+  font-size: 1rem;
+}
+.desk-references .cols-2 {
+  grid-template-columns: 1fr;
+}
+.desk-references .field,
+.desk-references select {
+  font-size: 0.88rem;
+}
+.desk-references .context-fields > .field {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  gap: 8px;
+}
+.desk-references .source-picker .field > span:first-child {
+  color: var(--accent-ink);
+  font-weight: 640;
+}
+.desk-references .context-fields > .field:first-child > span {
+  color: var(--warn);
+  font-weight: 640;
+}
+.desk-references .context-fields > .field:last-child > span {
+  color: var(--muted);
+  font-weight: 640;
+}
+.desk-references .context-fields small {
+  font-size: 0.78rem;
+  line-height: 1.6;
+}
+.desk-references textarea.short-copy {
+  min-height: 58px;
+  field-sizing: content;
+  max-height: 220px;
+  padding: 9px 10px;
+  line-height: 1.62;
+  resize: vertical;
+}
+.desk-references .source-picker blockquote {
+  font-size: 1.1rem;
+}
+.desk-references .source-note {
+  padding: 0 0 14px;
+  border: 0;
+  background: none;
+}
+.desk-references .source-note p {
+  font: 650 1.2rem/1.7 var(--book);
+}
+.saved-row {
+  font-size: 0.9rem;
+  padding-inline: 4px;
+}
+.draft-list .draft-card:has(.manuscript) {
+  padding: 12px;
+}
+.draft-card:has(.manuscript) .manuscript {
+  border-color: var(--border);
+  border-radius: var(--middle);
+}
+.shell:has(.manuscript[data-focus='true']) {
+  padding: 0;
+  background: var(--paper);
+}
+.shell:has(.manuscript[data-focus='true']) :is(.mast, .sidebar) {
+  display: none;
+}
+.shell:has(.manuscript[data-focus='true']) main {
+  padding: 0;
+  max-width: none;
+}
+.creation:has(.manuscript[data-focus='true'])
+  :is(.stack, .stack-lg, .write-layout, .draft-card, .draft-list, .box):has(
+    .manuscript[data-focus='true']
+  ) {
+  padding: 0;
+  border: none;
+  display: block;
+  margin: 0;
+  background: var(--paper);
+}
+.creation:has(.manuscript[data-focus='true']) > :not(:has(.manuscript[data-focus='true'])),
+.creation
+  :is(.stack, .write-layout, .draft-list, .box, .draft-card):has(.manuscript[data-focus='true'])
+  > :not(.manuscript[data-focus='true'], :has(.manuscript[data-focus='true'])) {
+  display: none;
+}
+.manuscript[data-focus='true'] {
+  border: 0;
+  min-height: 100dvh;
+  border-radius: 0;
+  margin: auto;
+  width: min(100%, 920px);
+  animation: arrive 0.28s var(--ease);
+}
+.manuscript[data-focus='true'] .sheet-controls .btn:not(:last-child),
+.manuscript[data-focus='true'] .sheet-tools > .article-tools {
+  display: none;
+}
+.manuscript[data-focus='true'] .sheet {
+  --body: 1.31rem;
+  margin-top: 6vh;
+}
+.manuscript[data-focus='true'] .peek {
+  display: inline-flex;
+}
+.manuscript[data-focus='true'] .sheet-head {
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+  z-index: 2;
+}
+:root[data-density='compact'] .sheet {
+  --leading: 1.72;
+}
+@media (min-width: 1600px) {
+  .manuscript {
+    --body: 1.26rem;
+  }
+}
+@media (max-height: 820px) {
+  .sheet {
+    --leading: 1.72;
+  }
+  .sheet-head,
+  .sheet-actions {
+    padding-block: 12px;
+  }
+}
+@media (max-width: 1320px) {
+  .write-layout {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+  .sheet {
+    padding-inline: 34px;
+  }
+  .sheet-controls .btn {
+    padding-inline: 6px;
+  }
+  .sheet-head,
+  .sheet-actions {
+    padding-inline: 17px;
+  }
+}
+@media (max-width: 980px) {
+  .write-layout {
+    grid-template-columns: 1fr;
+  }
+  .write-layout > .references {
+    display: none;
+  }
+  .sheet-tools .peek {
+    display: inline-flex;
+  }
+  .write-layout > .manuscript {
+    min-height: min(646px, 75dvh);
+  }
+}
+@media (max-width: 740px) {
+  .sheet-head,
+  .sheet-actions {
+    gap: 7px;
+    padding: 10px 12px;
+  }
+  .sheet-head .segments {
+    gap: 0;
+    padding: 3px;
+  }
+  .sheet-head .segments button {
+    padding: 5px 8px;
+  }
+  .sheet-controls .btn span,
+  .sheet-actions kbd {
+    display: none;
+  }
+  .sheet-controls .btn {
+    padding: 6px;
+    min-height: 38px;
+    min-width: 36px;
+  }
+  .sheet-tools {
+    padding: 8px 12px 0;
+  }
+  .sheet-tools .btn.ghost {
+    min-width: 34px;
+    min-height: 40px;
+    padding: 6px;
+  }
+  .sheet-tools .article-tools {
+    gap: 1px;
+  }
+  .sheet {
+    padding-inline: 20px;
+    --body: 1.1rem;
+    --leading: 1.78;
+    margin-top: 12px;
+  }
+  .sheet textarea.sheet-title {
+    font-size: 1.41rem;
+    margin-bottom: 12px;
+  }
+  .status-line {
+    padding: 12px 16px;
+    font-size: 12px;
+  }
+  .sheet-actions .btn {
+    padding-inline: 8px;
+    font-size: 13px;
+    gap: 5px;
+  }
+  .sheet-actions > .primary {
+    min-width: 0;
+    padding-inline: 14px;
+  }
+  .manuscript[data-focus='true'] .sheet {
+    --body: 1.16rem;
+    margin-top: 2vh;
+  }
+  .manuscript[data-focus='true'] .sheet-controls .btn:last-child span {
+    display: inline;
+  }
+  .manuscript[data-focus='true'] .sheet-head {
+    position: static;
+  }
+  .write-layout > .manuscript {
+    min-height: 0;
+  }
+}
+@media (max-width: 449px) {
+  .sheet-head,
+  .sheet-actions {
+    padding-inline: 9px;
+  }
+  .sheet-controls .btn {
+    min-width: 32px;
+    padding: 5px;
+  }
+  .sheet-extra .btn {
+    padding-inline: 5px;
+  }
+  .sheet {
+    padding-inline: 16px;
+  }
+  .sheet-tools {
+    padding-inline: 8px;
+  }
+  .sheet-tools .peek {
+    padding-inline: 8px;
+  }
+  .sheet-tools .btn.ghost {
+    min-width: 32px;
+  }
+}
+@media (max-width: 375px) {
+  .sheet-controls .btn {
+    min-width: 29px;
+    padding: 4px;
+  }
+  .sheet-extra svg,
+  .sheet-tools .peek svg {
+    display: none;
+  }
+  .sheet textarea.sheet-title {
+    font-size: 1.26rem;
+  }
+  .sheet-tools .btn.ghost {
+    min-width: 30px;
+    padding: 5px;
+  }
+  .sheet-extra .btn {
+    min-height: 38px;
+  }
+}
+@media (forced-colors: active) {
+  .sheet textarea:focus-visible {
+    border-inline-start-color: Highlight !important;
+    background: Canvas !important;
+    color: CanvasText !important;
+  }
+}
+
+.desk-references > .segments {
+  gap: 6px 16px;
+}
+.desk-references .context-fields textarea.short-copy:hover {
+  border-color: var(--accent-ink);
+}
+.desk-references .context-fields textarea.short-copy:focus-visible {
+  border-color: var(--focus) !important;
+  background: var(--focus-bg);
+}
+.desk-references .context-fields > .field {
+  gap: 6px;
+}
+.saved-comments section {
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+.saved-comments blockquote {
+  font: 620 1.05rem/1.6 var(--book);
+}
+:lang(en) .desk-references > .segments {
+  column-gap: 12px;
+}
+@media (max-width: 767px) {
+  .desk-references textarea.short-copy {
+    font-size: 16px;
+  }
+}

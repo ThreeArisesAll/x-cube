@@ -174,7 +174,7 @@ export function McpSettings() {
             />
             <h3>{t('最近的调用')}</h3>
             {w.visits.length ? (
-              <div className="table-scroll">
+              <div className="table-scroll" tabIndex={0}>
                 <table>
                   <tbody>
                     {w.visits.slice(0, 8).map((v, i) => (
@@ -290,7 +290,7 @@ export function McpSettings() {
           icon={Terminal}
           flat
         >
-          <div className="table-scroll">
+          <div className="table-scroll" tabIndex={0}>
             <table>
               <thead>
                 <tr>

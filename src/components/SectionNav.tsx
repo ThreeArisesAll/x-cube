@@ -1,134 +1,230 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import type { KeyboardEvent } from 'react'
+import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
-import { ChevronDown } from 'lucide-react'
-import { A, t, useApp } from '../core'
-import { activePage, navigation, type Destination, type NavGroup, type Section } from '../navigation'
+import {
+  ArrowRight,
+  ChevronRight,
+  Feather,
+  LayoutGrid,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  Search,
+} from 'lucide-react'
+import { A, t, useApp, useGo } from '../core'
+import {
+  currentDestination,
+  creatorPage,
+  navigation,
+  navigationGroups,
+  settingsPage,
+  type Destination,
+  type Section,
+} from '../navigation'
+import { useOpenSheets } from '../editorState'
+import { toolSections } from '../tools/catalog'
+import { Modal } from './ui'
 import './section-nav.css'
 
-const narrow = window.matchMedia('(max-width: 919px)')
-
-function SectionLink({ link, active }: { link: Destination; active: Destination }) {
-  const { icon: Icon, label, short, to } = link
-  const { w } = useApp()
-  const unread = link.id === 'alerts' ? w.alerts.filter((alert) => !alert.read).length : 0
+export function NewDraft() {
+  const go = useGo()
   return (
-    <A
-      to={to}
-      aria-current={link === active ? 'page' : undefined}
-      aria-label={t(label)}
-      aria-description={unread ? unread + ' ' + t('条未读') : undefined}
+    <button
+      className="btn primary new-draft"
+      title={t('新建草稿')}
+      aria-label={t('新建草稿')}
+      onClick={() => go('/studio?start=sheet-' + crypto.randomUUID())}
     >
-      <Icon size={16} aria-hidden="true" />
-      {short ? (
-        <>
-          <span className="full-label">{t(label)}</span>
-          <span className="short-label">{t(short)}</span>
-        </>
-      ) : (
-        t(label)
-      )}
-      {unread > 0 && <span className="nav-count">{unread}</span>}
-    </A>
+      <Plus size={18} />
+      <span>{t('新建草稿')}</span>
+    </button>
   )
 }
 
-function NavMenu({ groups, active }: { groups: NavGroup[]; active: Destination }) {
-  const id = useId()
-  const trigger = useRef<HTMLButtonElement>(null)
-  const panel = useRef<HTMLDivElement>(null)
-  const [open, setOpen] = useState(false)
-  const location = useLocation()
-  const combined = groups.length > 1
-  const selected = groups.some((group) => group.links.includes(active))
-  useEffect(() => {
-    if (panel.current?.contains(document.activeElement)) trigger.current?.focus({ preventScroll: true })
-    setOpen(false)
-  }, [location])
-  useEffect(() => {
-    if (!open) return
-    const outside = (event: Event) => {
-      if (!trigger.current?.parentElement?.contains(event.target as Node)) setOpen(false)
-    }
-    document.addEventListener('pointerdown', outside)
-    document.addEventListener('focusin', outside)
-    return () => {
-      document.removeEventListener('pointerdown', outside)
-      document.removeEventListener('focusin', outside)
-    }
-  }, [open])
+function move(event: KeyboardEvent<HTMLElement>) {
+  const key = event.key
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key)) return
+  if (event.target instanceof HTMLInputElement && key !== 'ArrowDown') return
+  const items = Array.from(
+    event.currentTarget.querySelectorAll<HTMLElement>('a,button:not(:disabled)'),
+  ).filter((el) => el.getClientRects().length > 0)
+  if (!items.length) return
+  event.preventDefault()
+  const index = items.indexOf(document.activeElement as HTMLElement)
+  if (key === 'Home') items[0].focus()
+  else if (key === 'End') items.at(-1)?.focus()
+  else if (key === 'ArrowDown') items[(index + 1) % items.length].focus()
+  else items[index <= 0 ? items.length - 1 : index - 1].focus()
+}
 
-  function onKeyDown(event: KeyboardEvent) {
-    if (event.key === 'Escape' && open) {
-      event.preventDefault()
-      setOpen(false)
-      trigger.current?.focus()
-      return
-    }
-    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
-    if (!open && (event.key === 'Home' || event.key === 'End')) return
-    event.preventDefault()
-    setOpen(true)
-    const key = event.key
-    requestAnimationFrame(() => {
-      const links = Array.from(panel.current?.querySelectorAll('a') || [])
-      const index = links.findIndex((link) => link === document.activeElement)
-      if (key === 'Home') links[0]?.focus()
-      else if (key === 'End') links.at(-1)?.focus()
-      else if (key === 'ArrowDown') links[(index + 1) % links.length]?.focus()
-      else links[index <= 0 ? links.length - 1 : index - 1]?.focus()
-    })
-  }
-
-  return (
-    <div className="nav-disclosure" onKeyDown={onKeyDown}>
-      <button
-        ref={trigger}
-        type="button"
-        className="nav-toggle"
-        aria-controls={id}
-        aria-expanded={open}
-        data-current={selected || undefined}
-        aria-current={selected && !open ? 'location' : undefined}
-        aria-description={selected ? t(active.label) : undefined}
-        onClick={() => setOpen(!open)}
+export function SectionNav({
+  section,
+  collapsed,
+  collapse,
+  children,
+}: {
+  section?: Section
+  collapsed?: boolean
+  collapse?: () => void
+  children: ReactNode
+}) {
+  const loc = useLocation(),
+    active = currentDestination(section, loc)
+  const { w } = useApp()
+  const other = section === 'account' ? 'studio' : 'account'
+  const OtherIcon = other === 'studio' ? Feather : LayoutGrid
+  function link({ id, to, label, icon: Icon }: Destination) {
+    const title = t(id === 'write' ? '写作台' : label)
+    const count =
+      id === 'alerts'
+        ? w.alerts.filter((a) => !a.read).length
+        : id === 'drafts'
+          ? w.drafts.filter((d) => d.status === '草稿').length
+          : 0
+    return (
+      <A
+        className="nav-link"
+        key={id}
+        to={to}
+        aria-current={active?.id === id ? 'page' : undefined}
+        aria-label={collapsed ? title : undefined}
+        title={collapsed ? title : undefined}
       >
-        {t(combined ? '更多' : groups[0].label)}
-        <ChevronDown size={15} aria-hidden="true" />
-      </button>
-      <div id={id} className="nav-panel" ref={panel} hidden={!open}>
-        {groups.map(({ label, links }) => (
-          <div key={label} role="group" aria-label={t(label)}>
-            {combined && <div className="nav-caption">{t(label)}</div>}
-            {links.map((link) => (
-              <SectionLink key={link.to} link={link} active={active} />
-            ))}
-          </div>
-        ))}
+        <Icon size={18} aria-hidden="true" />
+        <span>{title}</span>
+        {count > 0 && <small>{count}</small>}
+      </A>
+    )
+  }
+  return (
+    <nav className="section-nav" aria-label={t('主导航')} onKeyDown={move}>
+      {collapse && (
+        <div className="nav-brand">
+          {collapsed ? (
+            <button className="icon" aria-label={t('展开导航')} title={t('展开导航')} onClick={collapse}>
+              <PanelLeftOpen size={22} />
+            </button>
+          ) : (
+            <>
+              <A to="/studio" className="brand">
+                <img src="/mark.svg" alt="" width={34} height={34} />
+                {t('X 工坊')}
+              </A>
+              <button className="icon" title={t('收起导航')} aria-label={t('收起导航')} onClick={collapse}>
+                <PanelLeftClose size={17} />
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      <NewDraft />
+      {navigationGroups(section || 'studio').map(({ label, links }) => (
+        <div className="nav-group" key={label} role="group" aria-label={t(label)}>
+          <h2>{t(label)}</h2>
+          {links.map(link)}
+        </div>
+      ))}
+      <div className="nav-group nav-cross">
+        <A
+          to={navigation[other].direct[0].to}
+          className="nav-link"
+          aria-label={collapsed ? t(navigation[other].title) : undefined}
+          title={t(navigation[other].title)}
+        >
+          <OtherIcon size={18} />
+          <span>{t(navigation[other].title)}</span>
+          <ChevronRight size={15} />
+        </A>
+        {link(creatorPage)}
       </div>
-    </div>
+      <div className="nav-group nav-end">
+        {link(settingsPage)}
+        {children}
+      </div>
+    </nav>
   )
 }
 
-export function SectionNav({ section }: { section: Section }) {
-  const [compact, setCompact] = useState(narrow.matches)
-  const { title, direct, groups } = navigation[section]
-  const active = activePage(section, useLocation())
-  useEffect(() => {
-    const resize = () => setCompact(narrow.matches)
-    narrow.addEventListener('change', resize)
-    return () => narrow.removeEventListener('change', resize)
-  }, [])
+const pages = [
+  ...(['studio', 'account'] as const).flatMap((s) =>
+    navigationGroups(s).flatMap((g) => g.links.map((p) => [p.label, p.to])),
+  ),
+  ...toolSections.flatMap((g) => g.tools.map(([label, , , to]) => [label, to])),
+  ['写作台', '/studio'],
+  ['创作库', '/studio?tab=ideas#library'],
+  ['日历', '/studio?tab=calendar'],
+  ['创作实验', '/studio?tab=trials'],
+  ['读者需求', '/studio?tab=engage&view=readers'],
+  ['设置', '/settings'],
+  ['密码保护', '/settings#password'],
+  ['MCP / CLI', '/settings?tab=mcp'],
+  ['采集设置', '/settings#collection'],
+  ['运营指南', '/guides'],
+  ['方法论', '/methodology'],
+  ['隐私说明', '/privacy'],
+]
+
+export function QuickSearch({ close }: { close: () => void }) {
+  const [query, set] = useState('')
+  const { w } = useApp()
+  const sheets = useOpenSheets()
+  const term = query.trim().toLowerCase()
+  const filter = (s: string) => s.toLowerCase().includes(term)
+  const results = [
+    ...sheets
+      .filter((s) => filter(s.title))
+      .slice(0, 8)
+      .map((s) => [s.title || t('未命名草稿'), t('编辑中'), s.to]),
+    ...w.drafts
+      .filter((d) => filter([d.articleTitle, d.derivation?.title, d.brief?.topic, d.text].join(' ')))
+      .sort((a, b) => b.updated - a.updated)
+      .slice(0, 10)
+      .map((d) => [d.articleTitle || d.derivation?.title || d.text, t(d.status), '/drafts?draft=' + d.id]),
+    ...(w.ideas || [])
+      .filter((i) => filter(i.title + ' ' + i.notes))
+      .slice(0, 10)
+      .map((i) => [i.title, t(i.kind), '/studio?idea=' + i.id]),
+    ...pages
+      .filter(([name]) => filter(t(name)) || filter(name))
+      .map(([name, to]) => [t(name), t('页面'), to]),
+  ]
   return (
-    <nav className="section-nav" aria-label={t(title)}>
-      {direct.map((link) => (
-        <SectionLink key={link.to} link={link} active={active} />
-      ))}
-      {compact ? (
-        <NavMenu key={section} groups={groups} active={active} />
-      ) : (
-        groups.map((group) => <NavMenu key={group.label} groups={[group]} active={active} />)
-      )}
-    </nav>
+    <Modal title="搜索与跳转" close={close}>
+      <div
+        className="stack"
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
+            e.preventDefault()
+            close()
+            return
+          }
+          if (e.key === 'Enter' && e.target instanceof HTMLInputElement && !e.nativeEvent.isComposing) {
+            e.preventDefault()
+            e.currentTarget.querySelector('a')?.click()
+          } else move(e)
+        }}
+      >
+        <label className="quick-input">
+          <Search size={18} />
+          <input
+            type="search"
+            data-initial-focus
+            value={query}
+            aria-label={t('搜索草稿、素材或页面')}
+            placeholder={t('搜索草稿、素材或页面')}
+            onChange={(e) => set(e.target.value)}
+          />
+        </label>
+        <div className="quick-results">
+          {results.map(([name, kind, to], i) => (
+            <A key={to + i} to={to} className="line" onClick={close}>
+              <span className="grow ellipsis">{name}</span>
+              <small>{kind}</small>
+              <ArrowRight size={16} />
+            </A>
+          ))}
+          {!results.length && <div className="empty">{t('没有匹配结果，请更换关键词。')}</div>}
+        </div>
+      </div>
+    </Modal>
   )
 }

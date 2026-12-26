@@ -19,12 +19,14 @@ export function ArticleTools({
   input,
   change,
   disabled = false,
+  toolbarOnly = false,
 }: {
   title: string
   body: string
   input: () => HTMLTextAreaElement | undefined | null
   change: (s: string) => void
   disabled?: boolean
+  toolbarOnly?: boolean
 }) {
   const [preview, show] = useState(false)
   const { toast } = useApp()
@@ -93,9 +95,11 @@ export function ArticleTools({
             <Icon />
           </Button>
         ))}
-        <Button size="sm" aria-pressed={preview} onClick={() => show(!preview)}>
-          {t(preview ? '关闭排版预览' : '排版预览')}
-        </Button>
+        {!toolbarOnly && (
+          <Button size="sm" aria-pressed={preview} onClick={() => show(!preview)}>
+            {t(preview ? '关闭排版预览' : '排版预览')}
+          </Button>
+        )}
       </div>
       {preview && <div className="article-live" dangerouslySetInnerHTML={{ __html: html }} />}
     </>

@@ -248,3 +248,29 @@
   background-image: radial-gradient(#8278634f 1px, transparent 1px);
   background-size: 13px 13px;
 }
+.paper.design-opening {
+  font-family: 'Songti SC', 'STSong', 'Noto Serif CJK SC', serif;
+}
+.paper.design-opening h3 {
+  margin-bottom: 12px;
+  font-family: var(--ui);
+}
+.paper.design-opening h1 {
+  margin-bottom: 16px;
+  line-height: 1.36;
+  letter-spacing: 0;
+}
+.paper.design-opening h3::before {
+  content: '';
+  display: inline-block;
+  width: 0.74em;
+  height: 0.74em;
+  border-radius: 50%;
+  background: #df4819;
+  margin-inline-end: 0.6em;
+}
+
+.tc-templates .sample-face .paper h3,
+.template-wall .paper h3 {
+  color: var(--c-text);
+}

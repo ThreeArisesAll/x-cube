@@ -163,3 +163,42 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 292px), 1fr));
   gap: 12px;
 }
+
+.radar-block .radar-h h2 {
+  font: 750 1.42rem var(--book);
+}
+.radar-nav a {
+  border-radius: var(--btn-rad);
+  padding-block: 12px;
+}
+.radar-nav b {
+  font-weight: 600;
+}
+.radar-nav a[aria-current] {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.radar-nav a[aria-current] small {
+  color: inherit;
+}
+.radar-axes .list-row {
+  padding-inline: 18px;
+}
+.radar-readings {
+  flex-basis: 84px;
+}
+.radar-readings .meter {
+  min-width: 0;
+}
+.radar-readings b,
+.radar-h b {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 600px) {
+  .radar-nav a {
+    padding: 8px 2px;
+  }
+  .radar-axes.cols-4 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

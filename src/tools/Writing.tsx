@@ -105,7 +105,7 @@ function TextTool() {
   return (
     <>
       <div className="stack-lg">
-        <div className="between rewrite-mode">
+        <div className="between rewrite-mode box box-pad glass">
           <nav className="segments" aria-label={t('改写模式')}>
             <A aria-current={de ? undefined : 'page'} to={base} replace state={state}>
               {t('重写文本')}

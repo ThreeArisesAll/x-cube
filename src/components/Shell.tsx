@@ -1,251 +1,265 @@
+import { Appearance, useDisplay } from './Appearance'
 import { Suspense, useEffect, useState } from 'react'
-import type { ReactNode } from 'react'
 import { useLocation, Outlet } from 'react-router-dom'
 import {
   Bell,
   SlidersHorizontal,
-  ChevronDown,
-  Check,
-  Rows2,
-  Rows4,
+  ChevronsUpDown,
   Eye,
   Settings,
   LogOut,
+  Menu,
+  Search,
+  Sun,
+  Moon,
+  LockKeyhole,
+  UsersRound,
 } from 'lucide-react'
 import { A, lang, t, useApp, useLocal, integer, OnRoute } from '../core'
 import { lastSnap } from '../../shared/analytics'
 import { same } from '../../shared/types'
-import { Avatar, Busy } from './ui'
+import { Avatar, Busy, HeadingSlot, Modal } from './ui'
 import { MasterSwitch } from './CollectionSwitch'
-import { SectionNav } from './SectionNav'
-import { navigation, type Section } from '../navigation'
+import { QuickSearch, SectionNav } from './SectionNav'
+import { currentDestination, type Section } from '../navigation'
 
-const themes = [
-  ['light', '简约浅色', '#25685f'],
-  ['slate', '雾蓝', '#455e83'],
-  ['forest', '护眼', '#476545'],
-  ['white', '极简白', '#27292b'],
-  ['night', '夜幕', '#8ccebf'],
-] as const
-function useDisplay() {
-  const [selection, setTheme] = useLocal('theme', 'light'),
-    theme = themes.find(([id]) => id === selection)?.[0] ?? 'light',
-    [density, setDensity] = useLocal('density', 'comfort')
-  useEffect(() => {
-    const root = document.documentElement
-    root.dataset.theme = theme
-    root.dataset.density = density
-  }, [theme, density])
-  return { theme, setTheme, density, setDensity }
-}
-function MenuRow({
-  children,
-  onClick,
-  selected,
-}: {
-  children: ReactNode
-  onClick: () => void
-  selected: boolean
-}) {
+function ProfileMenu({ close }: { close: () => void }) {
+  const { w, logout } = useApp()
+  const snap = lastSnap(w.people.find((p) => same(p.handle, w.me.handle)))
   return (
-    <button className="menu-row" role="menuitemradio" aria-checked={selected} onClick={onClick}>
-      {selected ? <Check size={15} /> : <span />}
-      {children}
+    <Modal title="工作区管理" close={close}>
+      <div className="stack-sm profile-menu">
+        <div className="line identity">
+          <Avatar name={w.me.name} src={w.me.avatar} size={40} />
+          <div className="grow">
+            <b>{w.me.name}</b>
+            <div className="small muted">{w.me.browserOnly ? t('仅保存在本机') : '@' + w.me.handle}</div>
+            <small className="muted">
+              {t('粉丝')} {integer(snap?.followers)} · {w.me.field}
+            </small>
+          </div>
+        </div>
+        <A className="menu-action" to="/watchlist">
+          <Eye size={17} />
+          {t('观察名单')}
+        </A>
+        <A className="menu-action" to="/settings#password">
+          <LockKeyhole size={17} />
+          {t('密码保护')}
+        </A>
+        <A className="menu-action" to="/login">
+          <UsersRound size={17} />
+          {t('切换或添加账号 →')}
+        </A>
+        {!w.me.browserOnly && (
+          <button className="menu-action" onClick={logout}>
+            <LogOut size={17} />
+            {t('退出登录')}
+          </button>
+        )}
+      </div>
+    </Modal>
+  )
+}
+function ProfileButton({ show, collapsed }: { show: () => void; collapsed: boolean }) {
+  const { w } = useApp()
+  const name = t('账号菜单') + ' · ' + w.me.name
+  return (
+    <button
+      className="profile-button"
+      title={name}
+      aria-label={collapsed ? name : undefined}
+      aria-description={t('账号菜单')}
+      aria-haspopup="dialog"
+      onClick={show}
+    >
+      <span aria-hidden="true">
+        <Avatar name={w.me.name} src={w.me.avatar} size={32} />
+      </span>
+      <span className="ellipsis">{w.me.name}</span>
+      <ChevronsUpDown size={16} />
     </button>
   )
 }
-export function Topbar({ guest = false, section }: { guest?: boolean; section?: Section }) {
-  const { w, logout } = useApp() || {}
-  const { theme, setTheme, density, setDensity } = useDisplay()
-  const [menu, set] = useState(''),
-    loc = useLocation()
+
+function mastClass(id?: string) {
+  if (id === 'write') return ' studio-mast'
+  return ['rankings', 'ideas', 'radar', 'engage', 'brief', 'watchlist'].includes(id || '')
+    ? ' discovery-mast'
+    : ''
+}
+
+type Overlay = 'nav' | 'profile' | 'display' | 'search' | null
+export function Topbar({
+  guest = false,
+  section,
+  heading,
+}: {
+  guest?: boolean
+  section?: Section
+  heading?: (node: HTMLDivElement | null) => void
+}) {
+  const app = useApp()
+  const loc = useLocation()
+  const [modal, open] = useState<Overlay>(null)
+  const [small, collapse] = useLocal('collapsed', false)
+  const display = useDisplay()
+  const dark = display.theme === 'night'
+  const page = currentDestination(section, loc)
   useEffect(() => {
-    set('')
+    open(null)
   }, [loc])
   useEffect(() => {
-    const close = (e: PointerEvent) => {
-      if (!(e.target as Element).closest('.menu-holder')) set('')
+    if (guest) return
+    const search = (e: KeyboardEvent) => {
+      if (e.isComposing || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'k') return
+      e.preventDefault()
+      if (!document.querySelector('dialog[open]')) open('search')
     }
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') set('')
-    }
-    document.addEventListener('pointerdown', close)
-    document.addEventListener('keydown', esc)
-    return () => {
-      document.removeEventListener('pointerdown', close)
-      document.removeEventListener('keydown', esc)
-    }
-  }, [])
-  const toggle = (name: string) => set(menu === name ? '' : name)
-  const snap = w && lastSnap(w.people.find((p) => same(p.handle, w.me.handle)))
-  const display = (
-    <div className="menu-holder">
-      <button
-        className="top-trigger"
-        aria-haspopup="menu"
-        aria-label={t('显示设置')}
-        title={t('显示设置')}
-        aria-expanded={menu === 'display'}
-        onClick={() => toggle('display')}
-      >
-        <SlidersHorizontal size={18} />
-      </button>
-      {menu === 'display' && (
-        <div className="menu" role="menu" aria-label={t('显示设置')}>
-          <small>{t('主题')}</small>
-          {themes.map(([id, name, color]) => (
-            <MenuRow selected={theme === id} key={id} onClick={() => setTheme(id)}>
-              <span className="palette" style={{ backgroundColor: color }} />
-              {t(name)}
-            </MenuRow>
-          ))}
-          <hr />
-          <small>{t('密度')}</small>
-          {(
-            [
-              ['compact', '紧凑', '一屏看更多条目', Rows4],
-              ['comfort', '舒适', '间距更松、正文多一行', Rows2],
-            ] as const
-          ).map(([id, name, help, I]) => (
-            <MenuRow selected={density === id} key={id} onClick={() => setDensity(id)}>
-              <I size={16} />
-              <span>
-                {t(name)}
-                <small>{t(help)}</small>
-              </span>
-            </MenuRow>
-          ))}
-          <hr />
-          <small>{t('语言')}</small>
-          {Object.entries({ 'zh-CN': '简体中文', 'zh-TW': '繁體中文', en: 'English' }).map(
-            ([code, name]) => (
-              <MenuRow
-                key={code}
-                selected={lang === code}
-                onClick={() => {
-                  location.href =
-                    '/' + code + loc.pathname.replace(/^\/(?:zh-CN|zh-TW|en)/, '') + loc.search + loc.hash
-                }}
-              >
-                <span className="lang-option">{name}</span>
-              </MenuRow>
-            ),
-          )}
-        </div>
-      )}
-    </div>
-  )
+    window.addEventListener('keydown', search)
+    return () => window.removeEventListener('keydown', search)
+  }, [guest])
+  const close = () => open(null)
+  const user = <ProfileButton show={() => open('profile')} collapsed={small && modal !== 'nav'} />
+  const mode = t(dark ? '切换浅色' : '切换深色')
   return (
-    <header className="top">
+    <>
       <a className="skip" href="#main">
         {t('跳到正文')}
       </a>
-      <A to="/studio" className="brand" aria-label={t('首页')}>
-        <img src="/mark.svg" alt="" />
-      </A>
-      <nav className="primary-nav" aria-label={t('主导航')}>
-        <A to="/studio" aria-current={section === 'studio' ? 'page' : undefined}>
-          {t(navigation.studio.title)}
-        </A>
-        <A to="/account" aria-current={section === 'account' ? 'page' : undefined}>
-          {t(navigation.account.title)}
-        </A>
-      </nav>
-      <div className="top-actions" role="group" aria-label={t('顶部工具')}>
-        {!guest && (
-          <>
-            <MasterSwitch compact />
-            <A
-              to="/account?tab=alerts"
-              className="top-trigger reminders"
-              title={t('提醒')}
-              aria-label={t('提醒')}
-            >
-              <Bell size={18} />
-              {w.alerts.some((alert) => !alert.read) && <i />}
-            </A>
-          </>
-        )}
-        {display}
-        <A
-          to="/settings"
-          className="top-trigger"
-          title={t('设置')}
-          aria-label={t('设置')}
-          aria-current={loc.pathname.endsWith('/settings') ? 'page' : undefined}
-        >
-          <Settings size={18} />
-        </A>
-        {!guest && (
-          <div className="menu-holder">
-            <button
-              className="top-trigger"
-              aria-label={t('账号菜单') + ' · ' + w.me.name}
-              aria-haspopup="menu"
-              aria-expanded={menu === 'account'}
-              onClick={() => toggle('account')}
-            >
-              <Avatar name={w.me.name} src={w.me.avatar} />
-              <ChevronDown className="not-phone" size={14} />
-            </button>
-            {menu === 'account' && (
-              <div role="menu" className="menu account-menu">
-                <div className="line identity">
-                  <Avatar name={w.me.name} src={w.me.avatar} size={36} />
-                  <div>
-                    <b>{w.me.name}</b>
-                    <div className="small muted">
-                      {w.me.browserOnly ? t('仅保存在本机') : '@' + w.me.handle}
-                    </div>
-                    <small>
-                      {t('粉丝')} {integer(snap?.followers)} · {w.me.field}
-                    </small>
-                  </div>
-                </div>
-                <hr />
-                <A role="menuitem" className="menu-action" to="/watchlist">
-                  <Eye size={16} />
-                  {t('观察名单')}
-                </A>
-                <hr />
-                <A role="menuitem" className="menu-action" to="/settings#password">
-                  {t('密码保护')}
-                </A>
-                <A role="menuitem" className="menu-action" to="/login">
-                  {t('切换或添加账号 →')}
-                </A>
-                {!w.me.browserOnly && (
-                  <button role="menuitem" className="menu-action" onClick={logout}>
-                    <LogOut size={16} />
-                    {t('退出登录')}
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    </header>
-  )
-}
-
-export function Shell({ section, loading }: { section?: Section; loading: boolean }) {
-  return (
-    <div className="shell">
-      <Topbar section={section} />
-      <main id="main">
-        <div className="page">
-          {section && <SectionNav section={section} />}
-          <Suspense fallback={<Busy />}>
-            {loading ? (
-              <Busy />
+      {!guest && (
+        <aside className="sidebar" data-compact={small}>
+          <SectionNav section={section} collapsed={small} collapse={() => collapse(!small)}>
+            {user}
+          </SectionNav>
+        </aside>
+      )}
+      <header className={'mast' + (guest ? ' guest-mast' : mastClass(page?.id))}>
+        <div className="mast-inner">
+          <div className="mast-intro">
+            {guest ? (
+              <A to="/studio" className="brand">
+                <img src="/mark.svg" alt="" width={34} height={34} />
+                {t('X 工坊')}
+              </A>
             ) : (
               <>
-                <OnRoute />
-                <Outlet />
+                <button
+                  className="mast-trigger drawer-toggle"
+                  aria-haspopup="dialog"
+                  title={t('打开导航')}
+                  aria-label={t('打开导航')}
+                  onClick={() => open('nav')}
+                >
+                  <Menu size={20} />
+                </button>
+                <div className="mast-name" ref={heading}>
+                  {page?.id === 'write' && (
+                    <time>
+                      {new Intl.DateTimeFormat(lang, {
+                        month: 'long',
+                        day: 'numeric',
+                        weekday: 'long',
+                      }).format(new Date())}
+                    </time>
+                  )}
+                </div>
               </>
             )}
-          </Suspense>
+          </div>
+          <div className="top-actions" role="group" aria-label={t('顶部工具')}>
+            {!guest && (
+              <>
+                <button
+                  className="mast-trigger"
+                  title={t('搜索与跳转')}
+                  aria-label={t('搜索与跳转') + ' ⌘ K'}
+                  aria-keyshortcuts="Meta+K Control+K"
+                  aria-haspopup="dialog"
+                  onClick={() => open('search')}
+                >
+                  <Search size={18} />
+                  <kbd aria-hidden="true">⌘ K</kbd>
+                </button>
+                <div className="mast-collection">
+                  <MasterSwitch compact />
+                </div>
+              </>
+            )}
+            <button
+              className="mast-trigger"
+              onClick={() => display.setTheme(dark ? 'light' : 'night')}
+              title={mode}
+              aria-label={mode}
+            >
+              {dark ? <Sun size={18} /> : <Moon size={18} />}
+            </button>
+            {!guest && (
+              <A
+                className="mast-trigger reminders"
+                to="/account?tab=alerts"
+                title={t('提醒')}
+                aria-label={t('提醒')}
+                aria-description={app.w.alerts.filter((a) => !a.read).length + ' ' + t('条未读')}
+              >
+                <Bell size={18} />
+                {app.w.alerts.some((a) => !a.read) && <i aria-hidden="true" />}
+              </A>
+            )}
+            <button
+              className="mast-trigger"
+              title={t('显示设置')}
+              aria-label={t('显示设置')}
+              aria-haspopup="dialog"
+              onClick={() => open('display')}
+            >
+              <SlidersHorizontal size={18} />
+            </button>
+            {guest && (
+              <A className="mast-trigger" to="/settings" title={t('设置')} aria-label={t('设置')}>
+                <Settings size={18} />
+              </A>
+            )}
+          </div>
+        </div>
+      </header>
+      {modal === 'nav' && (
+        <Modal className="drawer" title="X 工坊" close={close}>
+          <SectionNav section={section}>
+            <MasterSwitch compact />
+            {user}
+          </SectionNav>
+        </Modal>
+      )}
+      {modal === 'profile' && <ProfileMenu close={close} />}
+      {modal === 'display' && (
+        <Modal title="显示设置" close={close}>
+          <Appearance />
+        </Modal>
+      )}
+      {modal === 'search' && <QuickSearch close={close} />}
+    </>
+  )
+}
+export function Shell({ section, loading }: { section?: Section; loading: boolean }) {
+  const [slot, heading] = useState<HTMLDivElement | null>(null)
+  return (
+    <div className="shell">
+      <Topbar section={section} heading={heading} />
+      <main id="main" tabIndex={-1}>
+        <div className="page">
+          <HeadingSlot.Provider value={slot}>
+            <Suspense fallback={<Busy />}>
+              {loading ? (
+                <Busy />
+              ) : (
+                <>
+                  <OnRoute />
+                  <Outlet />
+                </>
+              )}
+            </Suspense>
+          </HeadingSlot.Provider>
         </div>
       </main>
     </div>

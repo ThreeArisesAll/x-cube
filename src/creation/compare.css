@@ -1,0 +1,77 @@
+.modal.record-dialog {
+  max-width: min(96vw, 1110px);
+}
+.version-compare select {
+  max-width: min(100%, 340px);
+}
+.version-grid,
+.version-one {
+  padding: 24px;
+  background: var(--bg);
+  border-radius: var(--middle);
+  font: 500 1.07rem/1.91 var(--book);
+}
+.version-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px 38px;
+}
+.version-grid .between,
+.version-one .between {
+  font-family: var(--ui);
+}
+.version-grid > b {
+  font-weight: 730;
+  font-size: 1.27rem;
+}
+.version-line {
+  display: contents;
+}
+.version-compare ins {
+  background: var(--soft);
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.version-compare del {
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 11%, var(--paper));
+  text-decoration: line-through;
+}
+.version-compare .writing-output {
+  font: inherit;
+}
+@media (max-width: 740px) {
+  .version-grid,
+  .version-one {
+    padding: 14px;
+    font-size: 1rem;
+  }
+  .version-grid {
+    gap: 10px;
+  }
+  .version-line {
+    display: grid;
+    grid-column: 1/-1;
+    gap: 8px;
+    border-top: 1px solid var(--border);
+    padding-top: 10px;
+  }
+  .version-line .pre:empty {
+    display: none;
+  }
+  .version-line .pre:not(:has(ins, del)) + .pre:not(:has(ins, del)) {
+    display: none;
+  }
+  .version-grid > b {
+    font-size: 1rem;
+  }
+  .version-compare .segments {
+    width: 100%;
+  }
+  .version-compare .segments button {
+    flex: auto;
+    padding-inline: 4px;
+    font-size: 13px;
+  }
+}

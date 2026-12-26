@@ -250,7 +250,7 @@ export function CoveragePanel() {
                 )}
               </p>
             )}
-            <div className="table-scroll">
+            <div className="table-scroll" tabIndex={0}>
               <table>
                 <thead>
                   <tr>
@@ -309,7 +309,7 @@ export function CoveragePanel() {
                 )}
             </p>
             {info.samples.length > 0 ? (
-              <div className="table-scroll">
+              <div className="table-scroll" tabIndex={0}>
                 <table>
                   <thead>
                     <tr>
@@ -412,7 +412,7 @@ export function CoveragePanel() {
                 </small>
               </div>
             )}
-            <div className="table-scroll">
+            <div className="table-scroll" tabIndex={0}>
               <table>
                 <thead>
                   <tr>
@@ -552,7 +552,7 @@ export function CoveragePanel() {
                 )}
               </div>
             )}
-            <div className="table-scroll">
+            <div className="table-scroll" tabIndex={0}>
               <table>
                 <thead>
                   <tr>

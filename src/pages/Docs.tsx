@@ -1,3 +1,4 @@
+import { PageHeading } from '../components/ui'
 import { useLocation } from 'react-router-dom'
 import { A, t, useTitle } from '../core'
 import { ArrowRight, ChevronRight, NotebookText } from 'lucide-react'
@@ -382,27 +383,29 @@ export default function Docs() {
   useTitle(title)
   return (
     <div className="docs-page">
-      <nav className="line muted small">
-        <A to="/studio">{t('写作台')}</A>
-        <ChevronRight size={13} />
-        {method && key !== 'methodology' && (
-          <>
-            <A to="/methodology">{t('方法论')}</A>
-            <ChevronRight size={13} />
-          </>
-        )}
-        {path.startsWith('guides/') && (
-          <>
-            <A to="/guides">{t('运营指南')}</A>
-            <ChevronRight size={13} />
-          </>
-        )}
-        {title}
-      </nav>
-      <h1>{t(title)}</h1>
-      <p className="base muted">
-        {list ? t('从起号、评论与发帖，到长文复盘和原创奖励。') : t(guide?.sub || '')}
-      </p>
+      <div className="doc-intro glass">
+        <nav className="line muted small wrap">
+          <A to="/studio">{t('写作台')}</A>
+          <ChevronRight size={13} />
+          {method && key !== 'methodology' && (
+            <>
+              <A to="/methodology">{t('方法论')}</A>
+              <ChevronRight size={13} />
+            </>
+          )}
+          {path.startsWith('guides/') && (
+            <>
+              <A to="/guides">{t('运营指南')}</A>
+              <ChevronRight size={13} />
+            </>
+          )}
+          {title}
+        </nav>
+        <PageHeading title={title} />
+        <p className="base muted">
+          {list ? t('从起号、评论与发帖，到长文复盘和原创奖励。') : t(guide?.sub || '')}
+        </p>
+      </div>
       {list ? (
         <div className="cols-2">
           {Object.entries(guides).map(([id, g], i) => (

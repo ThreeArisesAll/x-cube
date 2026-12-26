@@ -161,6 +161,35 @@ export async function loadEditors(id: string) {
 function useSession() {
   return sessions.get(useApp().w.me.id)!
 }
+export function useOpenSheets() {
+  const session = useSession()
+  const prefix = 'studio.' + session.id + '.sheet-'
+  const keys = new Set<string>()
+  for (const key of session.entries.keys()) {
+    if (key.startsWith(prefix)) {
+      const code = key.slice(prefix.length).split('.')[0]
+      if (/^[a-f0-9-]{36}$/.test(code)) keys.add(code)
+    }
+  }
+  return Array.from(keys)
+    .reverse()
+    .flatMap((code) => {
+      const read = (suffix: string) => {
+        const value = session.entries.get(prefix + code + suffix)?.raw
+        return value ? String(JSON.parse(value)) : ''
+      }
+      const title = read('.title') || read('')
+      if (
+        !title.trim() &&
+        !read('.facts') &&
+        !read('.privateNotes') &&
+        !read('.brief') &&
+        !read('.reference')
+      )
+        return []
+      return [{ code, title: title.trim().slice(0, 100), to: '/studio?start=sheet-' + code }]
+    })
+}
 export function useSaveStatus() {
   const session = useSession()
   return useSyncExternalStore(session.subscribe, () =>

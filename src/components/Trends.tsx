@@ -1,4 +1,4 @@
-import { t } from '../core'
+import { fmt, t } from '../core'
 import {
   CartesianGrid,
   LineChart,
@@ -10,7 +10,6 @@ import {
   YAxis,
   ResponsiveContainer,
 } from 'recharts'
-import { fmt } from '../core'
 type Point = { name: string; value: number | null }
 export function Trend({
   rows,
@@ -28,7 +27,7 @@ export function Trend({
   if (!rows.length) return <div className="small muted">{t('暂时没有可绘制的快照。')}</div>
   const Chart = bar ? BarChart : LineChart
   return (
-    <div aria-label={label} style={{ height, width: '100%', minWidth: 0 }}>
+    <div role="group" aria-label={label} style={{ height, width: '100%', minWidth: 0 }}>
       <ResponsiveContainer width="100%" height={height} minWidth={1} minHeight={1}>
         <Chart
           data={rows}
@@ -36,11 +35,11 @@ export function Trend({
             mini ? { left: 2, top: 4, right: 2, bottom: 2 } : { left: 0, right: 22, top: 12, bottom: 4 }
           }
         >
-          {!mini && <CartesianGrid vertical={false} stroke="var(--faint)" />}
+          {!mini && <CartesianGrid vertical={false} strokeDasharray="4 6" stroke="var(--border)" />}
           {!mini && (
             <XAxis
               dataKey="name"
-              tick={{ fontSize: 11, fill: 'var(--sub)' }}
+              tick={{ fontSize: 12, fill: 'var(--sub)' }}
               axisLine={false}
               tickLine={false}
               minTickGap={15}
@@ -49,7 +48,7 @@ export function Trend({
           <YAxis
             hide={mini}
             domain={bar ? [0, 'auto'] : ['auto', 'auto']}
-            tick={{ fontSize: 11, fill: 'var(--sub)' }}
+            tick={{ fontSize: 12, fill: 'var(--sub)' }}
             axisLine={false}
             tickLine={false}
             width={56}
@@ -60,7 +59,7 @@ export function Trend({
               fontSize: 12,
               background: 'var(--paper)',
               border: '1px solid var(--border)',
-              borderRadius: 4,
+              borderRadius: 10,
             }}
             cursor={{ stroke: 'var(--sub)', fill: 'var(--soft)' }}
           />
@@ -78,9 +77,10 @@ export function Trend({
               dataKey="value"
               name={label}
               stroke="var(--accent)"
-              strokeWidth={2}
+              strokeWidth={mini ? 2 : 2.8}
               isAnimationActive={false}
-              dot={{ r: mini ? 1 : 3 }}
+              dot={{ r: mini ? 1 : 3.5, fill: 'var(--accent)', stroke: 'var(--paper)', strokeWidth: 1 }}
+              activeDot={{ r: 5, fill: 'var(--fire)', stroke: 'var(--paper)' }}
             />
           )}
         </Chart>

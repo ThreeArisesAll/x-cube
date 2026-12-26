@@ -182,7 +182,7 @@ export function CollectionPanel() {
               </span>
             </div>
           )}
-          <div className="table-scroll">
+          <div className="table-scroll" tabIndex={0}>
             <table className="feeds">
               <thead>
                 <tr>
@@ -253,7 +253,11 @@ export function CollectionPanel() {
                         <Button
                           size="xs"
                           busy={active}
-                          aria-label={'采集 ' + feedName(feed)}
+                          aria-label={
+                            t(feed.queued ? '已排队' : active ? '进行中' : '立即采集') +
+                            ' · ' +
+                            feedName(feed)
+                          }
                           disabled={
                             busy ||
                             !!note ||

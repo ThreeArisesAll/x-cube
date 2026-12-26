@@ -17,6 +17,7 @@ import {
   errText,
   local,
 } from './core'
+import { DisplayProvider } from './components/Appearance'
 import { Shell } from './components/Shell'
 import { Login } from './components/WorkspacePassword'
 import { Box, Button, Busy } from './components/ui'
@@ -273,8 +274,10 @@ await initLanguage()
 const root = import.meta.hot?.data.root ?? createRoot(document.getElementById('root')!)
 if (import.meta.hot) import.meta.hot.data.root = root
 root.render(
-  <BrowserRouter>
-    <App />
-    <Notices />
+  <BrowserRouter useTransitions={false}>
+    <DisplayProvider>
+      <App />
+      <Notices />
+    </DisplayProvider>
   </BrowserRouter>,
 )

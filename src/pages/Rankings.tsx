@@ -1,5 +1,4 @@
 import { dailyLink, dailyRoute } from '../../shared/dailyLink'
-import { useGo } from '../core'
 import { useCollection, jobTime } from '../collection'
 import {
   boardNames,
@@ -12,6 +11,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import {
   Trophy,
+  BookmarkPlus,
   Flame,
   FileText,
   Users,
@@ -49,17 +49,30 @@ import {
   clock,
   md,
   fmt,
+  lang,
   integer,
   message,
   useQuery,
   useTitle,
   useLocal,
   useJob,
+  useGo,
   NoData,
   copy,
   HOUR,
 } from '../core'
-import { Box, Tag, Button, Help, Segments, Fresh, Avatar, Expand, Busy } from '../components/ui'
+import {
+  Box,
+  Tag,
+  Button,
+  Help,
+  Segments,
+  Fresh,
+  Avatar,
+  Expand,
+  Busy,
+  PageHeading,
+} from '../components/ui'
 import { Stats, PostActions, Watch } from '../components/Post'
 import './rankings.css'
 const boards = [
@@ -226,7 +239,7 @@ function RankedPost({
         <div className="grow">
           <Author p={p} />
           <div className="rank-value line">
-            <strong title={integer(n)}>{fmt(n)}</strong>
+            <strong title={integer(n)}>{view === 'list' ? integer(n) : fmt(n)}</strong>
             <span className="small muted">{t(label)}</span>
             <i>
               <span style={{ width: (Math.max(0, n ?? 0) / Math.max(1, max)) * 100 + '%' }} />
@@ -234,7 +247,12 @@ function RankedPost({
           </div>
         </div>
       </div>
-      <div className="rank-copy grow">
+      <div
+        className="rank-copy grow"
+        lang={
+          lang === 'en' && /\p{Script=Han}/u.test(p.text) && !/[ぁ-ヿ]/u.test(p.text) ? 'zh' : undefined
+        }
+      >
         {article ? (
           <>
             <A to={details}>
@@ -268,16 +286,26 @@ function RankedPost({
           )}
         </div>
         <Stats post={p} />
-        <PostActions
-          p={p}
-          from={
-            article
-              ? 'rankings-art-row'
-              : w.liveBoard?.basis[p.id]?.kind === 'search'
-                ? 'rankings-hot-row'
-                : 'rankings-row'
-          }
-        />
+        <div className="rank-interact actions">
+          <A
+            className="icon"
+            title={t('存为选题')}
+            aria-label={t('存为选题')}
+            to={'/studio?tab=ideas&ref=' + p.id}
+          >
+            <BookmarkPlus size={17} />
+          </A>
+          <PostActions
+            p={p}
+            from={
+              article
+                ? 'rankings-art-row'
+                : w.liveBoard?.basis[p.id]?.kind === 'search'
+                  ? 'rankings-hot-row'
+                  : 'rankings-row'
+            }
+          />
+        </div>
       </div>
     </article>
   )
@@ -756,7 +784,8 @@ export default function Rankings() {
     action = q.get('action') || ''
   const sortKey = q.get('sort') || '',
     sort = Object.hasOwn(metrics, sortKey) ? sortKey : surge ? 'surge' : 'views'
-  const [view, show] = useLocal('rank-view', 'card'),
+  const go = useGo()
+  const [view, show] = useLocal('rank-view', 'list'),
     [open, toggle] = useState(false),
     [count, setCount] = useState(article ? 50 : 20)
   const key = q.toString()
@@ -887,8 +916,20 @@ export default function Rankings() {
   return (
     <div className="rankings stack-sm">
       <header className="rank-head box">
-        <div className="between">
-          <h1>{t(boards[kind][0])}</h1>
+        <PageHeading title={boards[kind][0]} />
+        <div className="between board-heading">
+          <select
+            className="board-select fit"
+            aria-label={t('榜单分类')}
+            value={kind}
+            onChange={(e) => go(boards[Number(e.target.value)][1])}
+          >
+            {boards.map(([label], i) => (
+              <option value={i} key={i}>
+                {t(label)}
+              </option>
+            ))}
+          </select>
           <Fresh label={t('数据截至')} />
         </div>
         {(daily ||
@@ -912,7 +953,7 @@ export default function Rankings() {
             )}
           </div>
         )}
-        <nav className="rank-tabs" aria-label={t('榜单分类')}>
+        <nav className="rank-tabs segments" aria-label={t('榜单分类')}>
           {boards.map(([n, href, I], i) => (
             <A
               to={href}
@@ -986,46 +1027,67 @@ export default function Rankings() {
               {!account && (
                 <>
                   <section className="box sort-box">
-                    <button className="between full" aria-expanded={open} onClick={() => toggle(!open)}>
-                      <span className="line">
-                        <SlidersHorizontal size={15} className="accent" />
-                        {t('筛选与排序')}
-                        {scope &&
-                          scope.scope !==
-                            (w.liveBoard && scope.mode === 'auto' && !surge ? 'indexed' : 'all') && (
-                            <Tag>
-                              {t(
-                                {
-                                  all: '跟踪池与热搜',
-                                  indexed: '本地增强榜',
-                                  likes: '跟踪池与千赞',
-                                  ai: 'AI 赛道',
-                                  expanded: '扩展库',
-                                }[scope.scope],
-                              )}
-                            </Tag>
-                          )}
-                        {offset > 0 && <Tag>{integer(offset + 1)}</Tag>}
-                        {(q.get('sort') || action || q.get('q')) && <Tag>{action || scores[sort]}</Tag>}
-                      </span>
-                      <ChevronDown size={16} />
-                    </button>
+                    <div className="rank-quick between">
+                      <input
+                        aria-label={t('筛选关键词')}
+                        type="search"
+                        placeholder={t('搜索账号、正文或标题…')}
+                        value={q.get('q') || ''}
+                        onChange={(e) => patch({ q: e.target.value }, true)}
+                      />
+                      <div className="actions">
+                        <select
+                          className="fit"
+                          aria-label={t('排序指标')}
+                          value={sort}
+                          onChange={(e) => patch({ sort: e.target.value })}
+                        >
+                          {Object.entries(scores).map(([k, n]) => (
+                            <option value={k} key={k}>
+                              {t(n)}
+                            </option>
+                          ))}
+                        </select>
+                        <Segments
+                          label={t('显示方式')}
+                          value={view}
+                          items={{ list: '列表', card: '卡片' }}
+                          onChange={show}
+                        />
+                      </div>
+                      <button
+                        className="btn ghost rank-filters"
+                        aria-expanded={open}
+                        onClick={() => toggle(!open)}
+                      >
+                        <span className="line">
+                          <SlidersHorizontal size={15} className="accent" />
+                          {t('筛选与排序')}
+                          {scope &&
+                            scope.scope !==
+                              (w.liveBoard && scope.mode === 'auto' && !surge ? 'indexed' : 'all') && (
+                              <Tag>
+                                {t(
+                                  {
+                                    all: '跟踪池与热搜',
+                                    indexed: '本地增强榜',
+                                    likes: '跟踪池与千赞',
+                                    ai: 'AI 赛道',
+                                    expanded: '扩展库',
+                                  }[scope.scope],
+                                )}
+                              </Tag>
+                            )}
+                          {offset > 0 && <Tag>{integer(offset + 1)}</Tag>}
+                          {(q.get('sort') || action || q.get('q')) && <Tag>{action || scores[sort]}</Tag>}
+                        </span>
+                        <ChevronDown size={16} />
+                      </button>
+                    </div>
                     {open && (
                       <div className="stack-sm box-pad">
                         {poolOptions}
-                        <div className="between">
-                          <Segments items={scores} value={sort} onChange={(sort) => patch({ sort })} />
-                          <Segments value={view} items={{ card: '卡片', list: '列表' }} onChange={show} />
-                        </div>
                         <div className="actions">
-                          <input
-                            type="search"
-                            aria-label={t('筛选关键词')}
-                            style={{ width: 250 }}
-                            placeholder={t('搜索账号、正文或标题…')}
-                            value={q.get('q') || ''}
-                            onChange={(e) => patch({ q: e.target.value }, true)}
-                          />
                           {article ? (
                             <select
                               aria-label={t('行动分组')}
@@ -1110,7 +1172,7 @@ export default function Rankings() {
                 </div>
               ) : (
                 <>
-                  <div className="stack-xs">
+                  <div className="between rank-caption">
                     <h2 className="lg">
                       {t(title)} · {!account && t(scores[sort] || '曝光数') + ' · '}
                       {t(labels[win] || '')}
@@ -1171,7 +1233,7 @@ export default function Rankings() {
                     </Box>
                   ) : (
                     <>
-                      <div className={view === 'card' ? 'rank-grid' : 'stack-sm'}>
+                      <div className={view === 'card' ? 'rank-grid' : 'rank-list box'}>
                         {rows.slice(0, count).map((p, i) => (
                           <RankedPost
                             p={p}

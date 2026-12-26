@@ -63,7 +63,7 @@ export function IdeaLibrary() {
   }
   return (
     <>
-      <div className="between">
+      <div className="between glass taskbar">
         <a href="#library" className="link">
           {t('查看创作库')} · {w.ideas?.length || 0} ↓
         </a>
@@ -197,6 +197,7 @@ export function IdeaLibrary() {
             <div className="line studio-search">
               <input
                 type="search"
+                aria-label={t('搜索选题、笔记或来源')}
                 value={search}
                 onChange={(e) => set(e.target.value)}
                 placeholder={t('搜索选题、笔记或来源')}
@@ -211,33 +212,35 @@ export function IdeaLibrary() {
             </div>
           </div>
           {!rows.length && <p className="muted">{t('暂无匹配的选题或素材。')}</p>}
-          <div className="cols-2">
+          <div className="library-list">
             {rows.map((i) => (
-              <div className="inset stack-sm" key={i.id} id={'material-' + i.id}>
-                <div className="line wrap">
-                  <Tag>{i.kind}</Tag>
-                  {i.kind === '选题' && (
-                    <>
-                      <Tag>{i.stage}</Tag>
-                      <span className="small">{t(i.priority + '优先级')}</span>
-                    </>
-                  )}
-                  {i.due && <small>{new Date(i.due).toLocaleString()}</small>}
-                </div>
-                <b>{i.title}</b>
-                {i.angle && <p>{i.angle}</p>}
-                <EvidenceNote idea={i} />
-                {i.notes && i.notes !== i.evidence?.quote && <p className="clamp muted">{i.notes}</p>}
-                <Images ids={i.images} />
-                {!!i.links.length && (
+              <div className="library-item" key={i.id} id={'material-' + i.id}>
+                <div className="stack-xs">
                   <div className="line wrap">
-                    {i.links.map((s, n) => (
-                      <a href={s} key={s} target="_blank" rel="noreferrer" className="link small">
-                        {t('来源')} {n + 1} ↗
-                      </a>
-                    ))}
+                    <Tag tone={i.kind === '素材' ? 'warn' : ''}>{i.kind}</Tag>
+                    {i.kind === '选题' && (
+                      <>
+                        <Tag>{i.stage}</Tag>
+                        <span className="small">{t(i.priority + '优先级')}</span>
+                      </>
+                    )}
+                    {i.due && <small>{new Date(i.due).toLocaleString()}</small>}
                   </div>
-                )}
+                  <b>{i.title}</b>
+                  {i.angle && <p>{i.angle}</p>}
+                  <EvidenceNote idea={i} />
+                  {i.notes && i.notes !== i.evidence?.quote && <p className="clamp muted">{i.notes}</p>}
+                  <Images ids={i.images} />
+                  {!!i.links.length && (
+                    <div className="line wrap">
+                      {i.links.map((s, n) => (
+                        <a href={s} key={s} target="_blank" rel="noreferrer" className="link small">
+                          {t('来源')} {n + 1} ↗
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </div>
                 <div className="actions">
                   <Button size="sm" onClick={() => open(i)}>
                     编辑
@@ -247,7 +250,7 @@ export function IdeaLibrary() {
                       提炼选题
                     </Button>
                   )}
-                  <A className="btn primary sm" to={'/studio?idea=' + i.id}>
+                  <A className="btn light sm" to={'/studio?idea=' + i.id}>
                     带入起草
                   </A>
                   {w.drafts.some((d) => d.brief?.ideaId === i.id) && (

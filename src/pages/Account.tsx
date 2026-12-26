@@ -1,3 +1,4 @@
+import { dailyPerformance } from './performance'
 import { useCollection } from '../collection'
 import { BoardHonors } from '../components/BoardHonors'
 import { useState } from 'react'
@@ -18,6 +19,7 @@ import {
   studioLink,
   NoData,
   md,
+  message,
   dateKey,
   clock,
   DAY,
@@ -64,6 +66,7 @@ function MissingAccountData() {
   return (
     <Box flat>
       <div className="empty">
+        <ChartLine aria-hidden="true" />
         <b>{t(w.me.browserOnly ? '添加 X 用户名后可查看本人的公开数据' : '暂无账号快照')}</b>
         <div className="actions">
           {w.me.browserOnly ? (
@@ -83,6 +86,63 @@ function MissingAccountData() {
     </Box>
   )
 }
+function PerformancePlot({ mine, at }: { mine: Post[]; at: number }) {
+  const [days, range] = useState('7')
+  const [metric, measure] = useState<'views' | 'bookmarks' | 'replies'>('views')
+  const series = dailyPerformance(mine, at, Number(days), metric)
+  const labels = { views: '曝光', bookmarks: '收藏', replies: '回复' }
+  const observed = sum(series, (x) => x.count)
+  const total = sum(series, (x) => x.total)
+  return (
+    <Box
+      className="performance-plot"
+      title="作品走势"
+      extra={
+        <Segments
+          items={{ '7': '7 天', '30': '30 天' }}
+          label={t('时间范围')}
+          value={days}
+          onChange={range}
+        />
+      }
+    >
+      <div className="stack">
+        <div className="between">
+          <strong className="figure" aria-live="polite">
+            {observed ? integer(sum(series, (x) => x.value)) : '—'}
+          </strong>
+          <Segments<keyof typeof labels>
+            label={t('指标')}
+            items={labels}
+            value={metric}
+            onChange={measure}
+          />
+        </div>
+        <p className="muted small">
+          {message('按发帖日期汇总累计读数 · 已观测 {0} / {1} 篇', observed, total)}
+        </p>
+        {observed ? (
+          <Trend rows={series} label={t(labels[metric])} />
+        ) : (
+          <p className="muted">{t('尚无可用读数。')}</p>
+        )}
+        <details className="daily-values">
+          <summary>{t('逐日读数')}</summary>
+          {series.map((r) => (
+            <div key={r.name} className="between nums">
+              <span>{r.name}</span>
+              <small className="muted">
+                {r.count} / {r.total}
+              </small>
+              <b>{integer(r.value)}</b>
+            </div>
+          ))}
+        </details>
+      </div>
+    </Box>
+  )
+}
+
 function Overview() {
   const { w, at, mine, week, person } = useMine(),
     state = lastSnap(person)
@@ -106,56 +166,54 @@ function Overview() {
     <div className="stack-lg account-section">
       {hasData ? (
         <>
-          <div className="cols-4 numbers">
-            <A to="/account?tab=trend">
-              <small>{t('粉丝')}</small>
-              <strong>{integer(state?.followers)}</strong>
-              <small>
-                <span className={delta && delta < 0 ? 'bad' : 'good'}>{sign(delta)}</span>　
-                {t('近 24 小时')}
-              </small>
-              {state && (
-                <div className="spark">
-                  <Trend
-                    label={t('粉丝')}
-                    height={40}
-                    mini
-                    rows={person?.history.map((p) => ({ name: md(p.at), value: p.followers })) || []}
-                  />
-                </div>
-              )}
-            </A>
-            <A to="/account?tab=posts">
-              <small>{t('今天发了')}</small>
-              <strong>
-                {today.length} {t('条')}
-              </strong>
-              <small>
-                {t('原创和引用，另有回复')} {count} {t('条 · 你平时每天')}{' '}
-                {Math.round(fortnight.length / 14)} {t('条')}
-              </small>
-            </A>
-            <A to="/account?tab=posts&sort=mult">
-              <small>{t('最近 20 条帖子')}</small>
-              <strong>
-                {perf.median == null ? '—' : t('中位') + ' ' + times(perf.median) + ' ' + t('倍')}
-              </strong>
-              <small style={{ maxWidth: '72%' }}>
-                {perf.high} {t('条到了平时 2 倍以上 · 近 7 天发了')} {week.length} {t('条')}
-              </small>
-              <span className="microbars">
-                {last20.map((p) => (
-                  <i key={p.id} style={{ height: Math.min(100, 12 + (multiple(p, at) ?? 0) * 12) + '%' }} />
-                ))}
-              </span>
-            </A>
-            <A to="/account?tab=alerts">
-              <small>{t('提醒')}</small>
-              <strong>
-                {alerts} {t('条未读')}
-              </strong>
-              <small>{t('全部提醒')} →</small>
-            </A>
+          <div className="overview-lead">
+            <PerformancePlot mine={mine} at={at} />
+            <div className="numbers box glass">
+              <A to="/account?tab=trend">
+                <small>{t('粉丝')}</small>
+                <strong>{integer(state?.followers)}</strong>
+                <small>
+                  <span className={delta && delta < 0 ? 'bad' : 'good'}>{sign(delta)}</span>　
+                  {t('近 24 小时')}
+                </small>
+                {state && (
+                  <div className="spark">
+                    <Trend
+                      label={t('粉丝')}
+                      height={40}
+                      mini
+                      rows={person?.history.map((p) => ({ name: md(p.at), value: p.followers })) || []}
+                    />
+                  </div>
+                )}
+              </A>
+              <A to="/account?tab=posts">
+                <small>{t('今天发了')}</small>
+                <strong>
+                  {today.length} {t('条')}
+                </strong>
+                <small>
+                  {t('原创和引用，另有回复')} {count} {t('条 · 你平时每天')}{' '}
+                  {Math.round(fortnight.length / 14)} {t('条')}
+                </small>
+              </A>
+              <A to="/account?tab=posts&sort=mult">
+                <small>{t('最近 20 条帖子')}</small>
+                <strong>
+                  {perf.median == null ? '—' : t('中位') + ' ' + times(perf.median) + ' ' + t('倍')}
+                </strong>
+                <small>
+                  {perf.high} {t('条到了平时 2 倍以上 · 近 7 天发了')} {week.length} {t('条')}
+                </small>
+              </A>
+              <A to="/account?tab=alerts">
+                <small>{t('提醒')}</small>
+                <strong>
+                  {alerts} {t('条未读')}
+                </strong>
+                <small>{t('全部提醒')} →</small>
+              </A>
+            </div>
           </div>
           {red.length > 0 && (
             <A className="box box-pad between" to="/account?tab=health">
@@ -210,7 +268,7 @@ function Overview() {
       )}
       {watched.length > 0 && (
         <Box title={t('近 7 天账号对比')} icon={Eye} extra={<Next to="/watchlist">{t('观察名单')}</Next>}>
-          <div className="table-scroll">
+          <div className="table-scroll" tabIndex={0}>
             <table>
               <thead>
                 <tr>
@@ -339,7 +397,7 @@ function Distribution({ posts, at }: { posts: Post[]; at: number }) {
     >
       <div className="stack-sm">
         {rows.length ? (
-          <div className="table-scroll">
+          <div className="table-scroll" tabIndex={0}>
             <table className="writing-table">
               <thead>
                 <tr>
@@ -784,7 +842,7 @@ function Trends() {
           }
         />
         <p className="small muted">{t('变化量按相邻有效快照计算，缺失数据以 — 表示。')}</p>
-        <div className="table-scroll">
+        <div className="table-scroll" tabIndex={0}>
           <table>
             <thead>
               <tr>
@@ -836,9 +894,15 @@ export default function Account() {
   return (
     <>
       <Header
-        title={tab === 'overview' ? '账号总览' : label}
+        title={tab === 'overview' ? '我的 X' : label}
         sub={
-          tab === 'overview' && !w.me.browserOnly ? '@' + w.me.handle + ' · ' + t(w.me.field) : undefined
+          ['overview', 'brief', 'trend'].includes(tab) ? (
+            <span className="line">
+              <b>{w.me.name}</b>
+              <Tag tone="plain">{w.me.browserOnly ? t('本机工作区') : '@' + w.me.handle}</Tag>
+              {!w.me.browserOnly && t(w.me.field)}
+            </span>
+          ) : undefined
         }
         side={
           tab === 'brief' ? (

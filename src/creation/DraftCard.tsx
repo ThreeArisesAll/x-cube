@@ -2,7 +2,7 @@ import { ReadPublication } from './ReadPublication'
 import { locked } from '../../shared/delivery'
 import { DeliveryPanel } from './DeliveryPanel'
 import { useEffect, useState } from 'react'
-import { PenLine, ExternalLink, Trash2, Clock3 } from 'lucide-react'
+import { PenLine, ExternalLink, Trash2, Clock3, History, CalendarDays, ShieldCheck } from 'lucide-react'
 import type { Draft } from '../../shared/types'
 import { authorOf, goals, publishedPost } from '../../shared/creator'
 import { A, useApp, useQuery, t, relative, intent, useJob, request } from '../core'
@@ -15,6 +15,7 @@ import { Images } from './MediaShelf'
 import { postLength } from '../../shared/thread'
 import { Originality } from './Originality'
 import { TimeForm } from './Planner'
+import { Manuscript } from './Manuscript'
 import { CreationRecord } from './Record'
 import { Editorial } from './Editorial'
 import { articleTitle } from '../../shared/editorial'
@@ -44,12 +45,16 @@ function DraftBody({ draft: d, annotate }: { draft: Draft; annotate: () => void 
   const story = articleTitle(d) !== undefined
   const posted = d.status === '已发布'
   const tracked = posted ? publishedPost(d, w.posts) : null
+  const [persisting, mark] = useState(false)
   const save = async (extra: object = {}, msg = '已保存') => {
+    if (persisting) return
+    mark(true)
     const result = await act(
       'draft',
       { id: d.id, expected: d.updated, ...(mode === 'edit' ? { text, title, assisted } : {}), ...extra },
       msg,
     )
+    mark(false)
     if (result !== undefined) open('')
   }
   const adapt = () =>
@@ -77,19 +82,32 @@ function DraftBody({ draft: d, annotate }: { draft: Draft; annotate: () => void 
           {story ? 'X Article' : thread ? d.parts!.length + ' ' + t('条串推') : postLength(text) + ' / 280'}
         </span>
       </div>
-      {story &&
-        (mode === 'edit' ? (
-          <input
-            aria-label={t('长文标题')}
-            maxLength={160}
-            value={title}
-            onChange={(e) => rename(e.target.value)}
-          />
-        ) : (
-          <h3>{title}</h3>
-        ))}
+      {story && mode !== 'edit' && <h3>{title}</h3>}
       {mode === 'edit' ? (
-        <textarea autoFocus value={text} rows={7} onChange={(e) => set(e.target.value)} />
+        <Manuscript
+          text={text}
+          title={title}
+          rename={rename}
+          change={set}
+          editing
+          saving={persisting}
+          format={<b>{t(story ? 'X 长文' : '帖子')}</b>}
+          canSave={!!text.trim() && (!story || !!title?.trim())}
+          save={() => void save()}
+          actions={
+            <Button
+              disabled={persisting}
+              onClick={() => {
+                set(d.text)
+                rename(articleTitle(d))
+                setAssisted(false)
+                open('')
+              }}
+            >
+              取消
+            </Button>
+          }
+        />
       ) : story && text.length > 500 ? (
         <details>
           <summary className="accent">
@@ -160,66 +178,58 @@ function DraftBody({ draft: d, annotate }: { draft: Draft; annotate: () => void 
       )}
       {d.parts?.[0]?.video && <PreviewVideo id={d.parts[0].video} />}
       <DeliveryPanel draft={d} />
-      {!frozen && (
+      {!frozen && mode !== 'edit' && (
         <div className="actions">
-          {mode === 'edit' ? (
-            <>
-              <Button tone="primary" size="sm" disabled={!text.trim()} onClick={() => save()}>
-                {t('保存修改')}
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => {
-                  set(d.text)
-                  rename(articleTitle(d))
-                  setAssisted(false)
-                  open('')
-                }}
-              >
-                {t('取消')}
-              </Button>
-            </>
-          ) : (
-            !thread && (
-              <Button size="sm" onClick={() => open('edit')}>
-                <PenLine />
-                {t('编辑')}
-              </Button>
-            )
+          {!thread && (
+            <Button tone="light" size="sm" onClick={() => open('edit')}>
+              <PenLine />
+              {t('编辑')}
+            </Button>
           )}
-          {mode !== 'edit' && (
-            <>
-              {d.status === '草稿' && (
-                <Button size="sm" onClick={annotate}>
-                  {t('批注改稿')}
-                  {count ? ' · ' + count : ''}
-                </Button>
-              )}
-              <CopyButton value={text} />
-              {!thread && !story && (
-                <a
-                  href={intent(text + (d.quote ? '\n' + d.quote : ''))}
-                  className="btn sm"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <ExternalLink />
-                  {t('去 X 发布')}
-                </a>
-              )}
-              <Button size="sm" onClick={() => open('publish')}>
-                {posted ? t('修改链接') : t('标记已发布')}
-              </Button>
-              <Button
-                size="sm"
-                tone="ghost"
-                aria-expanded={mode === 'more'}
-                onClick={() => open(mode === 'more' ? '' : 'more')}
-              >
-                {t(mode === 'more' ? '收起' : '更多')}
-              </Button>
-            </>
+          <Button size="sm" onClick={() => open('record')}>
+            <History />
+            {t('版本比较')}
+          </Button>
+
+          {d.status === '草稿' && (
+            <Button size="sm" onClick={annotate}>
+              {t('批注改稿')}
+              {count ? ' · ' + count : ''}
+            </Button>
           )}
+          <Button size="sm" onClick={() => open('review')}>
+            <ShieldCheck />
+            {t('发前检查')}
+          </Button>
+          {d.status === '草稿' && (
+            <Button size="sm" onClick={() => open('schedule')}>
+              <CalendarDays />
+              {t(d.scheduled ? '修改提醒' : '发布提醒')}
+            </Button>
+          )}
+          <CopyButton value={text} />
+          {!thread && !story && (
+            <a
+              href={intent(text + (d.quote ? '\n' + d.quote : ''))}
+              className="btn sm"
+              target="_blank"
+              rel="noreferrer"
+            >
+              <ExternalLink />
+              {t('去 X 发布')}
+            </a>
+          )}
+          <Button size="sm" onClick={() => open('publish')}>
+            {posted ? t('修改链接') : t('标记已发布')}
+          </Button>
+          <Button
+            size="sm"
+            tone="ghost"
+            aria-expanded={mode === 'more'}
+            onClick={() => open(mode === 'more' ? '' : 'more')}
+          >
+            {t(mode === 'more' ? '收起' : '更多')}
+          </Button>
         </div>
       )}
       {mode === 'more' && (
@@ -232,28 +242,20 @@ function DraftBody({ draft: d, annotate }: { draft: Draft; annotate: () => void 
               串推与配图
             </Button>
           )}
-          <Button size="sm" onClick={() => open('record')}>
-            {t(d.versions?.length ? '创作记录与历史' : '创作记录')}
-          </Button>
+
           {!thread && (
             <Button size="sm" onClick={adapt} busy={busy}>
               {t('AI 按我的语气改')}
             </Button>
           )}
-          <Button size="sm" onClick={() => open('review')}>
-            {t('发前检查')}
-          </Button>
+
           <A className="btn sm" to={'/tools/rewrite-text?draft=' + d.id}>
             {t('文本改写')}
           </A>
           <A className="btn sm" to={'/textcard/editor/?draft=' + d.id}>
             {t('做文字卡片')}
           </A>
-          {d.status === '草稿' && (
-            <Button size="sm" onClick={() => open('schedule')}>
-              {t(d.scheduled ? '修改提醒' : '发布提醒')}
-            </Button>
-          )}
+
           <Button size="sm" onClick={() => save({ status: d.status === '归档' ? '草稿' : '归档' })}>
             {d.status === '归档' ? t('恢复') : t('归档')}
           </Button>
@@ -285,7 +287,7 @@ function DraftBody({ draft: d, annotate }: { draft: Draft; annotate: () => void 
         </Modal>
       )}
       {mode === 'record' && (
-        <Modal wide title="创作记录" close={() => open('')}>
+        <Modal wide className="record-dialog" title="版本比较" close={() => open('')}>
           <CreationRecord
             draft={d}
             close={() => open('')}

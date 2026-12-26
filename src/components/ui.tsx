@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { createContext, useContext, useState, useEffect, useRef } from 'react'
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { feedName, jobTime, useCollection } from '../collection'
 import { useLocation } from 'react-router-dom'
@@ -60,11 +60,17 @@ export function CopyButton({
     </Button>
   )
 }
+export const HeadingSlot = createContext<HTMLElement | null | undefined>(undefined)
+export function PageHeading({ title }: { title: string }) {
+  const target = useContext(HeadingSlot)
+  const heading = <h1 title={t(title)}>{t(title)}</h1>
+  return target === undefined ? heading : target ? createPortal(heading, target) : null
+}
 export function Header({ title, sub, side }: { title: string; sub?: ReactNode; side?: ReactNode }) {
   useTitle(title)
   return (
     <header className="page-title">
-      <h1>{t(title)}</h1>
+      <PageHeading title={title} />
       {sub && <div className="muted subtitle">{typeof sub === 'string' ? t(sub) : sub}</div>}
       {side && <div className="side">{side}</div>}
     </header>
@@ -342,6 +348,7 @@ export function Modal({
   useEffect(() => {
     const modal = ref.current!
     modal.showModal()
+    modal.querySelector<HTMLElement>('[data-initial-focus]')?.focus({ preventScroll: true })
     return () => {
       modal.close()
     }
@@ -425,9 +432,9 @@ export function Fold({
 }
 export function Busy({ children = '加载中…' }: { children?: ReactNode }) {
   return (
-    <div className="busy line muted">
+    <div role="status" className="busy line muted">
       <LoaderCircle size={17} className="spin" />
-      {children}
+      {typeof children === 'string' ? t(children) : children}
     </div>
   )
 }

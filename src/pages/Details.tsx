@@ -157,7 +157,7 @@ export function PostDetail({ p, historyOpen = false }: { p: Post; historyOpen?: 
           <details open={historyOpen} className="mt">
             <summary className="link small">查看 {history.length} 次实测与来源</summary>
             <p className="small muted">下表只列该时点实际取得的数字。上方统计保留每项最近可用的值。</p>
-            <div className="table-scroll">
+            <div className="table-scroll" tabIndex={0}>
               <table>
                 <thead>
                   <tr>
@@ -424,7 +424,7 @@ function RankingHistory() {
         )}
         {info.history.length ? (
           <>
-            <div className="table-scroll">
+            <div className="table-scroll" tabIndex={0}>
               <table>
                 <thead>
                   <tr>

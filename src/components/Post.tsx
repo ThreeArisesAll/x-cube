@@ -36,7 +36,7 @@ import {
 import { Avatar, Button, CopyButton, Expand, Modal, Tag } from './ui'
 export function Stats({ post: p, views = false }: { post: Post; views?: boolean }) {
   return (
-    <div className="stats line small muted">
+    <div className="stats line small muted nums">
       {(
         [
           ['views', '浏览', Eye],
@@ -51,6 +51,7 @@ export function Stats({ post: p, views = false }: { post: Post; views?: boolean 
           <span
             key={key}
             title={t(label) + ' ' + integer(p[key])}
+            role="img"
             aria-label={t(label) + ' ' + integer(p[key])}
           >
             <I size={13} />
@@ -87,7 +88,7 @@ export function Original({ p, label }: { p: Post; label?: string }) {
       target="_blank"
       rel="noopener noreferrer"
       title={p.unavailableAt ? t('上次未能访问原帖，展示最后一次公开读数') : t('看原帖')}
-      aria-label={label || '看原帖（在新窗口打开）'}
+      aria-label={label || t('看原帖（在新窗口打开）')}
     >
       {label && t(label)}
       {p.unavailableAt ? <Clock size={14} /> : <ExternalLink size={14} />}
@@ -168,7 +169,7 @@ export function PostActions({
         className={compact ? 'icon' : 'btn xs'}
         to={'/insight/' + p.id + '?from=' + from}
         title={t('爆款拆解')}
-        aria-label={t('爆款拆解')}
+        aria-label={compact ? t('爆款拆解') : undefined}
       >
         <ScanSearch size={14} />
         {!compact && (
