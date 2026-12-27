@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
 import { BookMarked, ChevronRight, Compass, Plus, BookmarkPlus } from 'lucide-react'
 import { A, t, fmt, relative, useApp, useQuery, clock } from '../core'
-import { Box, Button, Segments, Tag } from '../components/ui'
+import { Select, Box, Button, Segments, Tag, SearchField } from '../components/ui'
 import { goals, goalFor } from '../../shared/creator'
 import type { Idea, Suggestion } from '../../shared/ideas'
 import { dateKey, HOUR } from '../../shared/types'
@@ -18,6 +18,7 @@ export function IdeaLibrary() {
     p ? { title: p.text.slice(0, 80), topic: p.topic || p.analysis?.subject || '', links: [p.url] } : null,
   )
   const [search, set] = useState('')
+  const term = search.trim().toLowerCase()
   const [kind, filter] = useState('全部')
   const [sort, order] = useState('优先级')
   const [material, extract] = useState<Idea>()
@@ -34,10 +35,11 @@ export function IdeaLibrary() {
     .filter(
       (i) =>
         (kind === '全部' || kind === i.kind) &&
-        [i.title, i.angle, i.topic, i.notes, i.evidence?.quote, i.evidence?.title, i.links.join(' ')]
-          .join(' ')
-          .toLowerCase()
-          .includes(search.toLowerCase()),
+        (!term ||
+          [i.title, i.angle, i.topic, i.notes, i.evidence?.quote, i.evidence?.title, i.links.join(' ')]
+            .join(' ')
+            .toLowerCase()
+            .includes(term)),
     )
     .sort(
       (a, b) =>
@@ -82,7 +84,12 @@ export function IdeaLibrary() {
         icon={Compass}
         sub={t('数据截至') + ' ' + dateKey(w.dataAt) + ' ' + clock(w.dataAt) + ' · ' + t('北京时间')}
         extra={
-          <Segments items={goals} value={goal} onChange={(value) => patch({ goal: value, ref: null })} />
+          <Segments
+            label={t('创作目标')}
+            items={goals}
+            value={goal}
+            onChange={(value) => patch({ goal: value, ref: null })}
+          />
         }
       >
         <div className="stack">
@@ -192,26 +199,51 @@ export function IdeaLibrary() {
       </Box>
       <Box title="创作库" id="library" icon={BookMarked}>
         <div className="stack">
-          <div className="between">
-            <Segments items={{ 全部: '全部', 选题: '选题', 素材: '素材' }} value={kind} onChange={filter} />
-            <div className="line studio-search">
-              <input
-                type="search"
-                aria-label={t('搜索选题、笔记或来源')}
-                value={search}
-                onChange={(e) => set(e.target.value)}
-                placeholder={t('搜索选题、笔记或来源')}
-              />
-              <select aria-label={t('排序')} value={sort} onChange={(e) => order(e.target.value)}>
-                {['优先级', '最近编辑', '计划时间'].map((v) => (
-                  <option value={v} key={v}>
-                    {t(v)}
-                  </option>
-                ))}
-              </select>
+          {!w.ideas?.length ? (
+            <div className="stack-xs">
+              <b>{t('还没有选题或素材')}</b>
+              <p className="muted">{t('把采访、笔记或读者的问题放在手边。')}</p>
             </div>
-          </div>
-          {!rows.length && <p className="muted">{t('暂无匹配的选题或素材。')}</p>}
+          ) : (
+            <div className="between">
+              <Segments
+                label={t('创作库')}
+                items={{ 全部: '全部', 选题: '选题', 素材: '素材' }}
+                value={kind}
+                onChange={filter}
+              />
+              <div className="line studio-search">
+                <SearchField
+                  label="搜索选题、笔记或来源"
+                  value={search}
+                  onChange={(e) => set(e.target.value)}
+                />
+                <Select aria-label={t('排序')} value={sort} onChange={(e) => order(e.target.value)}>
+                  {['优先级', '最近编辑', '计划时间'].map((v) => (
+                    <option value={v} key={v}>
+                      {t(v)}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </div>
+          )}
+          {!!w.ideas?.length && !rows.length && (
+            <div className="between">
+              <p role="status" className="muted">
+                {t('暂无匹配的选题或素材。')}
+              </p>
+              <Button
+                size="sm"
+                onClick={() => {
+                  set('')
+                  filter('全部')
+                }}
+              >
+                清除筛选
+              </Button>
+            </div>
+          )}
           <div className="library-list">
             {rows.map((i) => (
               <div className="library-item" key={i.id} id={'material-' + i.id}>

@@ -41,7 +41,4 @@
   .article-scroller {
     padding: 2px;
   }
-  .article-columns textarea {
-    min-height: 240px;
-  }
 }

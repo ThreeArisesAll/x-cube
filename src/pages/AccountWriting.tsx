@@ -1,9 +1,21 @@
 import { useWorkspace } from '../editorState'
-import { t } from '../core'
 import { useState, useEffect, useMemo } from 'react'
-import { A, useApp, integer, fmt, relative, DAY, useQuery, dateKey, NoData, md } from '../core'
+import { A, useApp, integer, fmt, relative, DAY, useQuery, dateKey, NoData, t } from '../core'
+import { dailyPerformance } from './performance'
 import { BookOpen, ArrowRight, SlidersHorizontal, BadgeDollarSign, ChartNoAxesCombined } from 'lucide-react'
-import { Box, Tag, Button, Modal, Segments, Meter, Next, Fold } from '../components/ui'
+import {
+  Input,
+  Select,
+  Textarea,
+  Box,
+  Tag,
+  Button,
+  Modal,
+  Segments,
+  Meter,
+  Next,
+  Fold,
+} from '../components/ui'
 import { Stats, Original } from '../components/Post'
 import { Trend } from '../components/Trends'
 import { Report } from '../components/AI'
@@ -60,25 +72,27 @@ export function Articles() {
           />
           {mode === 'published' && (
             <>
-              <select value={id} onChange={(e) => check(e.target.value)} aria-label={t('选择已发长文')}>
+              <Select value={id} onChange={(e) => check(e.target.value)} aria-label={t('选择已发长文')}>
                 {items.map((p) => (
                   <option value={p.id} key={p.id}>
                     {p.title || p.text}
                   </option>
                 ))}
-              </select>
+              </Select>
               {current && !current.article && (
                 <p className="small muted">{t('当前仅有标题或摘要，完整体检请粘贴文章正文。')}</p>
               )}
             </>
           )}
-          <input
+          <Input
             maxLength={240}
             placeholder={t('长文标题（选填）')}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
-          <textarea
+          <Textarea
+            variant="editor"
+            aria-label={t('文章正文')}
             rows={7}
             value={text}
             maxLength={24000}
@@ -216,11 +230,7 @@ export function Revenue() {
     .filter(original)
     .filter((p) => inRange(p, w.dataAt, 90))
   const total = sum(mine, (p) => p.views)
-  const daily = Array.from({ length: 90 }, (_, i) => {
-    const d = w.dataAt - (89 - i) * DAY,
-      rows = mine.filter((p) => dateKey(p.at) === dateKey(d))
-    return { name: md(d), value: rows.length ? sum(rows, (p) => p.views) : null }
-  })
+  const daily = dailyPerformance(mine, w.dataAt, 90, 'views')
   const income = rev.income || [],
     rates = income
       .filter((r) => r.views > 0)
@@ -270,7 +280,7 @@ export function Revenue() {
               <div className="cols-2">
                 <label className="field">
                   {t('所在地区')}
-                  <input
+                  <Input
                     placeholder={t('例如，澳大利亚')}
                     value={rev.region || ''}
                     onChange={(e) => patch({ region: e.target.value })}
@@ -278,14 +288,14 @@ export function Revenue() {
                 </label>
                 <label className="field">
                   {t('X 会员档位')}
-                  <select value={rev.tier || ''} onChange={(e) => patch({ tier: e.target.value })}>
+                  <Select value={rev.tier || ''} onChange={(e) => patch({ tier: e.target.value })}>
                     <option value="">先不选</option>
                     <option>无</option>
                     <option>Basic</option>
                     <option>Premium</option>
                     <option>Premium+</option>
                     <option>Business</option>
-                  </select>
+                  </Select>
                 </label>
               </div>
               <Button tone="primary" onClick={() => update(rev)}>
@@ -345,11 +355,11 @@ export function Revenue() {
               <div className="cols-3">
                 <label className="field">
                   {t('到账日期')}
-                  <input required type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+                  <Input required type="date" value={date} onChange={(e) => setDate(e.target.value)} />
                 </label>
                 <label className="field">
                   {t('本期总浏览')}
-                  <input
+                  <Input
                     type="number"
                     min={1}
                     required
@@ -359,7 +369,7 @@ export function Revenue() {
                 </label>
                 <label className="field">
                   {t('到账美元')}
-                  <input
+                  <Input
                     type="number"
                     min={0}
                     step=".01"
@@ -417,7 +427,7 @@ export function Revenue() {
               {(['verified', 'impressions'] as const).map((k, i) => (
                 <label className="field" key={k}>
                   {i ? t('近 90 天认证首页曝光') : t('认证粉丝')}
-                  <input
+                  <Input
                     type="number"
                     min={0}
                     value={rev[k] ?? ''}

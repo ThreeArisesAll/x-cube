@@ -15,7 +15,7 @@ import {
 } from '../../shared/rednote'
 import { useWorkspace } from '../editorState'
 import { useApp, useJob, t, request, download } from '../core'
-import { Button, Box, CopyButton } from '../components/ui'
+import { Input, Select, Textarea, Button, Box, CopyButton } from '../components/ui'
 import { WriterSelect } from '../components/WriterSelect'
 import { themes } from '../tools/markdown'
 import { bitmap, savePages } from '../tools/export'
@@ -38,6 +38,7 @@ export function RedNote({ draft: d }: { draft: Draft }) {
   const [, bg, ink, accent, soft, font] = themes.find((v) => v[0] === note.theme) || themes[0]
   const images = [...new Set(d.parts?.flatMap((part) => part.images))]
   const copy = noteText(note.body, note.topics)
+  const copyLength = noteCount(copy)
   const full = note.title.trim() + '\n\n' + copy
   const file = note.title.replace(/[<>/:"|?*\x00-\x1F\\]/g, '').trim() || '小红书笔记'
   const count = note.slides.length + 1
@@ -48,7 +49,7 @@ export function RedNote({ draft: d }: { draft: Draft }) {
   )
   const valid =
     noteCount(note.title.trim()) <= 20 &&
-    noteCount(copy) <= 1000 &&
+    copyLength <= 1000 &&
     !!note.title.trim() &&
     !!note.body.trim() &&
     !missing
@@ -112,14 +113,16 @@ export function RedNote({ draft: d }: { draft: Draft }) {
             <span className={noteCount(note.title.trim()) > 20 ? 'bad' : ''}>
               {t('标题')} · {noteCount(note.title.trim())} / 20
             </span>
-            <input maxLength={180} value={note.title} onChange={(e) => patch({ title: e.target.value })} />
+            <Input maxLength={180} value={note.title} onChange={(e) => patch({ title: e.target.value })} />
           </label>
           <label className="field">
-            <span className={noteCount(copy) > 1000 ? 'bad' : ''}>
-              {t('正文与话题')} · {noteCount(copy)} / 1,000
+            <span className={copyLength > 1000 ? 'bad' : ''}>
+              {t('正文与话题')} · {copyLength} / 1,000
             </span>
-            <textarea
+            <Textarea
+              variant="editor"
               rows={7}
+              aria-invalid={copyLength > 1000}
               maxLength={30000}
               value={note.body}
               onChange={(e) => patch({ body: e.target.value })}
@@ -127,7 +130,7 @@ export function RedNote({ draft: d }: { draft: Draft }) {
           </label>
           <label className="field">
             {t('话题标签')}
-            <input
+            <Input
               maxLength={500}
               value={note.topics}
               onChange={(e) => patch({ topics: e.target.value })}
@@ -136,13 +139,13 @@ export function RedNote({ draft: d }: { draft: Draft }) {
           </label>
           <label className="field">
             {t('视觉主题')}
-            <select value={note.theme} onChange={(e) => patch({ theme: e.target.value })}>
+            <Select value={note.theme} onChange={(e) => patch({ theme: e.target.value })}>
               {themes.map(([v]) => (
                 <option key={v} value={v}>
                   {t(v)}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <div className="actions">
             <Button size="sm" onClick={() => regenerate(false)}>
@@ -208,7 +211,7 @@ export function RedNote({ draft: d }: { draft: Draft }) {
               {t('要点卡')}
             </Button>
             {!!images.length && (
-              <select
+              <Select
                 disabled={maxed}
                 aria-label={t('追加原稿配图')}
                 value=""
@@ -222,22 +225,21 @@ export function RedNote({ draft: d }: { draft: Draft }) {
                     {w.media?.find((m) => m.id === id)?.name || t('配图')}
                   </option>
                 ))}
-              </select>
+              </Select>
             )}
           </div>
           {current && (
             <>
               {'heading' in current && (
                 <div className="stack-sm">
-                  <input
+                  <Input
                     value={current.heading}
                     maxLength={64}
                     aria-label={t('要点标题')}
                     placeholder={t('要点标题')}
                     onChange={(e) => update({ ...current, heading: e.target.value })}
                   />
-                  <textarea
-                    className="short-copy"
+                  <Textarea
                     rows={3}
                     maxLength={400}
                     value={current.text}

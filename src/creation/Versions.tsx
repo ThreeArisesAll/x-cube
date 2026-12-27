@@ -2,7 +2,7 @@ import { useWorkspace } from '../editorState'
 import { useState, useRef, useMemo, useEffect } from 'react'
 import { Layers, Download } from 'lucide-react'
 import { A, t, useApp, useQuery, useJob, request, download } from '../core'
-import { Box, Button, Segments, CopyButton, Tag, Meter } from '../components/ui'
+import { Input, Select, Textarea, Box, Button, Segments, CopyButton, Tag, Meter } from '../components/ui'
 import { type Draft } from '../../shared/types'
 import { authorOf } from '../../shared/creator'
 import {
@@ -84,7 +84,7 @@ export function Versions() {
     <div className="stack">
       <div className="stack glass taskbar">
         <div className="between">
-          <select
+          <Select
             aria-label={t('来源稿件')}
             className="grow"
             value={source.id}
@@ -95,7 +95,7 @@ export function Versions() {
                 {d.mode} · {sourceTitle(d)}
               </option>
             ))}
-          </select>
+          </Select>
           <A className="link" to={'/drafts?draft=' + source.id}>
             打开来源稿 ↗
           </A>
@@ -235,14 +235,16 @@ function Make({ d, f }: { d: Draft; f: Format }) {
   }
   const file = fileName(title || f)
   const count = cards ? pages.length : 1
+  const textLength = f === '短推' ? postLength(text) : 0
+  const captionLength = cards || info || video ? postLength(caption) : 0
+  const invalidText = (info && points.length > 6) || textLength > 280
   const blocked =
     busy ||
     !text.trim() ||
     (cards && !pages.length) ||
-    (info && points.length > 6) ||
-    (f === '短推' && postLength(text) > 280) ||
+    invalidText ||
     (video && (!scenes || job?.state !== 'done' || !match(job))) ||
-    ((cards || info || video) && (!caption.trim() || postLength(caption) > 280))
+    ((cards || info || video) && (!caption.trim() || captionLength > 280))
   const [first, setFirst] = useState(0)
   const save = () =>
     run(async () => {
@@ -297,19 +299,19 @@ function Make({ d, f }: { d: Draft; f: Format }) {
             {f !== '短推' && f !== '串推' && (
               <label className="field">
                 {t('成品标题')}
-                <input value={title} maxLength={160} onChange={(e) => rename(e.target.value)} />
+                <Input value={title} maxLength={160} onChange={(e) => rename(e.target.value)} />
               </label>
             )}
             {poster && (
               <label className="field">
                 {t('视觉主题')}
-                <select value={theme} onChange={(e) => style(e.target.value)}>
+                <Select value={theme} onChange={(e) => style(e.target.value)}>
                   {themes.map(([v]) => (
                     <option key={v} value={v}>
                       {t(v)}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
             )}
             <label className="field">
@@ -322,8 +324,10 @@ function Make({ d, f }: { d: Draft; f: Format }) {
                       ? '正文 · 支持 Markdown'
                       : '文案',
               )}
-              <textarea
+              <Textarea
+                variant="editor"
                 rows={video ? 6 : 11}
+                aria-invalid={invalidText}
                 disabled={video && busy}
                 value={text}
                 onChange={(e) => {
@@ -392,9 +396,10 @@ function Make({ d, f }: { d: Draft; f: Format }) {
             )}
             {(info || cards || video) && (
               <label className="field">
-                {t('配发文字')} · {postLength(caption)} / 280
-                <textarea
+                {t('配发文字')} · {captionLength} / 280
+                <Textarea
                   value={caption}
+                  aria-invalid={captionLength > 280}
                   maxLength={1000}
                   rows={3}
                   onChange={(e) => describe(e.target.value)}
@@ -404,13 +409,13 @@ function Make({ d, f }: { d: Draft; f: Format }) {
             {cards && pages.length > 4 && (
               <label className="field">
                 {t('选择附图范围（每条最多四张）')}
-                <select value={first} onChange={(e) => setFirst(+e.target.value)}>
+                <Select value={first} onChange={(e) => setFirst(+e.target.value)}>
                   {Array.from({ length: Math.ceil(pages.length / 4) }, (_, i) => (
                     <option value={i * 4} key={i}>
                       {i * 4 + 1} – {Math.min(i * 4 + 4, pages.length)}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
             )}
             <div className="line wrap">
@@ -471,7 +476,7 @@ function Make({ d, f }: { d: Draft; f: Format }) {
         <div className="stack">
           {f === '短推' && (
             <>
-              <b className={postLength(text) > 280 ? 'bad' : ''}>{postLength(text)} / 280</b>
+              <b className={invalidText ? 'bad' : ''}>{textLength} / 280</b>
               <p className="pre">{text}</p>
               <CopyButton value={text} />
             </>
@@ -495,7 +500,7 @@ function Make({ d, f }: { d: Draft; f: Format }) {
           {video &&
             (job ? (
               <div className="stack">
-                <select
+                <Select
                   aria-label={t('选择成片')}
                   value={job.id}
                   onChange={(e) => {
@@ -515,7 +520,7 @@ function Make({ d, f }: { d: Draft; f: Format }) {
                       {v.title}
                     </option>
                   ))}
-                </select>
+                </Select>
                 {job.state === 'done' ? (
                   <>
                     {!match(job) && (

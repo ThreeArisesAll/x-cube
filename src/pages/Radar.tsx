@@ -22,6 +22,7 @@ import type { Axis } from '../../shared/radar'
 import { DAY } from '../../shared/types'
 import { formulaUrl, formulas } from '../../shared/formulas'
 import {
+  Input,
   Box,
   Header,
   Tag,
@@ -413,10 +414,10 @@ function Overview({ loading }: { loading: boolean }) {
   const topicLink = (id: string) =>
     '/radar/topics/' + id + '?' + new URLSearchParams({ window: win, order: sort, page: String(page) })
   const anchors = [
-    ['radar-formulas', '本周公式', liveCount + ' 组趋势 · ' + (cards.length - liveCount) + ' 个模板'],
-    ['patterns', '四个榜', '这周比上周'],
-    ['topics', '话题', topicCount + ' 个话题'],
-    ['evidence', '依据', '统计细节'],
+    ['radar-formulas', '本周公式', message('{0} 组趋势 · {1} 个模板', liveCount, cards.length - liveCount)],
+    ['patterns', '四个榜', t('这周比上周')],
+    ['topics', '话题', topicCount + ' ' + t('个话题')],
+    ['evidence', '依据', t('统计细节')],
   ]
   const axes: Record<string, string> = {
     structure: '公式（结构）',
@@ -455,7 +456,7 @@ function Overview({ loading }: { loading: boolean }) {
     <header className="radar-h">
       <div className="line gap12">
         <b>0{i}</b>
-        <h2>{title}</h2>
+        <h2>{t(title)}</h2>
       </div>
       <p className="muted">{t(sub)}</p>
     </header>
@@ -492,7 +493,7 @@ function Overview({ loading }: { loading: boolean }) {
           )}
           {!weekly.comparable && (
             <A className="link" to="/settings#collection">
-              有缺口，查看回补进度 →
+              {t('有缺口，查看回补进度 →')}
             </A>
           )}
         </div>
@@ -510,7 +511,7 @@ function Overview({ loading }: { loading: boolean }) {
         )}
         {!live.length && (
           <p className="inset muted">
-            本周还没有两个不同作者用同一写法跑赢各自基线。可到后台回补作者历史。
+            {t('本周还没有两个不同作者用同一写法跑赢各自基线。可到后台回补作者历史。')}
           </p>
         )}
         {live.slice(0, expanded ? liveCount : 3).map((f, i) => (
@@ -518,11 +519,11 @@ function Overview({ loading }: { loading: boolean }) {
         ))}
         {liveCount > 3 && (
           <Button onClick={() => set(!expanded)}>
-            {expanded ? t('收起其他公式') : '还有 ' + (liveCount - 3) + ' 个公式'}
+            {expanded ? t('收起其他公式') : message('还有 {0} 个公式', liveCount - 3)}
           </Button>
         )}
         <Fold
-          title={'常用写作模板 · ' + templates.length + ' 个（不参与本周排名）'}
+          title={message('常用写作模板 · {0} 个（不参与本周排名）', templates.length)}
           open={templates.some((f) => hash === '#f-' + f.id)}
         >
           <div className="cols-2">
@@ -552,7 +553,13 @@ function Overview({ loading }: { loading: boolean }) {
           {Object.entries(axes).map(([key, name]) => {
             const stats = table[key]
             return (
-              <Box key={name} title={name} icon={BarChart2} flat>
+              <Box
+                key={name}
+                title={name}
+                icon={BarChart2}
+                extra={!stats.length && <small className="muted">{t('暂无可用样本。')}</small>}
+                flat
+              >
                 {stats.slice(0, 8).map((row) => (
                   <button
                     key={row.name}
@@ -562,7 +569,8 @@ function Overview({ loading }: { loading: boolean }) {
                     <div className="grow stack-xs radar-readings">
                       <b>{row.name}</b>
                       <small className="muted">
-                        跑赢 {row.winners} / {row.measured} · {row.win == null ? '样本不足' : row.win + '%'}
+                        {t('跑赢')} {row.winners} / {row.measured} ·{' '}
+                        {row.win == null ? t('样本不足') : row.win + '%'}
                       </small>
                       <Meter value={row.winners} max={Math.max(1, stats[0].winners)} />
                     </div>
@@ -578,10 +586,10 @@ function Overview({ loading }: { loading: boolean }) {
                       >
                         {row.rateChange == null || !weekly.comparable
                           ? '—'
-                          : sign(row.rateChange) + ' 个百分点'}
+                          : sign(row.rateChange) + ' ' + t('个百分点')}
                       </b>
                       <div className="muted small">
-                        上期 {row.priorWins} / {row.priorMeasured}
+                        {t('上期')} {row.priorWins} / {row.priorMeasured}
                       </div>
                     </div>
                   </button>
@@ -610,13 +618,18 @@ function Overview({ loading }: { loading: boolean }) {
             <span role="status">{t('加载中…')}</span>
           ) : (
             <span>
-              {topicCount} 个热门话题 · {compare.current.authors} 位作者的 {compare.current.count} 条作品，
-              {topicPosts} 条归入热门话题
+              {message(
+                '{0} 个热门话题 · {1} 位作者的 {2} 条作品，{3} 条归入热门话题',
+                topicCount,
+                compare.current.authors,
+                compare.current.count,
+                topicPosts,
+              )}
             </span>
           )}
           <Next to="/methodology/patterns">怎么算的</Next>
         </div>
-        {!loading && !rows.length && <NoData>当前窗口还没有至少 5 位非推广作者讨论的话题。</NoData>}
+        {!loading && !rows.length && <NoData>{t('当前窗口还没有至少 5 位非推广作者讨论的话题。')}</NoData>}
         <div className="cols-2" inert={loading}>
           {rows.map((r) => (
             <Box
@@ -672,7 +685,7 @@ function Overview({ loading }: { loading: boolean }) {
             <Button size="sm" disabled={page === 1} onClick={() => browse(page - 1)}>
               {t('上一页')}
             </Button>
-            <input
+            <Input
               name="page"
               type="number"
               min={1}

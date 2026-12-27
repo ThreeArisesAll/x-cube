@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useApp, clock, t, A } from '../core'
-import { Button, Tag, Segments } from '../components/ui'
+import { Input, Button, Tag, Segments } from '../components/ui'
 import type { Draft } from '../../shared/types'
 import { classify } from '../../shared/analytics'
 import { goals, goalFor } from '../../shared/creator'
@@ -14,12 +14,17 @@ export function BriefFields({ value, set }: { value: Brief; set: (b: Brief) => v
     <div className="stack-sm">
       <div className="between">
         <b>{t('创作目标')}</b>
-        <Segments items={goals} value={value.goal} onChange={(goal) => set({ ...value, goal })} />
+        <Segments
+          label={t('创作目标')}
+          items={goals}
+          value={value.goal}
+          onChange={(goal) => set({ ...value, goal })}
+        />
       </div>
       <div className="cols-2">
         <label className="field">
           {t('选题')}
-          <input
+          <Input
             value={value.topic || ''}
             maxLength={300}
             placeholder={t('要讨论的问题')}
@@ -28,7 +33,7 @@ export function BriefFields({ value, set }: { value: Brief; set: (b: Brief) => v
         </label>
         <label className="field">
           {t('切入角度')}
-          <input
+          <Input
             value={value.angle || ''}
             maxLength={600}
             placeholder={t('你的独特视角')}
@@ -38,7 +43,7 @@ export function BriefFields({ value, set }: { value: Brief; set: (b: Brief) => v
       </div>
       <label className="field">
         {t('为什么写')}
-        <input
+        <Input
           value={value.reason || ''}
           maxLength={1000}
           placeholder={t('读者需求、时间窗口或想验证的假设')}
@@ -123,7 +128,7 @@ export function CreationRecord({
       </details>
       <label className="field">
         {t('选用理由')}
-        <input
+        <Input
           value={selected}
           maxLength={500}
           onChange={(e) => choose(e.target.value)}

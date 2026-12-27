@@ -2,7 +2,7 @@ import { zipSync, strToU8 } from 'fflate'
 import { readFileSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs'
 const files = Object.fromEntries(
   readdirSync('extension')
-    .filter((x) => !x.startsWith('.'))
+    .filter((x) => !x.startsWith('.') && !x.endsWith('.d.ts'))
     .map((n) => [n, new Uint8Array(readFileSync('extension/' + n))]),
 )
 const manifest = JSON.parse(readFileSync('extension/manifest.json', 'utf8'))

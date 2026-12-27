@@ -1,3 +1,44 @@
+@import './fields.css';
+:root {
+  --ui: system-ui, sans-serif;
+  --ink: #201c35;
+  --muted: #544e68;
+  --paper: #fff;
+  --bg: #f7f5ff;
+  --soft: #eee6ff;
+  --faint: #edeaf3;
+  --border: #ccc5dd;
+  --control: #837797;
+  --focus: #491391;
+  --focus-bg: #e2d4ff;
+  --bad: #972745;
+  --warn: #86400a;
+  --accent: #701fe6;
+  --accent-text: white;
+  --accent-ink: #6113cb;
+  --btn-rad: 8px;
+  --inner: 5px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --ink: #f6f1ff;
+    --muted: #c9bfd9;
+    --paper: #251f32;
+    --bg: #181321;
+    --soft: #423359;
+    --faint: #383044;
+    --border: #554960;
+    --control: #a699bb;
+    --focus: #e0ccff;
+    --focus-bg: #513274;
+    --bad: #ffadc7;
+    --warn: #ffbf82;
+    --accent: #c5a3ff;
+    --accent-text: #2b0c52;
+    --accent-ink: #d1b4ff;
+  }
+}
 *,
 *:focus,
 *:hover,
@@ -12,10 +53,10 @@
 body {
   padding: 16px;
   width: 292px;
-  font: 14px/1.6 system-ui;
+  font: 14px/1.6 var(--ui);
   margin: 0;
-  background: #f7f5ff;
-  color: #201c35;
+  background: var(--bg);
+  color: var(--ink);
 }
 h1 {
   font-size: 20px;
@@ -23,26 +64,21 @@ h1 {
 }
 p {
   font-size: 12px;
-  color: #544e68;
+  color: var(--muted);
 }
 label {
   display: grid;
   gap: 5px;
   margin-bottom: 14px;
 }
-input,
-button,
-select {
-  font: inherit;
-  padding: 7px;
-  border: 1px solid #b8b2c7;
-  border-radius: 5px;
+button[type='submit'] {
+  font: 580 var(--control-font) / var(--control-line) var(--ui);
+  min-height: var(--control-height);
+  padding: 7px var(--control-padding);
+  border-radius: var(--btn-rad);
   width: 100%;
-  background: #fff;
-}
-button {
-  background: #701fe6;
-  color: white;
+  background: var(--accent);
+  color: var(--accent-text);
   border: 0;
   cursor: pointer;
 }
@@ -52,35 +88,28 @@ button {
   font-size: 12px;
 }
 input[type='checkbox'] {
-  width: auto;
+  accent-color: var(--accent-ink);
+}
+.row:has(:focus-visible) {
+  background: var(--focus-bg);
 }
 a {
-  color: #6113cb;
+  color: var(--accent-ink);
   font-size: 12px;
 }
-button:focus-visible,
+button[type='submit']:focus-visible,
 a:focus-visible {
   text-decoration: underline;
 }
-input:focus,
-select:focus {
-  border-color: #701fe6;
-}
-button:focus-visible {
-  background: #491391;
+button[type='submit']:focus-visible {
+  background: var(--focus);
 }
 a:focus-visible {
-  color: #261343;
-}
-textarea,
-textarea:focus-visible {
-  outline: none !important;
-  box-shadow: none !important;
-  text-shadow: none !important;
+  color: var(--ink);
 }
 [role='status'] {
   line-height: 1.55;
-  color: #4c267f;
+  color: var(--focus);
   font-weight: 600;
   overflow-wrap: anywhere;
   margin: 9px 0 6px;

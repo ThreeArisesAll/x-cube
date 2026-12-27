@@ -89,10 +89,10 @@ export function MediaShelf({
       }}
     >
       <div className="between">
-        <b>
+        <b role="status">
           {t('本地配图')} · {value.length}/4
         </b>
-        <label className={'btn sm file-add ' + (busy ? 'muted' : '')}>
+        <label className="btn sm file-add">
           <ImagePlus size={16} />
           {t(busy ? '正在导入' : '添加图片')}
           <input
@@ -108,7 +108,11 @@ export function MediaShelf({
           />
         </label>
       </div>
-      {error && <small className="bad">{error}</small>}
+      {error && (
+        <small className="bad" role="alert">
+          {t(error)}
+        </small>
+      )}
       {!!w.media?.length && (
         <div className="image-choices">
           {w.media.map((m) => {
@@ -123,13 +127,14 @@ export function MediaShelf({
                   onClick={() => onChange(selected ? value.filter((id) => id !== m.id) : [...value, m.id])}
                 >
                   <img loading="lazy" alt={m.name} src={imageUrl(m.id)} />
-                  {selected ? <span>{value.indexOf(m.id) + 1}</span> : null}
+                  {selected ? <span className="image-order">{value.indexOf(m.id) + 1}</span> : null}
                 </button>
                 {!selected && (
                   <button
                     type="button"
                     className="small"
                     onClick={() => ask(confirm === m.id ? '' : m.id)}
+                    aria-expanded={confirm === m.id}
                     aria-label={t('移除图片') + ' ' + m.name}
                   >
                     {confirm === m.id ? <X size={14} /> : <Trash2 size={14} />}

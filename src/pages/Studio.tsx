@@ -2,11 +2,22 @@ import { useWorkspace, useSaveStatus } from '../editorState'
 import { WriterSelect } from '../components/WriterSelect'
 import { useState, useMemo, useEffect, lazy, Suspense } from 'react'
 import { useLocation } from 'react-router-dom'
-import { Inbox, Sparkles, History, ShieldCheck, Layers, ArrowUpRight } from 'lucide-react'
+import { Inbox, Sparkles, History, ShieldCheck, Layers, ArrowUpRight, ArrowLeft } from 'lucide-react'
 import type { Draft } from '../../shared/types'
 import { byAuthor, original } from '../../shared/analytics'
 import { A, useApp, useQuery, request, fmt, relative, t, useJob } from '../core'
-import { Button, Box, Tag, Segments, Expand, Header, Modal } from '../components/ui'
+import {
+  Input,
+  Select,
+  Button,
+  Box,
+  Tag,
+  Segments,
+  Expand,
+  Header,
+  Modal,
+  SearchField,
+} from '../components/ui'
 import { Stats, Original } from '../components/Post'
 import { writingHint } from '../../shared/feedback'
 import { Operations } from '../creation/Operations'
@@ -21,7 +32,7 @@ import { EvidenceNote } from '../creation/ExtractIdeas'
 import { BackgroundFields } from '../creation/BackgroundFields'
 import { Editorial } from '../creation/Editorial'
 import { Manuscript } from '../creation/Manuscript'
-import { DraftCompare, ReferencePanel, WritingChecks } from '../creation/DeskPanels'
+import { DraftCompare, ReferencePanel, WritingChecks, type ReferenceTab } from '../creation/DeskPanels'
 import { NewDraft } from '../components/SectionNav'
 import { Images } from '../creation/MediaShelf'
 import type { Suggestion } from '../../shared/ideas'
@@ -43,26 +54,31 @@ function Drafts() {
   const { w } = useApp(),
     [q, patch] = useQuery(),
     [search, set] = useState(''),
-    status = q.get('status') || '全部',
-    focus = q.get('draft')
+    focus = q.get('draft'),
+    idea = q.get('idea'),
+    scoped = !!focus || !!idea,
+    status = scoped ? '全部' : q.get('status') || '全部',
+    term = scoped ? '' : search.trim().toLowerCase()
   const rows = w.drafts
     .filter(
       (d) =>
-        (!q.has('idea') || d.brief?.ideaId === q.get('idea')) &&
+        (!idea || d.brief?.ideaId === idea) &&
         (!focus || d.id === focus) &&
         (status === '全部' || status === d.status) &&
-        [d.text, d.articleTitle, d.derivation?.title, d.brief?.topic, d.brief?.angle]
-          .join(' ')
-          .toLowerCase()
-          .includes(search.toLowerCase()),
+        (!term ||
+          [d.text, d.articleTitle, d.derivation?.title, d.brief?.topic, d.brief?.angle]
+            .join(' ')
+            .toLowerCase()
+            .includes(term)),
     )
     .sort((a, b) => b.updated - a.updated)
   return (
     <div className="stack">
-      {focus || q.has('idea') ? (
+      {scoped ? (
         <div className="between glass taskbar">
-          <A className="link" to="/drafts">
-            ← 查看全部草稿
+          <A className="line link" to="/drafts" onClick={() => set('')}>
+            <ArrowLeft size={16} />
+            {t('查看全部草稿')}
           </A>
           <NewDraft />
         </div>
@@ -75,10 +91,9 @@ function Drafts() {
               value={status}
               onChange={(s) => patch({ status: s })}
             />
-            <input
-              type="search"
-              aria-label={t('搜索草稿')}
-              placeholder={t('搜索草稿…')}
+            <SearchField
+              label="搜索草稿"
+              placeholder="搜索草稿…"
               value={search}
               onChange={(e) => set(e.target.value)}
             />
@@ -96,7 +111,7 @@ function Drafts() {
         <Box flat>
           <div className="empty">
             <Inbox />
-            <b>{w.drafts.length ? t('没有匹配的草稿') : t('还没有草稿')}</b>
+            <b role="status">{w.drafts.length ? t('没有匹配的草稿') : t('还没有草稿')}</b>
             {w.drafts.length ? (
               <Button
                 size="sm"
@@ -108,9 +123,7 @@ function Drafts() {
                 清除筛选
               </Button>
             ) : (
-              <A to="/studio" className="btn primary sm">
-                {t('新建草稿')}
-              </A>
+              <NewDraft />
             )}
           </div>
         </Box>
@@ -164,6 +177,7 @@ function Write() {
   const saved = w.drafts.find((d) => d.id === savedId)
   const status = useSaveStatus()
   const [panel, open] = useState<'ai' | 'references' | 'compare' | 'check' | 'annotate' | null>(null)
+  const [referenceTab, setReferenceTab] = useState<ReferenceTab>('source')
   const close = () => open(null)
   const [facts, setFacts] = useWorkspace(draftKey + '.facts', '')
   const [privateNotes, setPrivateNotes] = useWorkspace(draftKey + '.privateNotes', '')
@@ -227,9 +241,9 @@ function Write() {
   const experiments = [
     ...new Set([brief.experiment, ...adopted, hint, ...lessons].filter((s): s is string => !!s)),
   ]
-  const write = async (manual = false) =>
+  const write = async (trigger: 'button' | 'shortcut' | 'ai') =>
     run(async () => {
-      if (manual) {
+      if (trigger !== 'ai') {
         if (longform && !title.trim()) throw Error('手写长文请填写标题')
         const { result } = await request<{ result: Draft[] }>('action/draft-new', {
           text,
@@ -266,12 +280,20 @@ function Write() {
         close()
       }
       await reload()
-      toast(longform ? '长文已存入草稿箱' : manual ? '已保存手写草稿' : '3 个版本已存入草稿箱')
+      if (trigger !== 'button')
+        toast(
+          longform
+            ? '长文已存入草稿箱'
+            : trigger === 'shortcut'
+              ? '已保存手写草稿'
+              : '3 个版本已存入草稿箱',
+        )
     })
   const shown = w.drafts.filter((p) => result.includes(p.id))
 
   const matchesSaved =
     saved &&
+    saved.status === '草稿' &&
     saved.text === text.trim() &&
     saved.articleTitle === (longform ? title.trim() : undefined) &&
     (saved.background?.facts || '') === facts.trim() &&
@@ -280,23 +302,26 @@ function Write() {
       ([key, v]) => JSON.stringify(saved.brief?.[key as keyof Brief]) === JSON.stringify(v),
     )
   const draftStatus = () => {
-    if (status !== '已保存到工作区') return status
+    if (status === '待重试') return status
     if (matchesSaved) return '已存入草稿箱'
+    if (status === '正在保存…') return '正在暂存…'
     if (saved) return '修改已暂存，草稿箱仍是旧版'
     if (!text && !title && !facts && !privateNotes) return '新稿'
     if (initial && text === initial) return '未存入草稿箱'
     return '已暂存，未存入草稿箱'
   }
-  const canSave = !!text.trim() && (!longform || !!title.trim())
+  const canSave = !matchesSaved && !!text.trim() && (!longform || !!title.trim())
   function append(value: string) {
     const next = [text, value].filter(Boolean).join('\n\n')
     if (next.length > 30000) return toast('合并后超过 30,000 字，请先精简正文')
     set(next)
     close()
   }
-  const reference = (drawer: boolean) => (
+  const reference = (dismiss?: () => void) => (
     <ReferencePanel
-      drawer={drawer}
+      close={dismiss}
+      tab={referenceTab}
+      show={setReferenceTab}
       append={append}
       choice={choice}
       pick={pickSource}
@@ -338,7 +363,7 @@ function Write() {
             {!trial && experiments.length > 0 && (
               <label className="field">
                 {t('本次想验证的写法')}
-                <select
+                <Select
                   value={brief.experiment || ''}
                   onChange={(e) => planChange({ ...plan, experiment: e.target.value })}
                 >
@@ -348,7 +373,7 @@ function Write() {
                       {s}
                     </option>
                   ))}
-                </select>
+                </Select>
                 <small className="muted">
                   {brief.experiment || hint || lessons[0]}{' '}
                   <A className="link" to="/studio?tab=review">
@@ -363,7 +388,7 @@ function Write() {
                 {['我的实测数据', '我的判断和限制', '还有什么问题没被回答？'].map((s, i) => (
                   <label className="field" key={i}>
                     {t(s)}
-                    <input
+                    <Input
                       value={details[i]}
                       maxLength={800}
                       onChange={(e) => edit(details.map((v, j) => (j === i ? e.target.value : v)))}
@@ -375,7 +400,7 @@ function Write() {
             <div className="cols-2">
               <label className="field">
                 {t('结构')}
-                <select value={structure} onChange={(e) => choose(e.target.value)}>
+                <Select value={structure} onChange={(e) => choose(e.target.value)}>
                   {structures.map((s) => {
                     const total = mine.filter((p) => p.structure === s).length
                     return (
@@ -385,17 +410,17 @@ function Write() {
                       </option>
                     )
                   })}
-                </select>
+                </Select>
               </label>
               <label className="field">
                 {t('长度')}
-                <select value={length} onChange={(e) => change(e.target.value)}>
+                <Select value={length} onChange={(e) => change(e.target.value)}>
                   {sizes.map((s) => (
                     <option value={s} key={s}>
                       {t(s)}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
             </div>
           </div>
@@ -525,12 +550,13 @@ function Write() {
             </div>
           }
           status={draftStatus()}
+          saveLabel={saved && !matchesSaved ? '另存为草稿' : '保存草稿'}
           saving={busy && panel !== 'ai'}
           error={error}
-          save={() => void write(true)}
+          save={write}
           canSave={!busy && canSave}
         />
-        <aside className="references">{reference(false)}</aside>
+        <aside className="references">{reference()}</aside>
       </div>
       {saved && (
         <div className="saved-row between">
@@ -544,11 +570,7 @@ function Write() {
           </A>
         </div>
       )}
-      {panel === 'references' && (
-        <Modal title="写作参考" close={close}>
-          {reference(true)}
-        </Modal>
-      )}
+      {panel === 'references' && reference(close)}
       {panel === 'annotate' && saved && <Editorial draft={saved} close={close} />}
       {panel === 'compare' && (
         <DraftCompare text={text} title={longform ? title : undefined} saved={saved} close={close} />
@@ -583,7 +605,7 @@ function Write() {
                 size="big"
                 busy={busy}
                 disabled={!text.trim() && !ref}
-                onClick={() => write()}
+                onClick={() => write('ai')}
               >
                 <Sparkles />
                 {t(longform ? 'AI 起草长文' : 'AI 起草 3 版')}

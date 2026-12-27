@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import Papa from 'papaparse'
 import { History, Clock, Download, ArrowUpRight, ChevronRight } from 'lucide-react'
 import { A, clock, md, dateKey, t, request, integer, useApp, download } from '../core'
-import { Box, Tag, Button, Modal, Busy } from './ui'
+import { Input, Select, Box, Tag, Button, Modal, Busy } from './ui'
 import { feedName } from '../collection'
 import { channels, type CollectionRun, type Outcome } from '../../shared/collection'
 const phase: Record<Outcome, string> = {
@@ -195,7 +195,7 @@ export function CollectionHistory({
       {expanded && (
         <div className="stack-sm box-pad">
           <div className="actions">
-            <select
+            <Select
               className="fit"
               aria-label={t('筛选来源')}
               value={kind}
@@ -210,8 +210,8 @@ export function CollectionHistory({
                   {t(c.name)}
                 </option>
               ))}
-            </select>
-            <select
+            </Select>
+            <Select
               className="fit"
               aria-label={t('筛选状态')}
               value={result}
@@ -229,8 +229,8 @@ export function CollectionHistory({
                     {t(name)}
                   </option>
                 ))}
-            </select>
-            <input
+            </Select>
+            <Input
               type="search"
               className="grow"
               placeholder={t('账号、帖子编号或原因')}

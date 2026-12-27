@@ -30,10 +30,26 @@ async function connect() {
     (data.author ? '@' + data.author : data.name) +
     ' · ' +
     new Date(clip.at).toLocaleString()
-  $('#copy').value = clip.text
+  const copy = $('#copy')
+  copy.value = clip.text
   $('#title').value = clip.title.slice(0, 180)
   $('#mode').value = clip.mode
+  function validateCopy() {
+    const length = copy.value.trim().length
+    const limit = ['watch', 'draft', 'append'].includes($('#mode').value) ? 30000 : 5000
+    const message =
+      length <= limit
+        ? ''
+        : limit === 5000
+          ? '素材超过 5,000 字，请精简或存为摘录草稿。'
+          : '请将摘录缩短至 30,000 字内。'
+    copy.ariaInvalid = String(!!message)
+    copy.setCustomValidity(message)
+    $('#copy-error').textContent = message
+  }
+  copy.oninput = validateCopy
   function change() {
+    validateCopy()
     $('#target').hidden = $('#mode').value !== 'append'
     $('#warning').textContent = [
       clip.sourceOnly ? '浏览器无法读取跨域原图，已保留图片网址。也可以手动附图。' : '',
@@ -82,18 +98,19 @@ async function connect() {
     }
     reader.readAsDataURL(f)
   }
+  const { bindTextarea, mountSelect } = await import('./fields.js')
+  mountSelect($('#mode'))
+  mountSelect($('#draft'))
   $('form').hidden = false
+  bindTextarea(copy)
   $('form').onsubmit = async (event) => {
     event.preventDefault()
-    $('button').disabled = true
+    $('button[type=submit]').disabled = true
     try {
       const mode = $('#mode').value
       const draft = mode === 'append' ? data.drafts.find((d) => d.id === $('#draft').value) : undefined
       if (mode === 'append' && !draft) throw Error('请选择草稿或修改保存方式。')
-      const text = $('#copy').value.trim()
-      if (!['watch', 'draft', 'append'].includes(mode) && text.length > 5000)
-        throw Error('素材超过 5,000 字，请精简或存为摘录草稿。')
-      if (text.length > 30000) throw Error('请将摘录缩短至 30,000 字内。')
+      const text = copy.value.trim()
       const result = await call({
         requestId: storageId,
         mode,
@@ -112,7 +129,7 @@ async function connect() {
       if (mode === 'write') await chrome.tabs.create({ url: $('#open').href })
     } catch (e) {
       $('#status').textContent = e.message
-      $('button').disabled = false
+      $('button[type=submit]').disabled = false
     }
   }
 }

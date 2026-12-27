@@ -4,7 +4,7 @@ import { t } from '../core'
 import { useEffect, useState } from 'react'
 import { Film, Download, Image, Sparkles, Clock } from 'lucide-react'
 import { A, useApp, request, useJob, dateKey, clock, notify } from '../core'
-import { Box, Button, Tag, Meter, Segments } from '../components/ui'
+import { Textarea, Box, Button, Tag, Meter, Segments } from '../components/ui'
 import { Controls } from './Writing'
 import type { VideoInfo } from '../../shared/types'
 const examples = [
@@ -52,7 +52,7 @@ export default function Video() {
           <Segments value={mode} items={{ ai: 'AI 拆分流程', manual: '手写章节' }} onChange={choose} />
           {mode === 'ai' && (
             <>
-              <textarea
+              <Textarea
                 aria-label={t('流程说明')}
                 maxLength={600}
                 rows={6}
@@ -76,7 +76,7 @@ export default function Video() {
           {mode === 'manual' && (
             <label className="field">
               {t('每行一章，标题和步骤之间用「｜」分隔，步骤用逗号分隔')}
-              <textarea value={lines} maxLength={1400} onChange={(e) => change(e.target.value)} />
+              <Textarea rows={5} value={lines} maxLength={1400} onChange={(e) => change(e.target.value)} />
             </label>
           )}
           <Controls

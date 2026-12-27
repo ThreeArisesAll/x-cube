@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Sparkles } from 'lucide-react'
 import type { Idea } from '../../shared/ideas'
 import { localPitches, ownLines, speakers, type Pitch } from '../../shared/extraction'
-import { Button, Modal, Tag } from '../components/ui'
+import { Input, Select, Textarea, Button, Modal, Tag } from '../components/ui'
 import { WriterSelect } from '../components/WriterSelect'
 import { request, t, useApp, A, useJob } from '../core'
 
@@ -92,7 +92,7 @@ export function ExtractIdeas({ material, close }: { material: Idea; close: () =>
           <>
             <label className="field">
               {t('哪些是你的原话？')}
-              <select
+              <Select
                 disabled={busy}
                 value={speaker === null ? 'all' : speaker ? 'by:' + speaker : ''}
                 onChange={(e) => {
@@ -109,7 +109,7 @@ export function ExtractIdeas({ material, close }: { material: Idea; close: () =>
                   </option>
                 ))}
                 <option value="all">{t('我确认全文都是我的原话')}</option>
-              </select>
+              </Select>
               <small className="muted">
                 {t('多人逐字稿请按「姓名：发言」分行。只取所选发言人的行，跳过未署名和其他人的内容。')}
               </small>
@@ -152,7 +152,7 @@ export function ExtractIdeas({ material, close }: { material: Idea; close: () =>
                   <div className="stack-sm">
                     <label className="field">
                       {t('选题标题')}
-                      <input
+                      <Input
                         maxLength={180}
                         value={row.title}
                         onChange={(e) => update(i, { title: e.target.value })}
@@ -160,7 +160,7 @@ export function ExtractIdeas({ material, close }: { material: Idea; close: () =>
                     </label>
                     <label className="field">
                       {t('切入角度')}
-                      <textarea
+                      <Textarea
                         rows={2}
                         maxLength={600}
                         value={row.angle}
@@ -169,7 +169,7 @@ export function ExtractIdeas({ material, close }: { material: Idea; close: () =>
                     </label>
                     <label className="field">
                       {t('待核实')}
-                      <input
+                      <Input
                         maxLength={1000}
                         value={row.check}
                         onChange={(e) => update(i, { check: e.target.value })}

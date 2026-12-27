@@ -12,7 +12,7 @@ import { dateKey } from '../../shared/types'
 import type { Idea } from '../../shared/ideas'
 import { authorOf } from '../../shared/creator'
 import { useApp, useQuery, useJob, A, t, request } from '../core'
-import { Box, Button, Segments, Tag, Expand, Modal } from '../components/ui'
+import { Input, Select, Textarea, Box, Button, Segments, Tag, Expand, Modal } from '../components/ui'
 import { IdeaForm } from './IdeaForm'
 
 function EditReader({
@@ -53,17 +53,17 @@ function EditReader({
       <div className="stack">
         <label className="field">
           {t('读者关系')}
-          <select value={label} onChange={(e) => mark(e.target.value as ReaderNote['label'])}>
+          <Select value={label} onChange={(e) => mark(e.target.value as ReaderNote['label'])}>
             {readerLabels.map((l) => (
               <option key={l} value={l}>
                 {t(l)}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="field">
           {t('自定义标签')}
-          <input
+          <Input
             value={tags}
             onChange={(e) => set(e.target.value)}
             placeholder={t('用逗号分隔，最多 12 个')}
@@ -71,7 +71,7 @@ function EditReader({
         </label>
         <label className="field">
           {t('读者备注')}
-          <textarea rows={5} maxLength={1200} value={memo} onChange={(e) => note(e.target.value)} />
+          <Textarea rows={5} maxLength={1200} value={memo} onChange={(e) => note(e.target.value)} />
         </label>
         <div className="actions">
           <Button tone="primary" onClick={() => save(false)}>
@@ -139,7 +139,7 @@ function ReadReplies() {
         </small>
         {selected ? (
           <>
-            <select
+            <Select
               aria-label={t('讨论原帖')}
               disabled={busy}
               value={selected.id}
@@ -153,7 +153,7 @@ function ReadReplies() {
                   {dateKey(p.at)} · {p.text} · {p.replies ?? '—'} {t('回复')}
                 </option>
               ))}
-            </select>
+            </Select>
             <div className="line wrap">
               <Button
                 size="sm"
@@ -226,7 +226,9 @@ function CommentImport() {
             e.target.value = ''
           }}
         />
-        <textarea
+        <Textarea
+          autoGrow={false}
+          aria-label={t('导入评论表')}
           rows={3}
           value={csv}
           onChange={(e) => edit(e.target.value)}
@@ -474,7 +476,7 @@ export function Readers() {
                   patch({ mode, root: null })
                 }}
               />
-              <input
+              <Input
                 className="reader-search"
                 type="search"
                 value={q}

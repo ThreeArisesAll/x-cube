@@ -8,7 +8,7 @@ import { goals } from '../../shared/creator'
 import { ideaStages } from '../../shared/ideas'
 import type { Idea } from '../../shared/ideas'
 import { A, useApp, t, useGo } from '../core'
-import { Box, Button, Modal, Tag } from '../components/ui'
+import { Input, Select, Box, Button, Modal, Tag, SearchField } from '../components/ui'
 import { IdeaForm, localTime } from './IdeaForm'
 
 export function TimeForm({
@@ -40,7 +40,7 @@ export function TimeForm({
         <b className="clamp">{item.title}</b>
         <label className="field">
           {t('本机时间')}
-          <input
+          <Input
             type="datetime-local"
             value={when}
             aria-invalid={!(due > Date.now())}
@@ -119,7 +119,7 @@ function ItemCard({
       )}
       {frozen && d?.delivery && <small>{t(deliveryLabel[d.delivery.state])}</small>}
       {!published && !frozen && (
-        <select
+        <Select
           aria-label={t('移动阶段')}
           value={item.stage}
           onChange={(e) => move(e.target.value as Stage)}
@@ -129,7 +129,7 @@ function ItemCard({
               {t(s)}
             </option>
           ))}
-        </select>
+        </Select>
       )}
       <div className="actions">
         {i && (
@@ -219,21 +219,15 @@ export function Planner({ calendar }: { calendar: boolean }) {
       {(calendar || items.length > 0) && (
         <div className="between">
           <div className="line studio-search">
-            <input
-              aria-label={t('搜索选题和稿件')}
-              type="search"
-              value={search}
-              onChange={(e) => find(e.target.value)}
-              placeholder={t('搜索选题和稿件')}
-            />
+            <SearchField label="搜索选题和稿件" value={search} onChange={(e) => find(e.target.value)} />
             {!calendar && (
-              <select aria-label={t('筛选阶段')} value={view} onChange={(e) => set(e.target.value)}>
+              <Select aria-label={t('筛选阶段')} value={view} onChange={(e) => set(e.target.value)}>
                 {['全部', ...columns].map((c) => (
                   <option key={c} value={c}>
                     {t(c)}
                   </option>
                 ))}
-              </select>
+              </Select>
             )}
           </div>
           {newIdea}

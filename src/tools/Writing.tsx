@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Diff } from '../components/Diff'
 import { A, useApp, useGo, useQuery, request, fmt, useJob } from '../core'
-import { Button, Box, Tag, CopyButton, Segments, Modal, Fold } from '../components/ui'
+import { Select, Textarea, Button, Box, Tag, CopyButton, Segments, Modal, Fold } from '../components/ui'
 import { Measures, StyleAudit } from '../pages/Details'
 import { MiniPost } from '../components/Post'
 import { PenLine, Sparkles, ScanSearch, Flame } from 'lucide-react'
@@ -144,13 +144,13 @@ function TextTool() {
           )}
           <div className="tool-controls">
             <label htmlFor="language">{t('输出语言')}</label>
-            <select id="language" className="fit" value={language} onChange={(e) => lang(e.target.value)}>
+            <Select id="language" className="fit" value={language} onChange={(e) => lang(e.target.value)}>
               {[originalLang, ...languages].map((s) => (
                 <option key={s} value={s}>
                   {t(s)}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         </Fold>
         <div className="cols-2 writing-grid">
@@ -179,7 +179,9 @@ function TextTool() {
                   {t('原稿超过 5,000 字，本次只载入前 5,000 字。完整原稿保留在长文体检中。')}
                 </p>
               )}
-              <textarea
+              <Textarea
+                variant="editor"
+                aria-label={t('原始文本')}
                 value={value}
                 maxLength={5000}
                 onChange={(e) => {
@@ -227,7 +229,12 @@ function TextTool() {
             ) : (
               <div className="stack">
                 {revising ? (
-                  <textarea value={out} onChange={(e) => update(e.target.value)} />
+                  <Textarea
+                    variant="editor"
+                    aria-label={t('改写结果')}
+                    value={out}
+                    onChange={(e) => update(e.target.value)}
+                  />
                 ) : (
                   <Diff before={previous} after={out} mode={mode} />
                 )}
@@ -351,7 +358,8 @@ function Playbook() {
           }
         >
           <div className="stack">
-            <textarea
+            <Textarea
+              aria-label={t('你要发的内容或意图')}
               rows={6}
               placeholder={t('粘贴已有内容，或写一句意图，例如：我要推广一个 AI 设计资源站…')}
               value={text}

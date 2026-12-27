@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Send } from 'lucide-react'
 import { request, useJob, useApp, t } from '../core'
-import { Modal, Button, Tag } from '../components/ui'
+import { Input, Modal, Button, Tag } from '../components/ui'
 import type { Draft } from '../../shared/types'
 import { deliveryLabel } from '../../shared/delivery'
 import { asSections, threadIssues } from '../../shared/thread'
@@ -102,7 +102,7 @@ export function DeliveryPanel({ draft: d }: { draft: Draft }) {
                 <p>
                   {t('请先到 X 查看所有已经发出的内容。本机不会续发或重发。若已发出，请粘贴首条链接。')}
                 </p>
-                <input
+                <Input
                   type="url"
                   value={url}
                   aria-label={t('首条链接')}
@@ -157,7 +157,7 @@ export function DeliveryPanel({ draft: d }: { draft: Draft }) {
                 ))}
                 <label className="field">
                   {t('本机发送时间（留空立即排队）')}
-                  <input type="datetime-local" value={when} onChange={(e) => set(e.target.value)} />
+                  <Input type="datetime-local" value={when} onChange={(e) => set(e.target.value)} />
                 </label>
                 <p className="warn">
                   {t(
@@ -166,7 +166,7 @@ export function DeliveryPanel({ draft: d }: { draft: Draft }) {
                 </p>
                 <label className="field">
                   {t('本机发布确认码')}
-                  <input
+                  <Input
                     type="password"
                     autoComplete="off"
                     value={approval}

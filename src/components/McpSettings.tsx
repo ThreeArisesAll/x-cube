@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { appName, t, useApp, clock, dateKey, fmt, md, relative } from '../core'
-import { Button, Segments, Tag, Box, CopyButton, Modal, Fold, Next } from '../components/ui'
+import { Input, Select, Button, Segments, Tag, Box, CopyButton, Modal, Fold, Next } from '../components/ui'
 import { Terminal, Key, FileSearch, Trash, PlugZap, Database, Bookmark } from 'lucide-react'
 import { tools, isPostTool, studioTools, keyRights, writesStudio } from '../../shared/interface'
 import { useSamples } from '../useSamples'
@@ -47,7 +47,7 @@ function Brief() {
         {choice === 'examples' && (
           <label className="field">
             {t('关键词')}
-            <input
+            <Input
               value={query}
               maxLength={120}
               onChange={(e) => {
@@ -222,21 +222,26 @@ export function McpSettings() {
                 }
               }}
             >
-              <input
+              <Input
                 className="grow"
-                style={{ maxWidth: 420 }}
+                style={{ maxWidth: 420, flexBasis: 260 }}
                 value={name}
                 onChange={(e) => set(e.target.value)}
                 placeholder={t('Key 的名字（选填，比如 Claude Code）')}
                 maxLength={60}
               />
-              <select aria-label={t('密钥权限')} value={right} onChange={(e) => scope(e.target.value)}>
+              <Select
+                className="fit"
+                aria-label={t('密钥权限')}
+                value={right}
+                onChange={(e) => scope(e.target.value)}
+              >
                 {Object.entries(keyRights).map(([v, label]) => (
                   <option key={v} value={v}>
                     {t(label)}
                   </option>
                 ))}
-              </select>
+              </Select>
               <Button type="submit" tone="primary">
                 <Key />
                 {t('生成 API Key')}

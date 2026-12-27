@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom'
 import { KeyRound, LockKeyhole, Eye, EyeOff } from 'lucide-react'
 import { passwordIssue } from '../../shared/password'
 import { appName, local, notify, request, t, useApp, useJob, sessionChanged } from '../core'
-import { Box, Button, Header, Segments } from './ui'
+import { Input, Box, Button, Header, Segments } from './ui'
 import { Topbar } from './Shell'
 import './workspace-password.css'
 
@@ -25,12 +25,12 @@ function PasswordField({
   existing?: boolean
 }) {
   const [visible, show] = useState(false)
-  const icon = visible ? <EyeOff size={17} /> : <Eye size={17} />
+  const icon = visible ? <EyeOff size={16} /> : <Eye size={16} />
   return (
     <div className="field">
       <label htmlFor={name}>{t(label)}</label>
       <div className="secret-field">
-        <input
+        <Input
           id={name}
           name={name}
           type={visible ? 'text' : 'password'}
@@ -93,7 +93,7 @@ function PasswordForm({
       {mode !== 'change' ? (
         <label className="field">
           {t('X 用户名')}
-          <input
+          <Input
             name="handle"
             autoComplete="username"
             autoCapitalize="none"
@@ -110,13 +110,13 @@ function PasswordForm({
       {mode === 'register' && (
         <label className="field">
           {t('显示名称（选填）')}
-          <input name="name" autoComplete="nickname" maxLength={60} />
+          <Input name="name" autoComplete="nickname" maxLength={60} />
         </label>
       )}
       {mode === 'setup' && (
         <label className="field">
           {t('一次性设置码')}
-          <input
+          <Input
             name="code"
             autoComplete="one-time-code"
             autoCapitalize="none"

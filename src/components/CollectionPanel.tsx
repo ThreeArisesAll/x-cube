@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import { useCollection, feedName, jobTime } from '../collection'
 import { A, notify, integer, t, message, clock, dateKey, useApp, useJob } from '../core'
-import { Box, Button, Tag, Busy } from './ui'
+import { Input, Box, Button, Tag, Busy } from './ui'
 import type { CollectionRun } from '../../shared/collection'
 import { channels, defaultQuery } from '../../shared/collection'
 import { Backfills } from './Backfills'
@@ -311,7 +311,7 @@ export function CollectionPanel() {
             >
               <label className="field">
                 {t('赛道关键词')}
-                <input maxLength={180} required value={query} onChange={(e) => edit(e.target.value)} />
+                <Input maxLength={180} required value={query} onChange={(e) => edit(e.target.value)} />
               </label>
               <label className="line">
                 <input type="checkbox" checked={balanced} onChange={(e) => balance(e.target.checked)} />
@@ -323,7 +323,7 @@ export function CollectionPanel() {
               </small>
               <label className="field">
                 当 SuperGrok 已用额度达到这个百分比时暂停自动采集
-                <input
+                <Input
                   type="number"
                   min={1}
                   max={100}

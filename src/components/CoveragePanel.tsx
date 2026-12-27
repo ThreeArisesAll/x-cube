@@ -2,7 +2,7 @@ import { RankingPool } from './RankingPool'
 import { useEffect, useState, useCallback } from 'react'
 import { Network, Pause, Play, RefreshCw, ChevronRight, ArrowUpRight } from 'lucide-react'
 import { A, integer, md, clock, request, useApp, useJob, t, message } from '../core'
-import { Tag, Box, Button, Busy, Modal } from './ui'
+import { Select, Tag, Box, Button, Busy, Modal } from './ui'
 import type { Coverage, LeaderSnapshot } from '../../shared/coverage'
 import { useCollection } from '../collection'
 import './coverage.css'
@@ -381,7 +381,7 @@ export function CoveragePanel() {
                 <div className="actions">
                   <label>
                     {t('同一时刻的本地对照榜')}{' '}
-                    <select
+                    <Select
                       value={comparison}
                       onChange={(e) => choose(e.target.value as keyof typeof variants)}
                     >
@@ -396,7 +396,7 @@ export function CoveragePanel() {
                             {t(v)}
                           </option>
                         ))}
-                    </select>
+                    </Select>
                   </label>
                   <small>
                     {message(

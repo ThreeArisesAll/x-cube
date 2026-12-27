@@ -1,11 +1,10 @@
-.writing-grid textarea,
+.writing-grid .field-editor,
 .writing-grid .writing-output {
   min-height: 280px;
   line-height: 1.9;
 }
 .rewrite-mode .writer-choice {
   gap: 12px;
-  flex-wrap: wrap;
 }
 @media (max-width: 560px) {
   .rewrite-mode .writer-choice {
@@ -13,7 +12,7 @@
   }
 }
 @media (max-width: 767px) {
-  .writing-grid textarea,
+  .writing-grid .field-editor,
   .writing-grid .writing-output {
     min-height: 175px;
   }

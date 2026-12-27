@@ -5,6 +5,7 @@ import { asSections } from '../../shared/thread'
 import { locked } from '../../shared/delivery'
 import {
   anchored,
+  articleLength,
   articleTitle,
   pendingComments,
   type Anchor,
@@ -12,7 +13,7 @@ import {
   type RevisionPreview,
 } from '../../shared/editorial'
 import { request, useApp, t, useJob } from '../core'
-import { Button, CopyButton, Modal, Tag } from '../components/ui'
+import { Textarea, selectTextareaRange, Button, CopyButton, Modal, Tag } from '../components/ui'
 import { Diff } from '../components/Diff'
 import { WriterSelect } from '../components/WriterSelect'
 import { Images, MediaShelf } from './MediaShelf'
@@ -121,9 +122,7 @@ export function Editorial({ draft, close }: { draft: Draft; close: () => void })
   const jump = (a: Anchor) => {
     const node = inputs.current.get(a.part)
     if (!node || dirty || !anchored(d, a)) return
-    node.focus()
-    node.setSelectionRange(a.start, a.start + a.quote.length)
-    node.scrollIntoView({ block: 'center' })
+    selectTextareaRange(node, a.start, a.start + a.quote.length)
     select(a)
   }
   function startReply(id: string) {
@@ -158,13 +157,14 @@ export function Editorial({ draft, close }: { draft: Draft; close: () => void })
         <div className="between">
           <b>{heading(part)}</b>
           <small className="muted">
-            {value.length} {t('字')}
+            {part !== -1 && fields.title !== undefined ? articleLength(value) : value.length} {t('字')}
           </small>
         </div>
         {preview ? (
           <Diff before={value} after={after ?? value} mode="diff" />
         ) : (
-          <textarea
+          <Textarea
+            variant="editor"
             aria-label={heading(part)}
             value={value}
             rows={part === -1 ? 2 : sections.length > 1 ? 4 : 12}
@@ -406,7 +406,7 @@ export function Editorial({ draft, close }: { draft: Draft; close: () => void })
                       </div>
                     )
                   )}
-                  <textarea
+                  <Textarea
                     ref={composer}
                     aria-label={t(reply ? '回复批注' : '新批注')}
                     value={note}

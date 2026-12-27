@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import {
   ArrowRight,
@@ -9,7 +9,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
-  Search,
 } from 'lucide-react'
 import { A, t, useApp, useGo } from '../core'
 import {
@@ -23,7 +22,7 @@ import {
 } from '../navigation'
 import { useOpenSheets } from '../editorState'
 import { toolSections } from '../tools/catalog'
-import { Modal } from './ui'
+import { Modal, SearchField } from './ui'
 import './section-nav.css'
 
 export function NewDraft() {
@@ -162,8 +161,46 @@ const pages = [
   ['隐私说明', '/privacy'],
 ]
 
+function resultLabel(name: string, term: string, detail?: string) {
+  if (!term) return name
+  const at = name.toLowerCase().indexOf(term)
+  const text = at >= 0 ? name : detail
+  if (!text) return name
+  const index = at >= 0 ? at : text.toLowerCase().indexOf(term)
+  if (index < 0) return name
+  const end = index + term.length
+  const match = <mark>{text.slice(index, end)}</mark>
+  if (at >= 0 && at < 10)
+    return (
+      <>
+        {name.slice(0, at)}
+        {match}
+        {name.slice(end)}
+      </>
+    )
+  const before = Array.from(text.slice(Math.max(0, index - 12), index))
+    .slice(-6)
+    .join('')
+  const after = Array.from(text.slice(end, end + 160))
+    .slice(0, 80)
+    .join('')
+  return (
+    <>
+      {name}
+      <small className="ellipsis">
+        {before.length < index && '…'}
+        {before}
+        {match}
+        {after}
+        {end + after.length < text.length && '…'}
+      </small>
+    </>
+  )
+}
+
 export function QuickSearch({ close }: { close: () => void }) {
   const [query, set] = useState('')
+  const list = useRef<HTMLDivElement>(null)
   const { w } = useApp()
   const sheets = useOpenSheets()
   const term = query.trim().toLowerCase()
@@ -179,11 +216,16 @@ export function QuickSearch({ close }: { close: () => void }) {
       .filter((d) => filter([d.articleTitle, d.derivation?.title, d.brief?.topic, d.text].join(' ')))
       .sort((a, b) => b.updated - a.updated)
       .slice(0, 10)
-      .map((d) => [d.articleTitle || d.derivation?.title || d.text, t(d.status), '/drafts?draft=' + d.id]),
+      .map((d) => [
+        d.articleTitle || d.derivation?.title || d.text,
+        t(d.status),
+        '/drafts?draft=' + d.id,
+        [d.derivation?.title, d.brief?.topic, d.text].join(' ').trim(),
+      ]),
     ...(w.ideas || [])
       .filter((i) => filter(i.title + ' ' + i.notes))
       .slice(0, 10)
-      .map((i) => [i.title, t(i.kind), '/studio?idea=' + i.id]),
+      .map((i) => [i.title, t(i.kind), '/studio?idea=' + i.id, i.notes]),
     ...pages
       .filter(([name, , alias]) =>
         [name, alias].some((label) => label && (matchesPage(label) || matchesPage(t(label)))),
@@ -203,27 +245,26 @@ export function QuickSearch({ close }: { close: () => void }) {
           }
           if (e.key === 'Enter' && e.target instanceof HTMLInputElement) {
             e.preventDefault()
-            e.currentTarget.querySelector('a')?.click()
+            list.current?.querySelector('a')?.click()
           } else move(e)
         }}
       >
-        <label className="quick-input">
-          <Search size={18} />
-          <input
-            type="search"
-            data-initial-focus
-            value={query}
-            aria-label={t('搜索草稿、素材或页面')}
-            placeholder={t('搜索草稿、素材或页面')}
-            onChange={(e) => set(e.target.value)}
-          />
-        </label>
-        <div className="quick-results" key={term}>
-          {results.map(([name, kind, to], i) => (
+        <SearchField
+          data-initial-focus
+          value={query}
+          label="搜索草稿、素材或页面"
+          onFocus={() => list.current?.scrollTo(0, 0)}
+          onChange={(e) => set(e.target.value)}
+        />
+        <div className="quick-results" key={term} ref={list}>
+          {results.map(([name, kind, to, detail], i) => (
             <A key={to + i} to={to} className="line" onClick={close}>
-              <span className="grow ellipsis">{name}</span>
+              <span className="grow ellipsis" title={name}>
+                {resultLabel(name, term, detail)}
+              </span>
               <small>{kind}</small>
-              {i === 0 ? <CornerDownLeft size={16} /> : <ArrowRight size={16} />}
+              <CornerDownLeft className="result-enter" size={16} />
+              <ArrowRight className="result-go" size={16} />
             </A>
           ))}
           {!results.length && (

@@ -35,7 +35,7 @@ import {
   PaintBucket,
 } from 'lucide-react'
 import { A, t, useApp, useTitle, useQuery, notify, useJob } from '../core'
-import { Button, Segments, Modal } from '../components/ui'
+import { Input, Select, Button, Segments, Modal } from '../components/ui'
 import { studioToolsUrl } from './catalog'
 import { templates, colors, ratios, paperSize, newPage, welcome } from './templates'
 import type { PaperData } from './templates'
@@ -273,7 +273,7 @@ export default function TextEditor() {
         <A to={studioToolsUrl} className="tc-logo" title={t('返回创作工具')} aria-label={t('返回创作工具')}>
           <img src="/mark.svg" width={30} height={30} alt="" />
         </A>
-        <input
+        <Input
           aria-label={t('项目名称')}
           maxLength={64}
           value={project.title}
@@ -351,7 +351,7 @@ export default function TextEditor() {
                 </button>
                 <div className="tc-page-role">
                   {t('角色')}
-                  <select
+                  <Select
                     aria-label={'第 ' + (i + 1) + ' 页角色'}
                     value={page.role}
                     onChange={(e) =>
@@ -364,7 +364,7 @@ export default function TextEditor() {
                     <option>封面</option>
                     <option>正文</option>
                     <option>结尾</option>
-                  </select>
+                  </Select>
                   <button
                     aria-label={'上移第 ' + (i + 1) + ' 页'}
                     disabled={!i}
@@ -434,7 +434,7 @@ export default function TextEditor() {
               if ((e.target as Element).closest('button')) e.preventDefault()
             }}
           >
-            <select
+            <Select
               aria-label={t('字体')}
               defaultValue=""
               onChange={(e) => focus()?.setFontFamily(e.target.value).run()}
@@ -445,8 +445,8 @@ export default function TextEditor() {
               {fontNames.map((n) => (
                 <option key={n}>{n}</option>
               ))}
-            </select>
-            <input
+            </Select>
+            <Input
               aria-label={t('字号')}
               type="number"
               value={fontSize}
@@ -489,7 +489,7 @@ export default function TextEditor() {
                 onChange={(e) => focus()?.setHighlight({ color: e.target.value }).run()}
               />
             </label>
-            <select
+            <Select
               aria-label={t('字间距')}
               defaultValue=""
               onChange={(e) =>
@@ -506,8 +506,8 @@ export default function TextEditor() {
                   {x}px
                 </option>
               ))}
-            </select>
-            <select
+            </Select>
+            <Select
               aria-label={t('段落')}
               defaultValue=""
               onChange={(e) => {
@@ -527,7 +527,7 @@ export default function TextEditor() {
               <option value="1">大标题</option>
               <option value="2">副标题</option>
               <option value="3">引题</option>
-            </select>
+            </Select>
             <button aria-label={t('左对齐')} onClick={() => focus()?.setTextAlign('left').run()}>
               <AlignLeft />
             </button>
@@ -670,7 +670,7 @@ export default function TextEditor() {
                 </label>
                 <label className="field">
                   {t('底纹')}
-                  <select
+                  <Select
                     value={p.texture || 'plain'}
                     onChange={(e) => update({ texture: e.target.value })}
                   >
@@ -678,7 +678,7 @@ export default function TextEditor() {
                     <option value="lines">横线</option>
                     <option value="dots">点阵</option>
                     <option value="grid">方格</option>
-                  </select>
+                  </Select>
                 </label>
                 <label className="field">
                   {t('内边距')} {p.padding ?? 30}
@@ -692,14 +692,14 @@ export default function TextEditor() {
                 </label>
                 <label className="field">
                   {t('垂直位置')}
-                  <select
+                  <Select
                     value={p.alignment || 'default'}
                     onChange={(e) => update({ alignment: e.target.value })}
                   >
                     <option value="default">跟随模板</option>
                     <option value="center">居中</option>
                     <option value="bottom">底部</option>
-                  </select>
+                  </Select>
                 </label>
                 <button
                   className="tc-action"

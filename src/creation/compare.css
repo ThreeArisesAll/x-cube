@@ -1,7 +1,7 @@
 .modal.record-dialog {
   max-width: min(96vw, 1110px);
 }
-.version-compare select {
+.version-compare .field-select {
   max-width: min(100%, 340px);
 }
 .version-grid,

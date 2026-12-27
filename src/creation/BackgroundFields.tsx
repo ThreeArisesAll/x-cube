@@ -1,3 +1,4 @@
+import { Select, Textarea } from '../components/ui'
 import { FlaskConical, LockKeyhole } from 'lucide-react'
 import { t, useApp } from '../core'
 import type { Background } from '../../shared/editorial'
@@ -24,8 +25,7 @@ export function BackgroundFields({
           <FlaskConical size={16} />
           {t(inline ? '我的实测' : '给 AI 核对的事实')}
         </span>
-        <textarea
-          className="short-copy"
+        <Textarea
           rows={inline ? 2 : 4}
           disabled={disabled}
           value={value.facts}
@@ -42,7 +42,7 @@ export function BackgroundFields({
         </small>
       </label>
       {!!materials?.length && (
-        <select
+        <Select
           disabled={disabled}
           aria-label={t('追加参考素材')}
           value=""
@@ -60,15 +60,14 @@ export function BackgroundFields({
               {i.title}
             </option>
           ))}
-        </select>
+        </Select>
       )}
       <label className="field">
         <span className="line">
           <LockKeyhole size={16} />
           {t('仅本机备注')}
         </span>
-        <textarea
-          className="short-copy"
+        <Textarea
           rows={inline ? 2 : 3}
           disabled={disabled}
           maxLength={6000}

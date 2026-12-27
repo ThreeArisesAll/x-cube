@@ -2,7 +2,7 @@ import { useWorkspace, useSaveStatus } from '../editorState'
 import { t } from '../core'
 import { useEffect, useRef, useMemo, useState } from 'react'
 import { download, notify, useApp, useJob } from '../core'
-import { Box, Button, CopyButton } from '../components/ui'
+import { Input, Textarea, Box, Button, CopyButton } from '../components/ui'
 import { Controls } from './Writing'
 import { bitmap, savePages, copyHTML } from './export'
 import { themes, markdownHTML, divideArticle } from './markdown'
@@ -139,19 +139,21 @@ export default function Article() {
             }
           >
             <div className="stack">
-              <input
+              <Input
                 placeholder={t('文章标题（可选，若正文已含 # 标题可留空）')}
                 maxLength={180}
                 value={title}
                 onChange={(e) => rename(e.target.value)}
               />
-              <input
+              <Input
                 value={author}
                 maxLength={80}
                 onChange={(e) => sign(e.target.value)}
                 placeholder={t('作者 / 品牌署名（可选）')}
               />
-              <textarea
+              <Textarea
+                variant="editor"
+                aria-label={t('文章正文')}
                 rows={16}
                 maxLength={15000}
                 placeholder={t('在此粘贴你的 Markdown 或长文正文（最多 15,000 字符）…')}

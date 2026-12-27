@@ -30,6 +30,9 @@ export type RevisionUndo = {
 export function articleTitle(d: Draft) {
   return d.derivation?.format === 'X 长文' ? d.derivation.title : d.articleTitle
 }
+export function articleLength(text: string) {
+  return Array.from(text.replace(/\s/g, '')).length
+}
 export function draftBlocks(d: Draft) {
   const blocks = asSections(d).map(({ text }, part) => ({ part, text }))
   const title = articleTitle(d)

@@ -1,0 +1,195 @@
+:root {
+  --control-height: 40px;
+  --control-padding: 14px;
+  --control-font: 14px;
+  --control-line: 20px;
+  --control-stroke: 1px;
+  --textarea-line: 22px;
+}
+.field-control,
+.field-options {
+  color: var(--ink);
+  background: var(--paper);
+  border: var(--control-stroke) solid var(--control);
+  border-radius: var(--btn-rad);
+  font: 500 var(--control-font) / var(--control-line) var(--ui);
+  letter-spacing: normal;
+  text-align: start;
+}
+.field-control {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  height: var(--control-height);
+  min-height: var(--control-height);
+  margin: 0;
+  padding: 0 var(--control-padding);
+  transition:
+    border-color 0.14s,
+    background-color 0.14s,
+    color 0.14s;
+}
+.field-textarea {
+  display: block;
+  height: auto;
+  flex-shrink: 0;
+  overflow: auto;
+  scrollbar-color: var(--control) transparent;
+  scrollbar-width: thin;
+  resize: none;
+}
+.field-textarea[data-autogrow] {
+  field-sizing: content;
+  height: var(--textarea-height, auto);
+}
+.field-control.field-textarea {
+  line-height: var(--textarea-line);
+  padding-block: calc((var(--control-height) - 1lh) / 2 - var(--control-stroke));
+  resize: vertical;
+}
+.field-control.field-textarea:where([data-autogrow]) {
+  min-height: calc(var(--control-height) + (var(--textarea-rows, 1) - 1) * 1lh);
+  max-height: var(--textarea-limit, clamp(220px, 45svh, 400px));
+}
+.field-textarea.field-editor {
+  line-height: 1.7;
+  --textarea-limit: max(360px, 65svh);
+}
+.field-textarea:disabled {
+  resize: none !important;
+}
+.field-textarea[hidden] {
+  display: none;
+}
+.field-control::selection {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.field-select {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 1;
+  cursor: pointer;
+}
+.field-select > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.field-select::after,
+.field-options [aria-selected='true']::after {
+  content: '';
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+.field-select::after {
+  color: var(--muted);
+  transition: transform 0.14s;
+}
+.field-select[aria-expanded='true']::after {
+  color: inherit;
+  transform: rotate(180deg);
+}
+.field-control:is([readonly], [aria-readonly='true']) {
+  background: var(--bg);
+  cursor: default;
+}
+.field-control:enabled:not([readonly], [aria-readonly='true']):hover {
+  border-color: var(--accent-ink);
+}
+.field-control:focus,
+.field-select[aria-expanded='true'] {
+  border-color: var(--focus) !important;
+  background: var(--focus-bg);
+  text-decoration: none;
+}
+.field-control:enabled:is([aria-invalid='true'], [data-invalid], :user-invalid) {
+  border-color: var(--bad) !important;
+  background-color: color-mix(in srgb, var(--bad) 8%, var(--paper));
+}
+.field-control:enabled:is([aria-invalid='true'], [data-invalid], :user-invalid):focus {
+  background: var(--focus-bg);
+}
+.field-control:disabled {
+  color: var(--muted);
+  -webkit-text-fill-color: currentColor;
+  background: var(--faint);
+  border-color: var(--border);
+  opacity: 1;
+  cursor: not-allowed;
+}
+.field-options {
+  position: fixed;
+  inset: auto;
+  z-index: 100;
+  margin: 0;
+  width: max-content;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 5px;
+  padding: 5px;
+  scrollbar-width: thin;
+}
+.field-options [role='option'] {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: calc(var(--control-height) - 4px);
+  padding: 8px calc(var(--control-padding) - 5px);
+  border-radius: var(--inner);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.field-options [aria-selected='true'] {
+  font-weight: 650;
+  color: var(--accent-ink);
+  background: var(--soft);
+}
+.field-options [aria-selected='true']::after {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 4 4L19 6'/%3E%3C/svg%3E");
+}
+.field-options [aria-disabled='true'] {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.field-options [data-active] {
+  color: var(--ink);
+  background: var(--focus-bg);
+}
+@media (max-width: 767px) {
+  :root {
+    --control-padding: 11px;
+    --textarea-line: 24px;
+  }
+  :is(input, textarea).field-control {
+    font-size: 16px;
+  }
+  .field-options [role='option'] {
+    min-height: var(--control-height);
+  }
+}
+@media (forced-colors: active) {
+  .field-options [data-active] {
+    background: Highlight;
+    color: HighlightText;
+  }
+  .field-select::after,
+  .field-options [aria-selected='true']::after {
+    forced-color-adjust: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .field-control,
+  .field-select::after {
+    transition: none;
+  }
+}

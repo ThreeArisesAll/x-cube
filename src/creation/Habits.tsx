@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { BookCheck, Plus, Sparkles } from 'lucide-react'
 import { editHistory, type Habit, type Example } from '../../shared/habits'
 import { A, request, t, useApp, useJob } from '../core'
-import { Box, Button, Tag } from '../components/ui'
+import { Input, Box, Button, Tag } from '../components/ui'
 import { Diff } from '../components/Diff'
 import { WriterSelect } from '../components/WriterSelect'
 
@@ -93,14 +93,14 @@ export function Habits({
                 checked={h.enabled}
                 onChange={(e) => patch(i, { enabled: e.target.checked })}
               />
-              <input
+              <Input
                 className="grow"
                 aria-label={t('改稿习惯') + ' ' + (i + 1)}
                 value={h.rule}
                 maxLength={240}
                 onChange={(e) => patch(i, { rule: e.target.value })}
               />
-              <Button size="sm" tone="ghost" onClick={() => change(value.filter((_, j) => i !== j))}>
+              <Button tone="ghost" onClick={() => change(value.filter((_, j) => i !== j))}>
                 移除
               </Button>
             </div>
@@ -108,7 +108,7 @@ export function Habits({
           </div>
         ))}
         <div className="line">
-          <input
+          <Input
             className="grow"
             maxLength={240}
             value={manual}

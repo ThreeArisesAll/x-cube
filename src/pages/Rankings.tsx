@@ -62,6 +62,8 @@ import {
   HOUR,
 } from '../core'
 import {
+  Input,
+  Select,
   Box,
   Tag,
   Button,
@@ -156,11 +158,9 @@ function RankedPost({
         : metrics[sort as Metric]
   if (!p.handle)
     return (
-      <article className="rank-row box">
-        <div className="line">
-          <Position index={i} />
-          {t('该账号未公开')}
-        </div>
+      <article className="rank-row box rank-private">
+        <Position index={i} />
+        {t('该账号未公开')}
       </article>
     )
   const article = !!gradeArticle
@@ -630,7 +630,7 @@ function Daily() {
           <ChevronLeft />
           <span>{t('上一期')}</span>
         </Button>
-        <input
+        <Input
           aria-label={t('选择日期')}
           type="date"
           value={date}
@@ -652,7 +652,7 @@ function Daily() {
       <div className="between">
         <p className="muted">
           {t('北京时间')} {dateKey(range.from)}
-          {weekly ? ' 至 ' + dateKey(range.to) : ''} ·{' '}
+          {weekly ? ' ' + t('至') + ' ' + dateKey(range.to) : ''} ·{' '}
           {locked?.state === 'missing'
             ? t('采集中断超过 48 小时 · 本期缺失')
             : locked
@@ -661,13 +661,15 @@ function Daily() {
                 md(locked.sealed) +
                 ' ' +
                 clock(locked.sealed) +
-                ' · 数据截至 ' +
+                ' · ' +
+                t('数据截至') +
+                ' ' +
                 md(locked.sourceAt) +
                 ' ' +
                 clock(locked.sourceAt)
               : range.freeze > w.dataAt
                 ? range.to < w.dataAt
-                  ? '待定格 · 次日 08:00 封榜'
+                  ? t('待定格 · 次日 08:00 封榜')
                   : t('实时，定格前排名会变化')
                 : t('历史榜 · 依据本地已记录的样本重建')}
         </p>
@@ -683,7 +685,7 @@ function Daily() {
                 <small className="muted">{x.date}</small>
                 <b>{x.p.handle ? x.p.name : t('该账号未公开')}</b>
                 {x.p.handle && x.first && <Tag>首次夺冠</Tag>}
-                {!x.locked && <small className="muted">重建</small>}
+                {!x.locked && <small className="muted">{t('重建')}</small>}
                 {x.p.handle && (
                   <Tag tone="warn">
                     {board === 'articles'
@@ -927,7 +929,7 @@ export default function Rankings() {
       <header className="rank-head box">
         <PageHeading title={boards[kind][0]} />
         <div className="between board-heading">
-          <select
+          <Select
             className="board-select fit"
             aria-label={t('榜单分类')}
             value={kind}
@@ -938,7 +940,7 @@ export default function Rankings() {
                 {t(label)}
               </option>
             ))}
-          </select>
+          </Select>
           <Fresh label={t('数据截至')} />
         </div>
         {(daily ||
@@ -1037,7 +1039,7 @@ export default function Rankings() {
                 <>
                   <section className="box sort-box">
                     <div className="rank-quick between">
-                      <input
+                      <Input
                         aria-label={t('筛选关键词')}
                         type="search"
                         placeholder={t('搜索账号、正文或标题…')}
@@ -1045,7 +1047,7 @@ export default function Rankings() {
                         onChange={(e) => patch({ q: e.target.value }, true)}
                       />
                       <div className="actions">
-                        <select
+                        <Select
                           className="fit"
                           aria-label={t('排序指标')}
                           value={sort}
@@ -1056,7 +1058,7 @@ export default function Rankings() {
                               {t(n)}
                             </option>
                           ))}
-                        </select>
+                        </Select>
                         <Segments
                           label={t('显示方式')}
                           value={view}
@@ -1098,7 +1100,7 @@ export default function Rankings() {
                         {poolOptions}
                         <div className="actions">
                           {article ? (
-                            <select
+                            <Select
                               aria-label={t('行动分组')}
                               className="fit"
                               value={action}
@@ -1115,9 +1117,9 @@ export default function Rankings() {
                                   {t(k)}
                                 </option>
                               ))}
-                            </select>
+                            </Select>
                           ) : (
-                            <select
+                            <Select
                               aria-label={t('内容分类')}
                               className="fit"
                               value={q.get('channel') || 'all'}
@@ -1128,7 +1130,7 @@ export default function Rankings() {
                                   {t(v)}
                                 </option>
                               ))}
-                            </select>
+                            </Select>
                           )}
                           <A
                             className="link small"
@@ -1148,12 +1150,12 @@ export default function Rankings() {
                             }}
                           >
                             {offset > 0 && (
-                              <Button size="sm" type="button" onClick={() => jump(1)}>
+                              <Button type="button" onClick={() => jump(1)}>
                                 {t('回到榜首')}
                               </Button>
                             )}
                             <span className="muted small">{t('从第')}</span>
-                            <input
+                            <Input
                               name="rank"
                               type="number"
                               className="fit"
@@ -1164,9 +1166,7 @@ export default function Rankings() {
                               required
                             />
                             <span className="muted small">{t('名开始')}</span>
-                            <Button size="sm" type="submit">
-                              {t('跳转')}
-                            </Button>
+                            <Button type="submit">{t('跳转')}</Button>
                           </form>
                         )}
                       </div>

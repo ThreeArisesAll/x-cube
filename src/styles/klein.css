@@ -97,14 +97,14 @@
 }
 :root[data-theme^='klein'] .profile-button .avatar {
   background: #112963;
-  color: var(--ink);
+  color: var(--accent-ink);
 }
 :root[data-theme^='klein'] :is(.btn.primary, .tc-export) {
   --accent: var(--flame);
   --accent-text: var(--flame-text);
   --accent-hover: var(--flame-hover);
 }
-:root[data-theme^='klein'] :is(button, a, summary):focus-visible {
+:root[data-theme^='klein'] :is(button, a, summary):not(.field-select):focus-visible {
   --focus-bg: var(--focus);
   --ink: var(--paper);
   --muted: var(--paper);
@@ -117,7 +117,7 @@
   --frost: rgb(12 17 32 / 65%);
 }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  @media not ((prefers-reduced-transparency: reduce) or (update: slow)) {
+  @media not ((prefers-reduced-transparency: reduce) or (update: slow) or (forced-colors: active)) {
     :root[data-theme='klein-night'][data-surface='glass'] .write-layout > .manuscript[data-focus='false'] {
       background: linear-gradient(var(--glass), var(--paper) 68px);
       border-color: var(--rim);
@@ -125,8 +125,8 @@
     :root[data-theme='klein-night'][data-surface='glass']
       .write-layout
       > .manuscript[data-focus='false']
-      .sheet-head {
-      border-radius: var(--rad) var(--rad) 0 0;
+      .sheet-toolbar {
+      background: transparent;
       -webkit-backdrop-filter: blur(18px) saturate(125%);
       backdrop-filter: blur(18px) saturate(125%);
     }

@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Undo2 } from 'lucide-react'
+import { articleLength } from '../../shared/editorial'
 import { A, t } from '../core'
-import { Button, Segments, Tag } from '../components/ui'
+import { Select, Button, Segments, Tag } from '../components/ui'
 import { Diff } from '../components/Diff'
 import { alignParagraphs } from './compare'
 import './compare.css'
@@ -36,7 +37,7 @@ export function VersionCompare({ text, title, versions, restore }: CompareProps)
   return (
     <section className="version-compare stack" aria-label={t('版本比较')}>
       <div className="between">
-        <select
+        <Select
           className="fit"
           aria-label={t('对照版本')}
           value={index}
@@ -47,7 +48,7 @@ export function VersionCompare({ text, title, versions, restore }: CompareProps)
               {v.label}
             </option>
           ))}
-        </select>
+        </Select>
         <Segments
           label={t('比较方式')}
           value={mode}
@@ -64,7 +65,7 @@ export function VersionCompare({ text, title, versions, restore }: CompareProps)
           <div className="between">
             <Tag tone="good">{t('当前稿 · 新增')}</Tag>
             <small>
-              {text.length} {t('字')}
+              {title !== undefined ? articleLength(text) : text.length} {t('字')}
             </small>
           </div>
           {(old.title !== undefined || title !== undefined) && (

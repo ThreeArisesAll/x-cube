@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { A, md, useApp, useJob, t, message } from '../core'
 import { useCollection } from '../collection'
-import { Button } from './ui'
+import { Select, Button } from './ui'
 
 export function Backfills({ note }: { note: string }) {
   const { w } = useApp(),
@@ -30,7 +30,7 @@ export function Backfills({ note }: { note: string }) {
             </Button>
           ) : (
             <div className="actions">
-              <select
+              <Select
                 className="fit"
                 aria-label="回补天数"
                 value={days}
@@ -41,9 +41,8 @@ export function Backfills({ note }: { note: string }) {
                     {d} 天
                   </option>
                 ))}
-              </select>
+              </Select>
               <Button
-                size="sm"
                 disabled={busy || !enabled || !!note}
                 onClick={() => run(() => control('backfill', { days: +days }))}
               >
@@ -92,7 +91,7 @@ export function Backfills({ note }: { note: string }) {
             </Button>
           ) : (
             <div className="actions">
-              <select
+              <Select
                 aria-label="回补作者数"
                 className="fit"
                 value={count}
@@ -103,9 +102,8 @@ export function Backfills({ note }: { note: string }) {
                     {n} 人
                   </option>
                 ))}
-              </select>
+              </Select>
               <Button
-                size="sm"
                 disabled={busy || !enabled || !!note || running?.kind === 'history'}
                 onClick={() => run(() => control('baselines', { count: +count }))}
               >
@@ -161,7 +159,7 @@ export function Backfills({ note }: { note: string }) {
             </Button>
           ) : (
             <div className="actions">
-              <select
+              <Select
                 aria-label="回补哪个账号"
                 className="fit"
                 value={account}
@@ -172,8 +170,8 @@ export function Backfills({ note }: { note: string }) {
                     @{h}
                   </option>
                 ))}
-              </select>
-              <select
+              </Select>
+              <Select
                 aria-label="回补账号天数"
                 className="fit"
                 value={span}
@@ -184,9 +182,8 @@ export function Backfills({ note }: { note: string }) {
                     {d} 天
                   </option>
                 ))}
-              </select>
+              </Select>
               <Button
-                size="sm"
                 disabled={busy || !enabled || !!note}
                 onClick={() => run(() => control('timeline', { handle: account, days: +span }))}
               >

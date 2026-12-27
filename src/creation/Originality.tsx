@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import { t, useApp, request, useJob } from '../core'
-import { Button, Tag } from '../components/ui'
+import { Textarea, Button, Tag } from '../components/ui'
 import type { reviewOriginality } from '../../shared/originality'
 import { goals } from '../../shared/creator'
 import type { Draft } from '../../shared/types'
@@ -110,7 +110,9 @@ export function Originality({ draft: d, close }: { draft: Draft; close: () => vo
       {high && (d.parts?.length || 0) <= 1 && (
         <div className="stack-xs">
           <p className="warn">{t('重合较多。可只用自己的观点和实测重新起草。')}</p>
-          <textarea
+          <Textarea
+            rows={3}
+            aria-label={t('补一条自己的实测或观点')}
             value={point}
             onChange={(e) => note(e.target.value)}
             placeholder={t('输入可独立核实的事实或个人观点')}

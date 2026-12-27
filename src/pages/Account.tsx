@@ -41,7 +41,20 @@ import { same } from '../../shared/types'
 import type { Post, Visibility } from '../../shared/types'
 import { diagnostics, groups } from '../../shared/health'
 import { patternStats, personalDistribution } from '../../shared/radar'
-import { Header, Fresh, Box, Tag, Next, Segments, Button, Modal, Help, Meter } from '../components/ui'
+import {
+  Select,
+  Textarea,
+  Header,
+  Fresh,
+  Box,
+  Tag,
+  Next,
+  Segments,
+  Button,
+  Modal,
+  Help,
+  Meter,
+} from '../components/ui'
 import { PostProgress, MiniPost } from '../components/Post'
 import { Trend } from '../components/Trends'
 import { Report, Lookup } from '../components/AI'
@@ -173,9 +186,9 @@ function Overview() {
               <A to="/account?tab=trend">
                 <small>{t('粉丝')}</small>
                 <strong>{integer(state?.followers)}</strong>
-                <small>
-                  <span className={delta && delta < 0 ? 'bad' : 'good'}>{sign(delta)}</span>　
-                  {t('近 24 小时')}
+                <small className="line wrap">
+                  <span className={delta && delta < 0 ? 'bad' : 'good'}>{sign(delta)}</span>
+                  <span>{t('近 24 小时')}</span>
                 </small>
                 {state && (
                   <div className="spark">
@@ -233,9 +246,9 @@ function Overview() {
                 [
                   '粉丝变化',
                   sign(person && change(person, at, 7 * DAY)),
-                  '上周 ' + sign(person && change(person, at - 7 * DAY, 7 * DAY)),
+                  t('上周') + ' ' + sign(person && change(person, at - 7 * DAY, 7 * DAY)),
                 ],
-                ['发帖数', week.length + ' 条', '上周 ' + before.length + ' 条'],
+                ['发帖数', week.length + ' ' + t('条'), t('上周') + ' ' + before.length + ' ' + t('条')],
                 [
                   '中位倍数',
                   recentPerf == null ? '—' : times(recentPerf) + ' ' + t('倍'),
@@ -463,7 +476,8 @@ function Positioning() {
     <div className="stack-lg">
       <Box title={t('定位')} icon={Compass}>
         <div className="stack">
-          <textarea
+          <Textarea
+            rows={3}
             aria-label={t('账号定位')}
             value={bio}
             maxLength={500}
@@ -491,7 +505,7 @@ function Positioning() {
           </div>
           <div className="actions">
             <label>{t('你的领域')}</label>
-            <select
+            <Select
               aria-label={t('你的领域')}
               className="fit"
               value={field}
@@ -514,7 +528,7 @@ function Positioning() {
                   {t(s)}
                 </option>
               ))}
-            </select>
+            </Select>
             <Button tone="primary" onClick={() => act('profile', { field, bio }, '已保存定位')}>
               {t('保存')}
             </Button>
@@ -713,7 +727,7 @@ function Health() {
                   >
                     {t(name)} ↗
                   </a>
-                  <select
+                  <Select
                     aria-label={name}
                     className="fit"
                     value={checks[name] || '无法判断'}
@@ -724,10 +738,12 @@ function Health() {
                         {t(x)}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
               ))}
-            <textarea
+            <Textarea
+              rows={3}
+              aria-label={t('备注')}
               placeholder={t('记录检查时间、异常表现或证据链接')}
               value={note}
               onChange={(e) => edit(e.target.value)}

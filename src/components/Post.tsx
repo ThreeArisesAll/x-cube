@@ -33,7 +33,7 @@ import {
   request,
   useJob,
 } from '../core'
-import { Avatar, Button, CopyButton, Expand, Modal, Tag } from './ui'
+import { Textarea, Avatar, Button, CopyButton, Expand, Modal, Tag } from './ui'
 export function Stats({ post: p, views = false }: { post: Post; views?: boolean }) {
   return (
     <div className="stats line small muted nums">
@@ -130,7 +130,9 @@ export function Comment({ p, close }: { p: Post; close: () => void }) {
             {v}
           </button>
         ))}
-        <textarea
+        <Textarea
+          rows={3}
+          aria-label={t('写评论')}
           value={text}
           onChange={(e) => set(e.target.value)}
           placeholder={t('写下你的补充、问题或不同看法…')}

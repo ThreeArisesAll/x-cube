@@ -18,7 +18,6 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
-  position: relative;
   padding: 16px 0;
   justify-content: center;
 }
@@ -36,16 +35,24 @@
 }
 .numbers > a small {
   color: var(--muted);
-  display: block;
 }
-.numbers > .link:first-child small {
-  max-width: 65%;
+.numbers > a small.line {
+  gap: 2px 6px;
 }
-.spark {
-  position: absolute;
-  right: 0;
-  top: 28px;
-  width: 42%;
+@media (min-width: 981px) {
+  .numbers > a:has(.spark) {
+    display: grid;
+    grid-template-columns: minmax(min-content, 1fr) minmax(0, 42%);
+    align-content: center;
+    column-gap: 12px;
+  }
+  .numbers .spark {
+    grid-area: 1 / 2 / 4;
+    align-self: center;
+  }
+  .numbers > a:has(.spark) strong {
+    white-space: nowrap;
+  }
 }
 .daily-values summary {
   color: var(--accent);
@@ -64,6 +71,9 @@
   }
   .numbers > a:nth-child(2) {
     border-top: none;
+  }
+  .numbers > a {
+    justify-content: flex-start;
   }
   .spark {
     display: none;
@@ -118,13 +128,6 @@
   }
   .numbers > a strong {
     font-size: 19px;
-  }
-  .spark {
-    visibility: hidden;
-    pointer-events: none;
-  }
-  .numbers > a small {
-    max-width: 100% !important;
   }
   .measures {
     gap: 8px;

@@ -23,7 +23,7 @@ const languages = [
 ]
 languages.forEach((name) => $('#language').add(new Option(name, name)))
 const statusText = $('[role=status]')
-const button = $('form button')
+const button = $('button[type=submit]')
 function display(info, provider) {
   const permission =
     info.right === 'write'
@@ -40,12 +40,17 @@ async function check(key) {
   return reply.data
 }
 button.disabled = true
+const controls = import('./fields.js').then(({ mountSelect }) => [
+  mountSelect($('#provider')),
+  mountSelect($('#language')),
+])
 chrome.storage.local
   .get(['key', 'language', 'skip', 'provider'])
   .then(async (v) => {
     $('#language').value = v.language || languages[0]
     $('#skip').checked = v.skip !== false
     $('#provider').value = v.provider === 'codex' ? 'codex' : 'grok'
+    for (const control of await controls) control.refresh()
     if (v.key) {
       $('#key').placeholder = '已保存，留空保留当前密钥'
       statusText.textContent = '正在核对连接…'

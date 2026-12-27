@@ -12,15 +12,9 @@
   overflow-y: auto;
   padding: 1px 6px 10px 1px;
 }
-.editorial-grid textarea {
+.editorial-grid .field-textarea {
   line-height: 1.7;
-}
-.editorial-grid textarea[rows='2'] {
-  min-height: 0;
-}
-.editorial-grid textarea::selection {
-  background: var(--accent);
-  color: var(--accent-text);
+  max-height: none;
 }
 .editorial-quote {
   text-align: left;
@@ -47,8 +41,5 @@
     max-height: none;
     padding-right: 1px;
     overflow: visible;
-  }
-  .editorial-grid textarea[rows='12'] {
-    height: 200px;
   }
 }

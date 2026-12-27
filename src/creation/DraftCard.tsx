@@ -2,11 +2,22 @@ import { ReadPublication } from './ReadPublication'
 import { locked } from '../../shared/delivery'
 import { DeliveryPanel } from './DeliveryPanel'
 import { useEffect, useState } from 'react'
-import { PenLine, ExternalLink, Trash2, Clock3, History, CalendarDays, ShieldCheck } from 'lucide-react'
+import {
+  PenLine,
+  ExternalLink,
+  Trash2,
+  Clock3,
+  History,
+  CalendarDays,
+  ShieldCheck,
+  MessageSquarePlus,
+  Link2,
+  ChevronDown,
+} from 'lucide-react'
 import type { Draft } from '../../shared/types'
 import { authorOf, goals, publishedPost } from '../../shared/creator'
 import { A, useApp, useQuery, t, relative, intent, useJob, request } from '../core'
-import { Button, Tag, CopyButton, Modal } from '../components/ui'
+import { Input, Button, Tag, CopyButton, Modal } from '../components/ui'
 import { Stats } from '../components/Post'
 import { Report } from '../components/AI'
 import { ThreadEditor } from './ThreadEditor'
@@ -18,7 +29,7 @@ import { TimeForm } from './Planner'
 import { Manuscript } from './Manuscript'
 import { CreationRecord } from './Record'
 import { Editorial } from './Editorial'
-import { articleTitle } from '../../shared/editorial'
+import { articleLength, articleTitle } from '../../shared/editorial'
 export function DraftCard({ draft: d }: { draft: Draft }) {
   const [active, open] = useState(false)
   return (
@@ -70,23 +81,25 @@ function DraftBody({ draft: d, annotate }: { draft: Draft; annotate: () => void 
     })
   return (
     <article className="draft-card stack-sm" id={'draft-' + d.id}>
-      <div className="between">
-        <div className="line">
+      <div className="between draft-meta">
+        <div className="line wrap">
           <Tag tone={posted ? 'good' : d.status === '归档' ? 'plain' : ''}>{d.status}</Tag>
           <b>{t(d.mode)}</b>
           {d.brief && <Tag>{goals[d.brief.goal]}</Tag>}
           {d.selected && <Tag tone="good">已选</Tag>}
-          <span className="subtle small">{relative(d.updated)}</span>
         </div>
-        {(!story || d.mode !== 'X 长文') && (
-          <span className="small muted">
-            {story
-              ? t('X 长文')
-              : thread
-                ? d.parts!.length + ' ' + t('条串推')
-                : postLength(text) + ' / 280'}
-          </span>
-        )}
+        <div className="line small muted nums">
+          {(!story || d.mode !== 'X 长文') && (
+            <span>
+              {story
+                ? t('X 长文')
+                : thread
+                  ? d.parts!.length + ' ' + t('条串推')
+                  : postLength(text) + ' / 280'}
+            </span>
+          )}
+          <time dateTime={new Date(d.updated).toISOString()}>{relative(d.updated)}</time>
+        </div>
       </div>
       {story && mode !== 'edit' && <h3>{title}</h3>}
       {mode === 'edit' ? (
@@ -115,9 +128,16 @@ function DraftBody({ draft: d, annotate }: { draft: Draft; annotate: () => void 
           }
         />
       ) : story && text.length > 500 ? (
-        <details>
-          <summary className="accent">
-            {t('展开长文')} · {text.length} {t('字')}
+        <details className="draft-article">
+          <summary className="stack-xs">
+            <span className="clamp" aria-hidden="true">
+              {text.slice(0, 240).replace(/^#{1,6}\s+/gm, '')}
+            </span>
+            <span className="line link small">
+              <ChevronDown size={15} />
+              <span className="expand-label">{t('展开长文')}</span>
+              <span className="collapse-label">{t('收起')}</span>· {articleLength(text)} {t('字')}
+            </span>
           </summary>
           <p className="pre mt">{text}</p>
         </details>
@@ -185,7 +205,7 @@ function DraftBody({ draft: d, annotate }: { draft: Draft; annotate: () => void 
       {d.parts?.[0]?.video && <PreviewVideo id={d.parts[0].video} />}
       <DeliveryPanel draft={d} />
       {!frozen && mode !== 'edit' && (
-        <div className="actions">
+        <div className="actions draft-actions">
           {!thread && (
             <Button tone="light" size="sm" onClick={() => open('edit')}>
               <PenLine />
@@ -199,6 +219,7 @@ function DraftBody({ draft: d, annotate }: { draft: Draft; annotate: () => void 
 
           {d.status === '草稿' && (
             <Button size="sm" onClick={annotate}>
+              <MessageSquarePlus />
               {t('批注改稿')}
               {count ? ' · ' + count : ''}
             </Button>
@@ -226,6 +247,7 @@ function DraftBody({ draft: d, annotate }: { draft: Draft; annotate: () => void 
             </a>
           )}
           <Button size="sm" onClick={() => open('publish')}>
+            <Link2 />
             {posted ? t('修改链接') : t('标记已发布')}
           </Button>
           <Button
@@ -235,6 +257,7 @@ function DraftBody({ draft: d, annotate }: { draft: Draft; annotate: () => void 
             onClick={() => open(mode === 'more' ? '' : 'more')}
           >
             {t(mode === 'more' ? '收起' : '更多')}
+            <ChevronDown />
           </Button>
         </div>
       )}
@@ -277,7 +300,7 @@ function DraftBody({ draft: d, annotate }: { draft: Draft; annotate: () => void 
         <Modal title={t('发前检查')} close={() => open('')}>
           <div className="stack">
             <p>
-              {text.length} {t('字，')}
+              {story ? articleLength(text) : text.length} {t('字，')}
               {text.split('\n').length} {t('行，')}
               {(text.match(/https?:\/\//g) || []).length} {t('个链接')}
             </p>
@@ -322,7 +345,7 @@ function DraftBody({ draft: d, annotate }: { draft: Draft; annotate: () => void 
             {!posted && <PublishedMatches id={d.id} url={url} />}
             <label className="field">
               {t('粘贴已发布的 X 帖子链接')}
-              <input
+              <Input
                 type="url"
                 required
                 value={link}

@@ -42,6 +42,7 @@
   scroll-margin-top: 90px;
 }
 .radar-h b {
+  flex: none;
   font-size: 22px;
   color: var(--info);
 }
@@ -166,6 +167,13 @@
 
 .radar-block .radar-h h2 {
   font: 750 1.42rem var(--book);
+  text-wrap: balance;
+}
+.radar-block > .fold > summary {
+  flex-wrap: nowrap;
+}
+.radar-axes .box-head:only-child {
+  border-bottom: 0;
 }
 .radar-nav a {
   border-radius: var(--btn-rad);
@@ -200,5 +208,12 @@
   }
   .radar-axes.cols-4 {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 449px) {
+  #topics:lang(en) .segments:has(> button:nth-child(4)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
   }
 }

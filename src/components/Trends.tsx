@@ -24,12 +24,14 @@ export function Trend({
   bar?: boolean
   mini?: boolean
 }) {
-  if (!rows.length) return <div className="small muted">{t('暂时没有可绘制的快照。')}</div>
+  if (!rows.some((row) => row.value != null))
+    return <div className="small muted">{t('暂时没有可绘制的快照。')}</div>
   const Chart = bar ? BarChart : LineChart
   return (
-    <div role="group" aria-label={label} style={{ height, width: '100%', minWidth: 0 }}>
+    <div style={{ height, width: '100%', minWidth: 0 }}>
       <ResponsiveContainer width="100%" height={height} minWidth={1} minHeight={1}>
         <Chart
+          aria-label={label}
           data={rows}
           margin={
             mini ? { left: 2, top: 4, right: 2, bottom: 2 } : { left: 0, right: 22, top: 12, bottom: 4 }

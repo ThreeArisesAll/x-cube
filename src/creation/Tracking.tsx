@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react'
 import { attributed } from '../../shared/attribution'
 import { Activity, ArrowUpRight, FileSpreadsheet } from 'lucide-react'
 import { useApp, useQuery, t, fmt, useJob, A } from '../core'
-import { Box, Button, Tag, Meter } from '../components/ui'
+import { Input, Select, Textarea, Box, Button, Tag, Meter } from '../components/ui'
 import { dateKey, type Post, type Draft } from '../../shared/types'
 import { authorOf } from '../../shared/creator'
 import {
@@ -142,7 +142,7 @@ export function TrackingPanel() {
       icon={Activity}
       sub={'@' + author + ' · ' + posts.length + ' ' + t('篇原创及引用，按发布时间统计')}
       extra={
-        <select
+        <Select
           aria-label={t('追踪周期')}
           value={days}
           onChange={(e) => {
@@ -155,7 +155,7 @@ export function TrackingPanel() {
               {t('近')} {d} {t('天')}
             </option>
           ))}
-        </select>
+        </Select>
       }
     >
       <div className="stack">
@@ -193,7 +193,7 @@ export function TrackingPanel() {
             <p className="muted small">
               {t('比较首段与草稿，确认后沿用原选题和版本。直接在 X 发布的作品可独立登记。')}
             </p>
-            <input
+            <Input
               type="search"
               placeholder={t('搜索正文或帖子编号')}
               value={filter}
@@ -233,7 +233,9 @@ export function TrackingPanel() {
                 e.target.value = ''
               }}
             />
-            <textarea
+            <Textarea
+              autoGrow={false}
+              aria-label={t('导入 X 个人分析')}
               rows={3}
               value={csv}
               onChange={(e) => edit(e.target.value)}
@@ -325,7 +327,7 @@ export function ThreadReport({ draft: d }: { draft: Draft }) {
       })}
       <label className="field">
         {t('首条之后的原帖链接，按顺序每行一条')}
-        <textarea rows={2} value={text} onChange={(e) => set(e.target.value)} />
+        <Textarea rows={2} value={text} onChange={(e) => set(e.target.value)} />
       </label>
       <Button
         size="sm"

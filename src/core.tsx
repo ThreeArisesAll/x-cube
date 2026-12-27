@@ -46,9 +46,11 @@ export function notify(s: string) {
   window.dispatchEvent(new CustomEvent('notice', { detail: t(s) }))
 }
 export function Notices() {
+  const { pathname } = useLocation()
   const [msg, set] = useState(''),
     timer = useRef(0)
   useEffect(() => {
+    set('')
     const show = (e: Event) => {
       set((e as CustomEvent).detail)
       clearTimeout(timer.current)
@@ -59,7 +61,7 @@ export function Notices() {
       window.removeEventListener('notice', show)
       clearTimeout(timer.current)
     }
-  }, [])
+  }, [pathname])
   return (
     <div className="notices" role="status" aria-live="polite">
       {msg && <button onClick={() => set('')}>{msg}</button>}

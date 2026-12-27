@@ -8,7 +8,7 @@ import { performanceReview, nextExperiment, scorecard } from '../../shared/feedb
 import { authorOf, goalFor, goals } from '../../shared/creator'
 import { clock, fmt, useApp, useQuery, A, t, request, useJob } from '../core'
 import { dateKey, type Draft } from '../../shared/types'
-import { Box, Button, Tag, Segments } from '../components/ui'
+import { Input, Select, Textarea, Box, Button, Tag, Segments } from '../components/ui'
 import { Diff } from '../components/Diff'
 const stamp = (at: number) => dateKey(at) + ' ' + clock(at)
 const fixed = (n: number) => Number(n.toFixed(2)).toLocaleString()
@@ -156,7 +156,7 @@ function SingleReview({ d }: { d: Draft }) {
         {goal === 'leads' && (
           <label className="field">
             {t('实际咨询数（手动记录，未知留空）')}
-            <input
+            <Input
               type="number"
               step="1"
               min="0"
@@ -169,7 +169,8 @@ function SingleReview({ d }: { d: Draft }) {
         <div className="cols-2">
           <label className="field">
             {t('本次观察')}
-            <textarea
+            <Textarea
+              rows={3}
               value={note}
               maxLength={2000}
               placeholder={t('结合实际反馈，哪些假设得到支持？哪些还要再试？')}
@@ -178,7 +179,8 @@ function SingleReview({ d }: { d: Draft }) {
           </label>
           <label className="field">
             {t('下次要验证的写法（选填）')}
-            <textarea
+            <Textarea
+              rows={3}
               value={lesson}
               maxLength={500}
               placeholder={t('保存后可在相同目标的起草页选用，不会覆盖个人规则。')}
@@ -250,14 +252,14 @@ export function Review() {
         <div className="stack-sm">
           <label className="field">
             {t('已登记作品')}
-            <select value={focus.id} onChange={(e) => patch({ draft: e.target.value, goal: null })}>
+            <Select value={focus.id} onChange={(e) => patch({ draft: e.target.value, goal: null })}>
               {rows.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.review ? '✓ ' : ''}
                   {d.brief?.topic || ''} {d.text.slice(0, 52)}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <SingleReview key={focus.id + ':' + focus.updated} d={focus} />
         </div>
@@ -285,7 +287,7 @@ export function Review() {
                 <Tag>@{author}</Tag>
                 {t('可用样本')} {report.measured} / {report.eligible}
               </div>
-              <select
+              <Select
                 className="dim-select"
                 aria-label={t('对比维度')}
                 value={axis}
@@ -296,7 +298,7 @@ export function Review() {
                     {t(s || '所有维度')}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
             {!entries.length ? (
               <p className="muted">{t('没有满足条件的比较组。每组和对照组至少各需 3 条有效读数。')}</p>

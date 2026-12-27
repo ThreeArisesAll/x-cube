@@ -1,11 +1,24 @@
 import { createContext, useContext, useState, useEffect, useLayoutEffect, useRef } from 'react'
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
 import { feedName, jobTime, useCollection } from '../collection'
 import { useLocation } from 'react-router-dom'
 import { createPortal } from 'react-dom'
-import { ArrowRight, ChevronDown, Copy, Info, LoaderCircle, Clock, Check, X, RefreshCw } from 'lucide-react'
+import {
+  ArrowRight,
+  ChevronDown,
+  Copy,
+  Info,
+  LoaderCircle,
+  Clock,
+  Check,
+  X,
+  RefreshCw,
+  Search,
+} from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { A, Notices, notify, clock, copy, useTitle, t, md, useApp } from '../core'
+import { Input } from './Fields'
+export { Input, Select, Textarea, selectTextareaRange } from './Fields'
 export function Button({
   children,
   tone = '',
@@ -18,12 +31,25 @@ export function Button({
     <button
       type="button"
       {...props}
+      aria-busy={busy || props['aria-busy']}
       disabled={busy || props.disabled}
       className={['btn', tone, size, className].join(' ')}
     >
       {busy && <LoaderCircle className="spin" />}
       {typeof children === 'string' ? t(children) : children}
     </button>
+  )
+}
+export function SearchField({
+  label,
+  placeholder = label,
+  ...props
+}: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
+  return (
+    <label className="search-field">
+      <Search size={16} />
+      <Input {...props} type="search" aria-label={t(label)} placeholder={t(placeholder)} />
+    </label>
   )
 }
 export function Next({ to, children }: { to: string; children: ReactNode }) {
@@ -298,18 +324,26 @@ export function Segments<T extends string>({
   value,
   onChange,
   label,
+  disabled,
   style = '',
 }: {
   items: Record<T, string>
   value: string
   onChange: (k: T) => void
   label?: string
+  disabled?: boolean
   style?: string
 }) {
   return (
     <div className={'segments ' + style} role="group" aria-label={label}>
       {(Object.keys(items) as T[]).map((key) => (
-        <button type="button" key={key} aria-pressed={key === value} onClick={() => onChange(key)}>
+        <button
+          type="button"
+          key={key}
+          disabled={disabled}
+          aria-pressed={key === value}
+          onClick={() => onChange(key)}
+        >
           {t(items[key])}
         </button>
       ))}
@@ -333,12 +367,14 @@ export function Help({ children, label = '怎么算的' }: { children: ReactNode
 }
 export function Modal({
   title,
+  extra,
   close,
   children,
   wide = false,
   className = '',
 }: {
   title: string
+  extra?: ReactNode
   close: () => void
   children: ReactNode
   wide?: boolean
@@ -360,6 +396,7 @@ export function Modal({
       ref={ref}
       onCancel={(e) => {
         e.preventDefault()
+        e.stopPropagation()
         close()
       }}
       onClick={(e) => {
@@ -369,13 +406,14 @@ export function Modal({
       <div className="modal-inner">
         <header className="between">
           <h2>{t(title)}</h2>
+          {extra}
           <button className="icon" aria-label={t('关闭')} onClick={close}>
             <X size={18} />
           </button>
         </header>
         {children}
-        <Notices />
       </div>
+      <Notices />
     </dialog>,
     document.body,
   )

@@ -1,79 +1,97 @@
-import { useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { ArrowUpRight, Plus, Quote, ShieldCheck, MessageSquarePlus } from 'lucide-react'
 import type { Draft } from '../../shared/types'
 import { locked } from '../../shared/delivery'
 import { articleTitle } from '../../shared/editorial'
 import { A, lang, t, useApp } from '../core'
-import { Button, Modal, Segments } from '../components/ui'
+import { Select, Button, Expand, Modal, Segments } from '../components/ui'
+import { IdeaForm } from './IdeaForm'
 import { VersionCompare } from './VersionCompare'
+
+export type ReferenceTab = 'source' | 'comments' | 'brief'
 
 export function ReferencePanel({
   children,
   options,
+  tab,
+  show,
   append,
   choice,
   pick,
   saved,
   annotate,
-  drawer = false,
+  close,
 }: {
   children: ReactNode
   options: ReactNode
+  tab: ReferenceTab
+  show: (tab: ReferenceTab) => void
   append: (s: string) => void
   choice: string
   pick: (id: string) => void
   saved?: Draft
   annotate: () => void
-  drawer?: boolean
+  close?: () => void
 }) {
-  const [tab, show] = useState('source')
+  const [adding, add] = useState(false)
+  const sourceId = useId()
   const { w } = useApp()
   const items = w.ideas || []
   const selected = items.find((i) => i.id === choice)
   const quote = selected && (selected.evidence?.quote || selected.notes || selected.title)
-  return (
+  const library = (
+    <A to="/studio?tab=ideas#library" className="line link small">
+      {t('创作库')} <ArrowUpRight size={16} />
+    </A>
+  )
+  const panel = (
     <div className="stack desk-references">
-      <div className="between">
-        {!drawer && <h2>{t('写作参考')}</h2>}
-        <A to="/studio?tab=ideas#library" className="line link small">
-          {t('创作库')} <ArrowUpRight size={16} />
-        </A>
-      </div>
+      {!close && (
+        <div className="between">
+          <h2>{t('写作参考')}</h2>
+          {library}
+        </div>
+      )}
       <Segments
         label={t('写作参考')}
         value={tab}
         onChange={show}
         items={{ source: '素材', comments: '批注', brief: '写作要求' }}
       />
-      <div hidden={tab !== 'source'}>
+      <div className="reference-tab" hidden={tab !== 'source'}>
         <div className="stack">
           <div className="source-picker stack-sm">
-            <label className="field">
-              <span className="line">
+            <div className="between source-heading">
+              <label className="line" htmlFor={items.length ? sourceId : undefined}>
                 <Quote size={16} />
                 {t('原始素材')}
-              </span>
-              {items.length ? (
-                <select value={choice} onChange={(e) => pick(e.target.value)}>
-                  <option value="">{t('选择选题或素材')}</option>
-                  {items.map((i) => (
-                    <option value={i.id} key={i.id}>
-                      {i.title}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <span className="muted">{t('把采访、笔记或读者的问题放在手边。')}</span>
-              )}
-            </label>
-            {quote && selected ? (
+              </label>
+              <button
+                type="button"
+                className="line link small"
+                aria-haspopup="dialog"
+                onClick={() => add(true)}
+              >
+                <Plus size={15} />
+                {t('添加素材')}
+              </button>
+            </div>
+            {items.length ? (
+              <Select id={sourceId} value={choice} onChange={(e) => pick(e.target.value)}>
+                <option value="">{t('选择选题或素材')}</option>
+                {items.map((i) => (
+                  <option value={i.id} key={i.id}>
+                    {i.title}
+                  </option>
+                ))}
+              </Select>
+            ) : (
+              <p className="muted small">{t('把采访、笔记或读者的问题放在手边。')}</p>
+            )}
+            {quote && selected && (
               <>
-                <blockquote
-                  className="pre extract-lines"
-                  tabIndex={0}
-                  lang={lang === 'en' && /\p{Script=Han}/u.test(quote) ? 'zh' : undefined}
-                >
-                  {quote}
+                <blockquote lang={lang === 'en' && /\p{Script=Han}/u.test(quote) ? 'zh' : undefined}>
+                  <Expand key={selected.id} text={quote} />
                 </blockquote>
                 <div className="between">
                   <A to={'/studio?tab=ideas#material-' + selected.id} className="link small">
@@ -85,20 +103,20 @@ export function ReferencePanel({
                   </Button>
                 </div>
               </>
-            ) : (
-              !items.length && (
-                <A className="link line" to="/studio?tab=ideas">
-                  <Plus size={16} />
-                  {t('添加素材')}
-                </A>
-              )
+            )}
+            {adding && (
+              <IdeaForm
+                initial={{ kind: '素材' }}
+                onSaved={(item) => pick(item.id)}
+                close={() => add(false)}
+              />
             )}
           </div>
           {children}
         </div>
       </div>
       {tab === 'comments' && (
-        <div className="stack-sm saved-comments">
+        <div className="reference-tab stack-sm saved-comments">
           {saved ? (
             <>
               <b>{articleTitle(saved) || saved.text.slice(0, 68)}</b>
@@ -131,8 +149,17 @@ export function ReferencePanel({
           )}
         </div>
       )}
-      <div hidden={tab !== 'brief'}>{options}</div>
+      <div className="reference-tab" hidden={tab !== 'brief'}>
+        {options}
+      </div>
     </div>
+  )
+  return close ? (
+    <Modal title="写作参考" extra={library} close={close}>
+      {panel}
+    </Modal>
+  ) : (
+    panel
   )
 }
 
@@ -166,14 +193,14 @@ export function DraftCompare({
         {w.drafts.length ? (
           <label className="field">
             {t('选择对照稿')}
-            <select value={id} onChange={(e) => set(e.target.value)}>
+            <Select value={id} onChange={(e) => set(e.target.value)}>
               <option value="">{t('从草稿箱选择')}</option>
               {w.drafts.map((d) => (
                 <option key={d.id} value={d.id}>
                   {(articleTitle(d) || d.text).slice(0, 68)}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         ) : (
           <p>{t('保存第一篇草稿后，可以在这里比较修改。')}</p>

@@ -1,6 +1,6 @@
 import { useApp, t, useJob, A } from '../core'
 import type { VideoInfo } from '../../shared/types'
-import { Button } from '../components/ui'
+import { Select, Button } from '../components/ui'
 export function PreviewVideo({ id }: { id: string }) {
   return (
     <video
@@ -29,7 +29,7 @@ export function Footage({
     <div className="stack-xs">
       <label className="field">
         {t('本段视频')}
-        <select
+        <Select
           disabled={disabled || busy}
           value={id || ''}
           onChange={(e) => select(e.target.value || undefined)}
@@ -40,7 +40,7 @@ export function Footage({
               {v.title} · {v.ratio} {v.bytes ? (v.bytes / 1048576).toFixed(1) + ' MB' : ''}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       <label className="field">
         {t('导入 MP4')}

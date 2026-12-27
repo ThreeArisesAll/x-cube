@@ -71,6 +71,11 @@
 }
 .nav-link > span {
   flex: 1;
+  text-wrap: balance;
+}
+.sidebar .nav-link:lang(en) {
+  gap: 8px;
+  padding-inline: 10px;
 }
 .nav-link small {
   font-variant-numeric: tabular-nums;
@@ -122,6 +127,10 @@
 .profile-button .ellipsis {
   flex: 1;
 }
+.sidebar .profile-button:lang(en) {
+  gap: 5px;
+  padding-inline: 2px;
+}
 .sidebar[data-compact='true'] .section-nav {
   align-items: center;
   padding-inline: 12px;
@@ -149,6 +158,7 @@
   display: none;
 }
 .drawer.modal {
+  --modal-pad: 14px;
   width: min(350px, 94vw);
   max-height: none;
   height: 100dvh;
@@ -156,8 +166,9 @@
   margin: 0;
 }
 .drawer .modal-inner {
+  --modal-base: var(--rail);
   min-height: 100%;
-  padding: 14px;
+  background-color: var(--rail);
 }
 .drawer .section-nav {
   padding: 0;
@@ -201,6 +212,15 @@
   }
   .sidebar :is(.nav-end, .nav-cross) {
     padding-top: 5px;
+  }
+}
+@media (max-height: 750px) {
+  .sidebar .section-nav {
+    gap: 6px;
+    padding-block: 10px 6px;
+  }
+  .sidebar .nav-link {
+    min-height: 32px;
   }
 }
 @media (max-width: 1140px) {

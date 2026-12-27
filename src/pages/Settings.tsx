@@ -24,7 +24,20 @@ import {
   clock,
   DAY,
 } from '../core'
-import { Box, Button, Header, Tag, Fresh, Segments, Next, Avatar, CopyButton } from '../components/ui'
+import {
+  Input,
+  Select,
+  Textarea,
+  Box,
+  Button,
+  Header,
+  Tag,
+  Fresh,
+  Segments,
+  Next,
+  Avatar,
+  CopyButton,
+} from '../components/ui'
 import { FileUp, Download, Database, Eye, UserRound, RefreshCw, ShieldCheck, Plus } from 'lucide-react'
 import { same, slug } from '../../shared/types'
 
@@ -111,14 +124,14 @@ function Data() {
             />
           </div>
           {mode === 'account' && (
-            <input
+            <Input
               placeholder={t('输入 X 用户名或主页链接')}
               value={handle}
               onChange={(e) => choose(e.target.value)}
             />
           )}
           {mode === 'topic' && (
-            <input
+            <Input
               maxLength={180}
               placeholder={t('话题或关键词')}
               value={q}
@@ -262,7 +275,10 @@ function Data() {
           <details>
             <summary className="link">{t('粘贴数据或查看示例')}</summary>
             <div className="stack-sm mt">
-              <textarea
+              <Textarea
+                rows={5}
+                autoGrow={false}
+                aria-label={t('导入数据')}
                 placeholder={t('在此粘贴 JSON 或带表头的 CSV')}
                 value={content}
                 onChange={(e) => {
@@ -342,7 +358,7 @@ function Data() {
               <FileUp />
               {t('确认导入')}
             </Button>
-            <select
+            <Select
               className="fit"
               aria-label="导出范围"
               value={exportRange}
@@ -352,7 +368,7 @@ function Data() {
               <option value="168">7 天</option>
               <option value="720">30 天</option>
               <option value="all">全部</option>
-            </select>
+            </Select>
             <Segments
               value={format}
               onChange={select}
@@ -396,7 +412,7 @@ function Watchlist() {
               if (r !== undefined) set('')
             }}
           >
-            <input
+            <Input
               aria-label={t('X 用户名')}
               value={handle}
               onChange={(e) => set(e.target.value)}
@@ -559,7 +575,7 @@ function ProfileSettings() {
             <div className="actions">
               <Avatar name={w.me.name} src={w.me.avatar} size={42} />
               <b>{w.me.browserOnly ? t('本机工作区') : '@' + w.me.handle}</b>
-              <input
+              <Input
                 aria-label={t('显示名称')}
                 style={{ maxWidth: 300 }}
                 maxLength={60}

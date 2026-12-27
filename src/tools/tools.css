@@ -24,6 +24,9 @@
   gap: 16px;
   align-items: start;
 }
+.tool-controls:has(.field-select) {
+  align-items: center;
+}
 .tool-controls > label {
   line-height: 34px;
   font-weight: 500;

@@ -4,6 +4,12 @@ import { alignParagraphs } from '../src/creation/compare.ts'
 import { dailyPerformance } from '../src/pages/performance.ts'
 import { navigationGroups, navigation, currentDestination } from '../src/navigation.ts'
 import { DAY } from '../shared/types.ts'
+import { articleLength } from '../shared/editorial.ts'
+
+test('长文字数忽略空白，按 Unicode 码点统计正文', () => {
+  assert.equal(articleLength('  开篇\n\n第二段　🕊\tX  '), 7)
+  assert.equal(articleLength(' \n\t　'), 0)
+})
 
 test('两条主线分组重排后保留原入口和所有深链接', () => {
   for (const section of ['studio', 'account'] as const) {

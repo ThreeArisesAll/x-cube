@@ -12,8 +12,8 @@
         padding: 24px;
       }
       main {
-        background: white;
-        border: 1px solid #ddd6ef;
+        background: var(--paper);
+        border: 1px solid var(--border);
         border-radius: 16px;
         padding: 24px;
       }
@@ -23,25 +23,14 @@
       h2 {
         font-size: 16px;
       }
-      textarea {
-        font: inherit;
-        max-width: 100%;
-        resize: vertical;
-        border: 1px solid #b8b2c7;
-        border-radius: 6px;
-        padding: 10px;
+      #copy-error {
+        color: var(--bad);
       }
-      textarea:focus-visible {
-        border-color: #701fe6;
+      #copy-error:empty {
+        display: none;
       }
       button:disabled {
         opacity: 0.6;
-      }
-      button:focus-visible {
-        background: #491391;
-      }
-      a:focus-visible {
-        color: #34214d;
       }
       img {
         max-width: 100%;
@@ -50,7 +39,7 @@
       #status {
         font-size: 14px;
         font-weight: 600;
-        color: #6113cb;
+        color: var(--accent-ink);
       }
       #refs a,
       #past a {
@@ -69,7 +58,7 @@
         font-size: 16px;
       }
       #warning {
-        color: #86400a;
+        color: var(--warn);
       }
       #file {
         font-size: 12px;
@@ -82,7 +71,7 @@
       <p id="account">正在核对本机工作区…</p>
       <form hidden>
         <label
-          >保存方式<select id="mode">
+          >保存方式<select hidden id="mode">
             <option value="material">存为素材</option>
             <option value="idea">存为选题</option>
             <option value="evidence">保留为参考证据</option>
@@ -93,10 +82,21 @@
           </select></label
         >
         <div id="target" hidden>
-          <label>目标草稿<select id="draft"></select></label>
+          <label>目标草稿<select hidden id="draft"></select></label>
         </div>
-        <label>标题<input id="title" maxlength="180" /></label>
-        <label>摘录正文<textarea id="copy" rows="7" maxlength="30000"></textarea></label>
+        <label>标题<input class="field-control" id="title" maxlength="180" /></label>
+        <label>
+          摘录正文
+          <textarea
+            class="field-control field-textarea"
+            data-autogrow
+            id="copy"
+            rows="7"
+            maxlength="30000"
+            aria-describedby="copy-error"
+          ></textarea>
+        </label>
+        <p id="copy-error" role="status"></p>
         <img hidden alt="将保存的图片" id="preview" />
         <div id="file">
           <label

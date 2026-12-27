@@ -151,7 +151,6 @@ body {
 a,
 button,
 input,
-select,
 textarea {
   font: inherit;
   color: inherit;
@@ -160,7 +159,6 @@ a {
   text-decoration: none;
 }
 button,
-select,
 input,
 textarea {
   border: 0;
@@ -171,8 +169,7 @@ textarea {
 button,
 summary,
 label:has([type='checkbox']),
-label:has([type='radio']),
-select {
+label:has([type='radio']) {
   cursor: pointer;
 }
 button {
@@ -187,7 +184,7 @@ button[aria-disabled='true'] {
   opacity: 0.5;
   cursor: not-allowed;
 }
-:is(button, a, summary, [tabindex]):focus-visible:not(main, [contenteditable='true']) {
+:is(button, a, summary, [tabindex]):focus-visible:not(main, .field-control, [contenteditable='true']) {
   background-color: var(--focus-bg) !important;
   color: var(--ink) !important;
   border-color: var(--focus) !important;
@@ -203,7 +200,11 @@ input:is([type='radio'], [type='checkbox']):focus-visible {
   accent-color: var(--focus);
 }
 @media (forced-colors: active) {
-  :is(button, a, summary, input, select, textarea, [tabindex]):focus-visible {
+  :is(button[aria-pressed='true'], a[aria-current='page']) {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  :is(button, a, summary, input, textarea, [tabindex]):focus-visible {
     forced-color-adjust: none;
     background: Highlight !important;
     color: HighlightText !important;
@@ -219,32 +220,30 @@ video {
   max-width: 100%;
   display: block;
 }
-input:not([type='checkbox'], [type='radio'], [type='color'], [type='range'], [type='file']),
-textarea,
-select {
-  display: block;
-  color: var(--ink);
-  background: var(--paper);
-  border: 1px solid var(--control);
+input[type='file']::file-selector-button {
+  min-height: var(--control-height);
+  margin-inline-end: 10px;
+  padding-inline: var(--control-padding);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--btn-rad);
-  padding: 6px 12px;
-  min-height: 36px;
-  width: 100%;
-  line-height: 22px;
-  font-size: 14px;
-  transition: border-color 0.12s ease;
+  background: var(--paper);
+  color: var(--accent-ink);
+  font: 580 var(--control-font) / var(--control-line) var(--ui);
+  cursor: pointer;
 }
-textarea {
-  resize: vertical;
-  padding: 10px 12px;
-  min-height: 110px;
+input[type='file']:enabled:hover::file-selector-button {
+  background: var(--soft);
+  border-color: var(--accent);
 }
-input:focus,
-textarea:focus,
-select:focus {
-  border-color: var(--focus) !important;
-  background-color: var(--focus-bg);
+input[type='file']:focus-visible::file-selector-button {
+  background: var(--focus-bg);
+  border-color: var(--focus);
   color: var(--ink);
+}
+input[type='file']:disabled::file-selector-button {
+  color: var(--muted);
+  background: var(--faint);
+  cursor: not-allowed;
 }
 input[type='checkbox'],
 input[type='radio'],
@@ -273,7 +272,7 @@ label.field > span:first-child,
 .label {
   font-weight: 500;
 }
-select.fit {
+.field-select.fit {
   width: auto;
   max-width: 100%;
 }
@@ -469,12 +468,12 @@ small,
   justify-content: center;
   align-items: center;
   gap: 8px;
-  min-height: 40px;
-  padding: 7px 14px;
-  line-height: 20px;
-  font-size: 14px;
+  min-height: var(--control-height);
+  padding: 7px var(--control-padding);
+  line-height: var(--control-line);
+  font-size: var(--control-font);
   font-weight: 580;
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--border);
   border-radius: var(--btn-rad);
   background: var(--paper);
   max-width: 100%;
@@ -509,6 +508,11 @@ small,
   background: var(--soft);
   color: var(--accent-ink);
   border-color: transparent;
+}
+.btn.light:hover:not(:disabled),
+.btn.stroke:hover:not(:disabled) {
+  border-color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent-ink) 7%, var(--soft));
 }
 .btn.stroke {
   color: var(--accent-ink);
@@ -568,11 +572,8 @@ small,
 }
 .writer-choice {
   color: var(--muted);
+  flex-wrap: wrap;
   justify-content: space-between;
-}
-.writer-choice select {
-  width: auto;
-  max-width: 73%;
 }
 .page-title {
   display: flex;
@@ -808,15 +809,20 @@ small,
   padding: 11px;
   width: 41px;
   height: 41px;
-  border-radius: 5px;
+  border-radius: var(--btn-rad);
 }
-.empty strong {
+.empty > :is(b, strong) {
   color: var(--ink);
+  text-wrap: balance;
+}
+.empty > :is(.btn, .actions) {
+  margin-top: 6px;
 }
 .empty > .actions {
   justify-content: center;
 }
 dialog {
+  --modal-pad: var(--pad);
   padding: 0;
   color: var(--ink);
   background: transparent;
@@ -826,6 +832,7 @@ dialog {
   max-height: 90dvh;
   border-radius: var(--rad);
   overscroll-behavior: contain;
+  scroll-padding-block: 76px 16px;
 }
 dialog::backdrop {
   background: var(--shade);
@@ -838,16 +845,29 @@ body:has(dialog[open]) {
 }
 .modal-inner {
   background: var(--paper);
-  padding: var(--pad);
+  padding: var(--modal-pad);
   border: 1px solid var(--rim);
   border-radius: inherit;
 }
 .modal-inner > header {
   margin-bottom: 18px;
 }
+.modal:not(.quick-search) .modal-inner > header {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--modal-base, var(--paper));
+  margin: calc(-1 * var(--modal-pad)) calc(-1 * var(--modal-pad)) 18px;
+  padding: 16px var(--modal-pad);
+  border-bottom: 1px solid var(--border);
+}
 .modal-inner > header h2 {
   font-size: 18px;
   flex: 1;
+}
+.modal-inner > header > a {
+  min-height: 40px;
+  margin-block: -7px;
 }
 .modal-inner > header > .icon {
   width: 40px;
@@ -863,6 +883,7 @@ body:has(dialog[open]) {
   transform: translateX(-50%);
   display: flex;
   justify-content: center;
+  width: max-content;
   max-width: 90vw;
 }
 .notices button {
@@ -1019,6 +1040,16 @@ tr:last-child td {
     --rad: 18px;
     --pad-y: 12px;
   }
+  :root[data-density='compact'] {
+    --pad: 12px;
+    --gap: 10px;
+  }
+  :is(.shell, .modal, .access-page) input::placeholder {
+    font-size: 14px;
+  }
+  .empty {
+    padding: 40px 16px;
+  }
   h1 {
     font-size: 20px;
     line-height: 25px;
@@ -1033,11 +1064,8 @@ tr:last-child td {
   .notices {
     bottom: calc(16px + env(safe-area-inset-bottom));
   }
-  .modal-inner {
-    padding: 16px;
-  }
-  .btn {
-    padding-inline: 11px;
+  dialog {
+    --modal-pad: 16px;
   }
   .segments :is(button, a) {
     padding-inline: 9px;
@@ -1110,9 +1138,6 @@ tr:last-child td {
   :root[lang='en'] .goals a {
     padding-inline: 10px;
   }
-  :root[lang='en'] .tc .tc-top input[aria-label] {
-    max-width: 72px;
-  }
   :root[lang='en'] .tc .tc-top {
     gap: 4px;
   }
@@ -1128,7 +1153,7 @@ tr:last-child td {
   background: color-mix(in srgb, var(--bad) 9%, var(--paper));
 }
 
-:root :is(button, a, summary):focus-visible :is(b, small, span, svg, p, div, h2, h3) {
+:root :is(button, a, summary):focus-visible :is(b, small, span, svg, p, div, h2, h3):where(:not(.avatar)) {
   color: inherit;
 }
 p a.link,

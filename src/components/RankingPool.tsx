@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { request, t, useJob, notify } from '../core'
-import { Button, Segments } from './ui'
+import { Textarea, Button, Segments } from './ui'
 import type { Policy } from '../../shared/audience'
 import { slug } from '../../shared/types'
 
@@ -84,7 +84,8 @@ export function RankingPool() {
             {(['ai', 'general', 'excluded'] as const).map((k, i) => (
               <label className="field" key={k}>
                 {t(['AI 赛道', '全部话题作者', '排除账号'][i])}
-                <textarea
+                <Textarea
+                  autoGrow={false}
                   value={draft[k]}
                   rows={5}
                   placeholder="@username"

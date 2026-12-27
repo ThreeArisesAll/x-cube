@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { authorOf } from '../../shared/creator'
 import { Bell, MessageCircle, UsersRound } from 'lucide-react'
 import { A, fmt, t, useApp, useQuery, useJob, request, relative } from '../core'
-import { Box, Button, Tag, Modal, Segments, Expand } from '../components/ui'
+import { Input, Select, Textarea, Box, Button, Tag, Modal, Segments, Expand } from '../components/ui'
 import { Comment, Original, Watch } from '../components/Post'
 import { localTime } from './IdeaForm'
 import type { Post } from '../../shared/types'
@@ -54,7 +54,8 @@ function FollowForm({ p, close }: { p: Post; close: () => void }) {
         />
         <label className="field">
           {t('私有备注')}
-          <textarea
+          <Textarea
+            rows={3}
             value={note}
             maxLength={800}
             placeholder={t('对方关心什么？下次可以补充什么？')}
@@ -64,12 +65,12 @@ function FollowForm({ p, close }: { p: Post; close: () => void }) {
         {state === '待跟进' && (
           <label className="field">
             {t('跟进提醒（本机时间）')}
-            <input type="datetime-local" value={next} onChange={(e) => set(e.target.value)} />
+            <Input type="datetime-local" value={next} onChange={(e) => set(e.target.value)} />
           </label>
         )}
         <label className="field">
           {t('本人回复链接（选填）')}
-          <input
+          <Input
             value={reply}
             type="url"
             placeholder="https://x.com/username/status/…"
@@ -78,7 +79,7 @@ function FollowForm({ p, close }: { p: Post; close: () => void }) {
         </label>
         <label className="field">
           {t('互动结果（选填）')}
-          <input
+          <Input
             value={outcome}
             maxLength={500}
             onChange={(e) => record(e.target.value)}
@@ -89,16 +90,16 @@ function FollowForm({ p, close }: { p: Post; close: () => void }) {
           <>
             <label className="field">
               {t('已确认的业务结果')}
-              <select value={credit} onChange={(e) => creditTo(e.target.value)}>
+              <Select value={credit} onChange={(e) => creditTo(e.target.value)}>
                 <option value="">{t('暂不归因')}</option>
                 <option value="咨询">{t('咨询')}</option>
                 <option value="成交">{t('成交')}</option>
-              </select>
+              </Select>
             </label>
             {credit && (
               <label className="field">
                 {t('带来这次互动的本人原帖')}
-                <input
+                <Input
                   type="url"
                   value={target}
                   onChange={(e) => match(e.target.value)}
@@ -204,7 +205,7 @@ export function Engagement() {
                   more(12)
                 }}
               />
-              <input
+              <Input
                 type="search"
                 placeholder={t('搜索作者、正文和私有备注')}
                 value={filter}

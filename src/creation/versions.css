@@ -145,7 +145,7 @@
   color: var(--accent-ink);
   border-color: var(--accent);
 }
-.rednote-pages select {
+.rednote-pages .field-select {
   width: auto;
   max-width: 180px;
 }

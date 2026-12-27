@@ -1,4 +1,4 @@
-import { useState, useRef, useMemo, useEffect, useLayoutEffect, type ReactNode } from 'react'
+import { useId, useState, useRef, useMemo, useEffect, useLayoutEffect, type ReactNode } from 'react'
 import {
   Check,
   Eye,
@@ -9,10 +9,12 @@ import {
   NotebookPen,
   Clock3,
   CloudOff,
+  LoaderCircle,
 } from 'lucide-react'
 import { postLength } from '../../shared/thread'
+import { articleLength } from '../../shared/editorial'
 import { lang, t } from '../core'
-import { Button } from '../components/ui'
+import { Textarea, Button } from '../components/ui'
 import { ThemeButton } from '../components/Appearance'
 import { ArticleTools } from './ArticleTools'
 import { manuscriptHTML } from '../tools/markdown'
@@ -28,7 +30,8 @@ type Props = {
   reference?: () => void
   actions: ReactNode
   status?: string
-  save: () => void
+  saveLabel?: string
+  save: (source: 'button' | 'shortcut') => void
   canSave: boolean
   saving?: boolean
   error?: string
@@ -44,7 +47,8 @@ export function Manuscript({
   controls,
   reference,
   actions,
-  status,
+  status: saveStatus,
+  saveLabel,
   save,
   canSave,
   saving,
@@ -54,43 +58,56 @@ export function Manuscript({
 }: Props) {
   const [preview, show] = useState(false)
   const [focus, immerse] = useState(false)
+  const [titleRequested, requestTitle] = useState(false)
+  const titleHint = useId()
+  const countHint = useId()
   const [formatEdit, remember] = useState<{ before: string; after: string }>()
+  const toolbar = useRef<HTMLDivElement>(null)
+  const sheet = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const heading = useRef<HTMLTextAreaElement>(null)
   const returnTo = useRef(0)
+  const progress = useRef<number | null>(null)
   const article = title !== undefined
+  const missingTitle = article && !title.trim()
+  const readOnly = editing && saving
+  const status = saving ? '正在保存…' : saveStatus
   const bodyLanguage =
     lang === 'en' && /\p{Script=Han}/u.test(text) && !/[ぁ-ヿ]/u.test(text) ? 'zh' : undefined
   const html = useMemo(
     () => (preview && article ? manuscriptHTML(text, title) : ''),
     [preview, article, text, title],
   )
-  const count = useMemo(
-    () => (article ? Array.from(text.replace(/\s/g, '')).length : postLength(text)),
-    [article, text],
-  )
-  useLayoutEffect(() => {
-    const body = input.current
-    if (preview || !body || CSS.supports('field-sizing', 'content')) return
-    function fit() {
-      for (const el of [heading.current, input.current])
-        if (el) {
-          el.style.height = 'auto'
-          el.style.height = el.scrollHeight + 2 + 'px'
-        }
-    }
-    fit()
-    let width = body.clientWidth
-    const observer = new ResizeObserver(() => {
-      if (width !== body.clientWidth) {
-        width = body.clientWidth
-        fit()
-      }
+  const count = useMemo(() => (article ? articleLength(text) : postLength(text)), [article, text])
+  function readingPosition() {
+    const { top, height } = sheet.current!.getBoundingClientRect()
+    return { offset: toolbar.current!.offsetHeight - top, height }
+  }
+  function switchView(view: 'focus' | 'preview') {
+    const { offset, height } = readingPosition()
+    progress.current = offset > 0 && height ? offset / height : null
+    if (view === 'focus') {
+      if (!focus) returnTo.current = offset > 0 ? 0 : window.scrollY
+      progress.current ??= 0
+      immerse(!focus)
+    } else show(!preview)
+  }
+  function focusMissingField() {
+    show(false)
+    requestTitle(missingTitle)
+    requestAnimationFrame(() => {
+      const field = missingTitle ? heading.current : input.current
+      field?.focus({ preventScroll: true })
+      field?.scrollIntoView({ block: 'center' })
     })
-    observer.observe(body)
-    document.fonts.ready.then(fit)
-    return () => observer.disconnect()
-  }, [preview, title, text, focus])
+  }
+  useLayoutEffect(() => {
+    if (progress.current === null) return
+    const { height, offset } = readingPosition()
+    if (progress.current) window.scrollBy(0, height * progress.current - offset)
+    else window.scrollTo(0, focus ? 0 : returnTo.current)
+    progress.current = null
+  }, [focus, preview])
   useEffect(() => {
     if (!focus) return
     const leave = (e: KeyboardEvent) => {
@@ -100,23 +117,12 @@ export function Manuscript({
         !e.isComposing &&
         !document.querySelector('dialog[open]')
       ) {
-        immerse(false)
-        requestAnimationFrame(() => window.scrollTo(0, returnTo.current))
+        switchView('focus')
       }
     }
     document.addEventListener('keydown', leave)
     return () => document.removeEventListener('keydown', leave)
   }, [focus])
-  function toggle() {
-    if (!focus) returnTo.current = window.scrollY
-    immerse(!focus)
-    requestAnimationFrame(() => {
-      const field = input.current
-      const scroll = focus ? returnTo.current : Math.max(0, returnTo.current - 220)
-      window.scrollTo(0, scroll)
-      if (!preview) field?.focus({ preventScroll: true })
-    })
-  }
   return (
     <section
       className="manuscript box"
@@ -130,46 +136,65 @@ export function Manuscript({
           (e.key === 'Enter' || e.key.toLowerCase() === 's')
         ) {
           e.preventDefault()
-          if (!e.repeat && canSave && !saving) save()
+          if (e.repeat || saving) return
+          if (canSave) save('shortcut')
+          else if (missingTitle || !text.trim()) focusMissingField()
         }
       }}
     >
-      <div className="between sheet-head">
-        {format}
-        <div className="line sheet-controls">
-          {focus && <ThemeButton />}
-          {!focus && controls}
-          <Button
-            tone="ghost"
-            title={t(preview ? '编辑' : '预览')}
-            aria-label={t(preview ? '编辑' : '预览')}
-            aria-pressed={preview}
-            onClick={() => {
-              show(!preview)
-              if (preview) requestAnimationFrame(() => input.current?.focus({ preventScroll: true }))
-            }}
-          >
-            {preview ? <PenLine /> : <Eye />}
-            <span>{t(preview ? '编辑' : '预览')}</span>
-          </Button>
-          <Button
-            tone="ghost"
-            title={t(focus ? '退出专注' : '专注写作')}
-            aria-label={t(focus ? '退出专注' : '专注写作')}
-            aria-pressed={focus}
-            onClick={toggle}
-          >
-            {focus ? <Minimize2 /> : <Maximize2 />}
-            <span>{t(focus ? '退出专注' : '专注')}</span>
-          </Button>
+      <div className="sheet-toolbar" ref={toolbar}>
+        <div className="between sheet-head">
+          {format}
+          <div className="line sheet-controls">
+            {reference && (
+              <Button
+                tone="light"
+                className="peek"
+                onClick={reference}
+                title={t('写作参考')}
+                aria-label={t('参考')}
+                aria-haspopup="dialog"
+              >
+                <NotebookPen />
+                <span>{t('参考')}</span>
+              </Button>
+            )}
+            {focus && <ThemeButton />}
+            {!focus && controls}
+            <Button
+              tone="ghost"
+              title={t(preview ? '编辑' : '预览')}
+              aria-label={t(preview ? '编辑' : '预览')}
+              aria-pressed={preview}
+              onClick={() => {
+                switchView('preview')
+                if (preview) requestAnimationFrame(() => input.current?.focus({ preventScroll: true }))
+              }}
+            >
+              {preview ? <PenLine /> : <Eye />}
+              <span>{t(preview ? '编辑' : '预览')}</span>
+            </Button>
+            <Button
+              tone="ghost"
+              title={t(focus ? '退出专注' : '专注写作')}
+              aria-label={t(focus ? '退出专注' : '专注写作')}
+              aria-pressed={focus}
+              onClick={() => {
+                switchView('focus')
+                if (!preview) input.current?.focus({ preventScroll: true })
+              }}
+            >
+              {focus ? <Minimize2 /> : <Maximize2 />}
+              <span>{t(focus ? '退出专注' : '专注')}</span>
+            </Button>
+          </div>
         </div>
-      </div>
-      {!preview && (
-        <div className="sheet-tools actions">
-          {article && !focus && (
+        {article && !focus && !preview && (
+          <div className="sheet-tools actions">
             <ArticleTools
               title={title}
               body={text}
+              disabled={readOnly}
               input={() => input.current}
               change={(next) => {
                 remember({ before: text, after: next })
@@ -177,52 +202,51 @@ export function Manuscript({
               }}
               toolbarOnly
             />
-          )}
-          {article && !focus && formatEdit?.after === text && (
-            <Button
-              tone="ghost"
-              size="sm"
-              title={t('撤回格式修改')}
-              aria-label={t('撤回格式修改')}
-              onClick={() => {
-                change(formatEdit.before)
-                remember(undefined)
-                input.current?.focus()
-              }}
-            >
-              <Undo2 />
-            </Button>
-          )}
-          {reference && (
-            <Button
-              tone="light"
-              className="peek"
-              size="sm"
-              onClick={reference}
-              title={t('参考')}
-              aria-label={t('参考')}
-            >
-              <NotebookPen />
-              <span>{t('参考')}</span>
-            </Button>
-          )}
-        </div>
-      )}
-      <div className="sheet" hidden={preview}>
+            {formatEdit?.after === text && (
+              <Button
+                tone="ghost"
+                size="sm"
+                disabled={readOnly}
+                title={t('撤回格式修改')}
+                aria-label={t('撤回格式修改')}
+                onClick={() => {
+                  change(formatEdit.before)
+                  remember(undefined)
+                  input.current?.focus()
+                }}
+              >
+                <Undo2 />
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="sheet" hidden={preview} ref={preview ? null : sheet}>
         {article && (
-          <textarea
+          <Textarea
             aria-label={t('长文标题')}
             ref={heading}
+            aria-describedby={missingTitle ? titleHint : undefined}
+            aria-invalid={missingTitle && titleRequested}
+            variant="manuscript"
             rows={1}
             className="sheet-title"
+            readOnly={readOnly}
             value={title}
             maxLength={160}
-            placeholder={t('给这一篇起个名字')}
-            onChange={(e) => rename(e.target.value.replace(/\n/g, ''))}
+            placeholder={t(titleRequested ? '手写长文请填写标题' : '给这一篇起个名字')}
+            onChange={(e) => {
+              requestTitle(false)
+              rename(e.target.value.replace(/\n/g, ''))
+            }}
           />
         )}
-        <textarea
+        <Textarea
+          variant="manuscript"
           className="sheet-copy"
+          aria-invalid={!article && count > 280}
+          aria-describedby={countHint}
+          readOnly={readOnly}
           lang={bodyLanguage}
           autoFocus={editing || focusOnOpen}
           ref={input}
@@ -238,7 +262,7 @@ export function Manuscript({
         />
       </div>
       {preview && (
-        <div className="sheet sheet-preview" lang={bodyLanguage}>
+        <div className="sheet sheet-preview" ref={sheet} lang={bodyLanguage}>
           {article && html ? (
             <div dangerouslySetInnerHTML={{ __html: html }} />
           ) : (
@@ -247,29 +271,37 @@ export function Manuscript({
         </div>
       )}
       <div className="between status-line small muted">
-        <span className={!article && count > 280 ? 'warn' : 'nums'}>
+        <span id={countHint} className={!article && count > 280 ? 'warn' : 'nums'}>
           {count}
           {article ? ' ' + t('字') : ' / 280'}
         </span>
         {status && (
-          <span role="status" className={'line gap4' + (status === '待重试' ? ' bad' : '')}>
-            {status === '新稿' ? null : status === '已存入草稿箱' ? (
-              <Check size={15} />
+          <span
+            role="status"
+            className={status === '待重试' ? 'bad' : status === '已存入草稿箱' ? 'good' : ''}
+          >
+            {saving || status === '正在暂存…' ? (
+              <LoaderCircle size={15} className="spin" aria-hidden="true" />
+            ) : status === '新稿' ? null : status === '已存入草稿箱' ? (
+              <Check size={15} aria-hidden="true" />
             ) : status === '待重试' ? (
-              <CloudOff size={15} />
+              <CloudOff size={15} aria-hidden="true" />
             ) : (
-              <Clock3 size={15} />
+              <Clock3 size={15} aria-hidden="true" />
             )}
             {t(status)}
           </span>
         )}
       </div>
-      {article && !title.trim() && (
-        <small className="muted sheet-error">{t('手写长文请填写标题，AI 起草时可留空。')}</small>
+      {missingTitle && (
+        <button type="button" className="link sheet-title-hint" id={titleHint} onClick={focusMissingField}>
+          <PenLine size={15} />
+          {t(editing ? '手写长文请填写标题' : '手写长文请填写标题，AI 起草时可留空。')}
+        </button>
       )}
       {error && (
         <div className="bad sheet-error" role="alert">
-          {error}
+          {t(error)}
         </div>
       )}
       <div className="between sheet-actions">
@@ -278,11 +310,12 @@ export function Manuscript({
           tone="primary"
           size="big"
           aria-keyshortcuts="Meta+Enter Control+Enter Meta+S Control+S"
-          disabled={!canSave}
-          busy={saving}
-          onClick={save}
+          aria-describedby={missingTitle ? titleHint : undefined}
+          disabled={saving || !canSave}
+          aria-busy={saving}
+          onClick={() => save('button')}
         >
-          {t(editing ? '保存修改' : '保存草稿')}
+          {t(saveLabel ?? (editing ? '保存修改' : '保存草稿'))}
           <kbd aria-hidden="true">⌘ ↵</kbd>
         </Button>
       </div>

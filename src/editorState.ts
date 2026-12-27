@@ -178,16 +178,11 @@ export function useOpenSheets() {
         const value = session.entries.get(prefix + code + suffix)?.raw
         return value ? String(JSON.parse(value)) : ''
       }
-      const title = read('.title') || read('')
-      if (
-        !title.trim() &&
-        !read('.facts') &&
-        !read('.privateNotes') &&
-        !read('.brief') &&
-        !read('.reference')
-      )
+      const heading = read('.title').trim()
+      const title = read('.format') === 'article' && heading ? heading : read('').trim() || heading
+      if (!title && !read('.facts') && !read('.privateNotes') && !read('.brief') && !read('.reference'))
         return []
-      return [{ code, title: title.trim().slice(0, 100), to: '/studio?start=sheet-' + code }]
+      return [{ code, title: title.slice(0, 100), to: '/studio?start=sheet-' + code }]
     })
 }
 export function useSaveStatus() {

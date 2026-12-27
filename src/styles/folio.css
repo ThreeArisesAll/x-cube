@@ -75,13 +75,15 @@
   background-color: #5e1036;
   filter: brightness(0.72) saturate(0.81);
 }
+:root[data-theme^='folio'] :is(.top-actions, .drawer-toggle, .sidebar, .drawer .modal-inner) {
+  --soft: #782348;
+  --accent: var(--petal);
+  --accent-text: #450c24;
+}
 :root[data-theme^='folio'] :is(.top-actions, .drawer-toggle) {
   --paper: var(--plum);
   --rim: #ffe0ea6b;
-  --soft: #782348;
   --accent-ink: #fff8f2;
-  --accent: var(--petal);
-  --accent-text: #450c24;
   --muted: #ffe4ef;
   --sub: #d5a5b9;
   --fire: #ff97b2;
@@ -91,9 +93,7 @@
   --paper: #682340;
   --muted: #eecedc;
   --accent-ink: var(--floral-ink);
-  --accent: var(--petal);
   --accent-hover: #ffe2ec;
-  --accent-text: #450c24;
   --control: #db9fb7;
   --frost: rgb(55 13 36 / 96%);
   background-color: var(--plum);
@@ -126,7 +126,7 @@
   background: var(--petal);
   color: var(--plum);
 }
-:root[data-theme^='folio'] .desk-references .source-picker .field > span:first-child {
+:root[data-theme^='folio'] .source-heading > label {
   color: var(--good);
 }
 :root[data-theme^='folio'] .version-compare .tag.good {

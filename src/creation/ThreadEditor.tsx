@@ -15,7 +15,7 @@ import {
 } from '../../shared/thread'
 import type { Section } from '../../shared/thread'
 import { useApp, t, intent, useJob, request } from '../core'
-import { Button, CopyButton, Modal, Tag, Avatar } from '../components/ui'
+import { Input, Textarea, Button, CopyButton, Modal, Tag, Avatar } from '../components/ui'
 import { PreviewVideo, Footage } from './Footage'
 import { Images, MediaShelf } from './MediaShelf'
 
@@ -35,10 +35,12 @@ export function ThreadEditor({ draft, close }: { draft: Draft; close: () => void
   const [parts, set] = useState(asSections(draft))
   const [quote, cite] = useState(draft.quote || '')
   const [media, attach] = useState<number | null>(null)
+  const [importing, setImporting] = useState(false)
   const [showFilm, film] = useState(false)
   const [drag, pick] = useState(-1)
   const [discard, ask] = useState(false)
   const { busy, error, run } = useJob()
+  const blocked = busy || importing
   const author = authorOf(w)
   const [preview, show] = useState<{ handle: string; text: string } | null>(null)
   useEffect(() => {
@@ -61,6 +63,7 @@ export function ThreadEditor({ draft, close }: { draft: Draft; close: () => void
   }, [quote])
   const issues = [...threadIssues(parts), ...continuity(parts)]
   const dirty = quote !== (draft.quote || '') || JSON.stringify(parts) !== JSON.stringify(asSections(draft))
+  const canSave = dirty && !blocked && parts.every((s) => s.text.trim())
   const change = (next: Section[]) => {
     if (next.length > 50) return toast('一次最多保存 50 条，请分批编辑')
     set(next)
@@ -68,7 +71,7 @@ export function ThreadEditor({ draft, close }: { draft: Draft; close: () => void
     ask(false)
   }
   const update = (i: number, fields: Partial<Section>) =>
-    set(parts.map((s, j) => (i === j ? { ...s, ...fields } : s)))
+    set((prev) => prev.map((s, j) => (i === j ? { ...s, ...fields } : s)))
   const reindex = (i: number, j: number) => change(reorder(parts, i, j))
   const save = () =>
     run(async () => {
@@ -100,29 +103,29 @@ export function ThreadEditor({ draft, close }: { draft: Draft; close: () => void
         )}
         <div className="between">
           <div className="actions">
-            <Button size="sm" onClick={() => change(splitSections(parts))}>
+            <Button size="sm" disabled={blocked} onClick={() => change(splitSections(parts))}>
               <Scissors />
               {t('按 280 自动拆分')}
             </Button>
-            <Button size="sm" onClick={() => change([...parts, { text: '', images: [] }])}>
+            <Button
+              size="sm"
+              disabled={blocked}
+              onClick={() => change([...parts, { text: '', images: [] }])}
+            >
               <Plus />
               {t('增加一条')}
             </Button>
             <CopyButton label="复制整串" value={bodyOf(parts)} />
           </div>
-          <Button
-            tone="primary"
-            disabled={!dirty || parts.some((s) => !s.text.trim())}
-            busy={busy}
-            onClick={save}
-          >
+          <Button tone="primary" disabled={!canSave} busy={busy} onClick={save}>
             保存串推
           </Button>
         </div>
         <label className="field">
           {t('首条引用（选填）')}
-          <input
+          <Input
             value={quote}
+            readOnly={busy}
             maxLength={500}
             placeholder="https://x.com/username/status/…"
             onChange={(e) => cite(e.target.value)}
@@ -139,14 +142,14 @@ export function ThreadEditor({ draft, close }: { draft: Draft; close: () => void
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => {
                     e.preventDefault()
-                    if (drag >= 0) reindex(drag, i)
+                    if (!blocked && drag >= 0) reindex(drag, i)
                     pick(-1)
                   }}
                 >
                   <div className="between">
                     <div className="line">
                       <span
-                        draggable
+                        draggable={!blocked}
                         className="grab line"
                         onDragStart={(e) => {
                           pick(i)
@@ -166,7 +169,7 @@ export function ThreadEditor({ draft, close }: { draft: Draft; close: () => void
                         type="button"
                         className="icon"
                         aria-label={t('上移')}
-                        disabled={!i}
+                        disabled={blocked || !i}
                         onClick={() => reindex(i, i - 1)}
                       >
                         <ArrowUp />
@@ -175,7 +178,7 @@ export function ThreadEditor({ draft, close }: { draft: Draft; close: () => void
                         type="button"
                         className="icon"
                         aria-label={t('下移')}
-                        disabled={i === parts.length - 1}
+                        disabled={blocked || i === parts.length - 1}
                         onClick={() => reindex(i, i + 1)}
                       >
                         <ArrowDown />
@@ -184,16 +187,18 @@ export function ThreadEditor({ draft, close }: { draft: Draft; close: () => void
                         type="button"
                         className="icon"
                         aria-label={t('删除这段')}
-                        disabled={parts.length === 1}
+                        disabled={blocked || parts.length === 1}
                         onClick={() => change(parts.filter((_, j) => i !== j))}
                       >
                         <Trash2 />
                       </button>
                     </div>
                   </div>
-                  <textarea
+                  <Textarea
                     aria-label={t('第') + (i + 1) + t('条正文')}
                     value={s.text}
+                    aria-invalid={n > perPost}
+                    readOnly={busy}
                     rows={4}
                     maxLength={30000}
                     onChange={(e) => update(i, { text: e.target.value })}
@@ -201,7 +206,7 @@ export function ThreadEditor({ draft, close }: { draft: Draft; close: () => void
                   <div className="actions">
                     <Button
                       size="sm"
-                      disabled={!!s.video}
+                      disabled={blocked || !!s.video}
                       onClick={() => {
                         film(false)
                         attach(media === i && !showFilm ? null : i)
@@ -212,7 +217,7 @@ export function ThreadEditor({ draft, close }: { draft: Draft; close: () => void
                     </Button>
                     <Button
                       size="sm"
-                      disabled={!!s.images.length}
+                      disabled={blocked || !!s.images.length}
                       onClick={() => {
                         film(true)
                         attach(media === i && showFilm ? null : i)
@@ -224,7 +229,7 @@ export function ThreadEditor({ draft, close }: { draft: Draft; close: () => void
                     <CopyButton value={s.text} label="复制这条" />
                   </div>
                   {media === i && (
-                    <div className="stack">
+                    <div className="stack" inert={busy}>
                       {showFilm ? (
                         <Footage
                           id={s.video}
@@ -232,14 +237,20 @@ export function ThreadEditor({ draft, close }: { draft: Draft; close: () => void
                           select={(video) => update(i, { video })}
                         />
                       ) : (
-                        <MediaShelf value={s.images} onChange={(images) => update(i, { images })} />
+                        <MediaShelf
+                          value={s.images}
+                          onImport={setImporting}
+                          onChange={(images) => update(i, { images })}
+                        />
                       )}
                     </div>
                   )}
                 </section>
               )
             })}
-            <Button onClick={() => change([...parts, { text: '', images: [] }])}>在末尾继续写</Button>
+            <Button disabled={blocked} onClick={() => change([...parts, { text: '', images: [] }])}>
+              在末尾继续写
+            </Button>
           </div>
           <aside className="box box-pad stack-sm">
             <div className="between">
@@ -292,12 +303,7 @@ export function ThreadEditor({ draft, close }: { draft: Draft; close: () => void
         </div>
         <div className="actions end">
           {error && <span className="bad">{error}</span>}
-          <Button
-            tone="primary"
-            busy={busy}
-            disabled={!dirty || parts.some((s) => !s.text.trim())}
-            onClick={save}
-          >
+          <Button tone="primary" busy={busy} disabled={!canSave} onClick={save}>
             保存串推
           </Button>
         </div>

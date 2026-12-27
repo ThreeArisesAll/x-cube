@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Mic, Square } from 'lucide-react'
-import { Button } from '../components/ui'
+import { Select, Textarea, Button } from '../components/ui'
 import { checkSession, download, t, useApp, useJob } from '../core'
 
 export function AudioNotes({
@@ -18,6 +18,7 @@ export function AudioNotes({
   const [file, load] = useState<File>()
   const [recording, record] = useState(false)
   const [transcript, edit] = useState<string>()
+  const overLimit = (transcript?.trim().length ?? 0) > remaining
   const recorder = useRef<MediaRecorder | null>(null)
   const pending = useRef<AbortController | null>(null)
   const mounted = useRef(false)
@@ -135,7 +136,7 @@ export function AudioNotes({
                 </button>
               </div>
               <div className="line wrap">
-                <select
+                <Select
                   className="audio-lang"
                   disabled={busy}
                   aria-label={t('录音语言')}
@@ -145,32 +146,27 @@ export function AudioNotes({
                   <option value="zh">{t('中文')}</option>
                   <option value="en">English</option>
                   <option value="auto">{t('自动识别')}</option>
-                </select>
-                <Button size="sm" busy={busy} onClick={transcribe}>
+                </Select>
+                <Button busy={busy} onClick={transcribe}>
                   {t(busy ? '本地转写中…' : '本地转写')}
                 </Button>
-                {busy && (
-                  <Button size="sm" onClick={() => pending.current?.abort()}>
-                    取消
-                  </Button>
-                )}
+                {busy && <Button onClick={() => pending.current?.abort()}>取消</Button>}
               </div>
               {transcript !== undefined && (
                 <div className="stack-sm">
                   <label className="field">
                     {t('核对转写结果')}
-                    <textarea
+                    <Textarea
                       disabled={busy}
+                      aria-invalid={overLimit}
                       value={transcript}
                       rows={4}
                       onChange={(e) => edit(e.target.value)}
                     />
                   </label>
-                  {transcript.trim().length > remaining && (
-                    <small className="warn">{t('追加后超过字数限制，请精简转写结果。')}</small>
-                  )}
+                  {overLimit && <small className="warn">{t('追加后超过字数限制，请精简转写结果。')}</small>}
                   <Button
-                    disabled={busy || !transcript.trim() || transcript.trim().length > remaining}
+                    disabled={busy || !transcript.trim() || overLimit}
                     onClick={() => {
                       append(transcript.trim(), file.name.replace(/\.[^.]+$/, '').slice(0, 180))
                       edit(undefined)

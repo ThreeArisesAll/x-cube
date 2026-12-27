@@ -2,7 +2,7 @@ import { coverageByPillar } from '../../shared/ideas'
 import { useState } from 'react'
 import { BookOpen, Fingerprint, UserRound } from 'lucide-react'
 import { A, t, useApp, clock, useJob, request } from '../core'
-import { Box, Button, Tag } from '../components/ui'
+import { Input, Textarea, Box, Button, Tag } from '../components/ui'
 import { authorOf, emptyCreator, ownExamples } from '../../shared/creator'
 import { Habits } from './Habits'
 
@@ -48,7 +48,7 @@ export function CreatorPage() {
             {w.me.browserOnly && (
               <label className="field">
                 {t('关联公开账号（选填）')}
-                <input
+                <Input
                   value={form.publicHandle}
                   placeholder="@username"
                   maxLength={300}
@@ -65,11 +65,10 @@ export function CreatorPage() {
               {fields.map(([key, label, example]) => (
                 <label className="field" key={key}>
                   {t(label)}
-                  <textarea
-                    className="short-copy"
+                  <Textarea
                     placeholder={t(example)}
                     maxLength={1500}
-                    rows={2}
+                    rows={3}
                     value={form[key]}
                     onChange={(e) => set({ ...form, [key]: e.target.value })}
                   />
@@ -163,7 +162,7 @@ export function CreatorPage() {
             <div className="stack-sm">
               {sample.length ? (
                 <>
-                  <input
+                  <Input
                     type="search"
                     value={query}
                     onChange={(e) => search(e.target.value)}

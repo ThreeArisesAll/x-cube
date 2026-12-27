@@ -13,17 +13,14 @@
   font-size: 12px;
   line-height: 18px;
 }
-.tc:has(input) {
-  font-size: 12px;
-}
-.tc button,
+.tc button:where(:not(.field-select)),
 .tc-action {
   border-radius: var(--inner);
   min-height: 24px;
   transition: background 0.15s;
   line-height: 18px;
 }
-.tc button:not(.tc-select):hover,
+.tc button:not(.tc-select, .field-select):hover,
 .tc-action:hover {
   background: var(--soft);
   color: var(--accent-ink);
@@ -58,23 +55,8 @@
   border-radius: var(--inner);
   flex-shrink: 0;
 }
-.tc input:not([type='checkbox'], [type='radio'], [type='color'], [type='range'], [type='file']),
-.tc select {
-  font-size: 12px;
-  color: var(--ink);
-  border: 1px solid var(--control);
-  background: var(--paper);
-  border-radius: var(--inner);
-  padding: 2px 7px;
-  min-height: 26px;
-  line-height: 17px;
-}
-.tc .tc-top input[aria-label='项目名称'] {
+.tc .tc-top .field-control {
   width: 144px;
-  border-color: transparent;
-  background: transparent;
-  font-weight: 600;
-  font-size: 13px;
 }
 .tc .tc-top > .tc-ratio {
   padding: 4px 12px;
@@ -161,15 +143,16 @@
   white-space: nowrap;
   margin: 6px 0;
 }
-.tc-page-role select {
-  width: 76px;
-  font-size: 10px;
+.tc-page-role .field-select {
+  flex: 1;
+  gap: 4px;
+  padding-inline: 6px;
 }
 .tc-thumb button svg {
   width: 13px;
   height: 13px;
 }
-.tc-thumb button:not(.tc-select) {
+.tc-thumb button:not(.tc-select, .field-select) {
   width: 24px;
   color: var(--ink);
 }
@@ -245,13 +228,17 @@
 .tc-center:focus-within .tc-floating {
   display: flex;
 }
-.tc .tc-floating select {
-  width: 68px;
+.tc .tc-floating .field-select {
+  min-width: 86px;
+  width: auto;
+  padding-inline: 8px;
+  gap: 4px;
 }
 .tc .tc-floating input[type='number'] {
-  width: 52px;
+  width: 72px;
+  padding-inline: 7px;
 }
-.tc .tc-floating button {
+.tc .tc-floating button:not(.field-select) {
   min-width: 25px;
   padding: 2px;
 }
@@ -386,8 +373,11 @@
   .tc-slim .tc-body {
     grid-template-columns: 44px 1fr 246px;
   }
-  .tc-page-role select {
-    width: 55px;
+  .tc-page-role {
+    flex-wrap: wrap;
+  }
+  .tc-page-role .field-select {
+    flex-basis: 75%;
   }
   .tc-panel {
     padding: 10px;
@@ -445,10 +435,8 @@
   .tc-ratio span {
     display: none;
   }
-  .tc .tc-top input[aria-label='项目名称'] {
-    width: 94px;
-    padding: 2px 4px;
-    font-size: 11px;
+  .tc .tc-top .field-control {
+    padding-inline: 6px;
   }
   .tc .tc-top > .tc-ratio {
     padding: 2px 6px;
@@ -481,9 +469,6 @@
   .tc-export svg,
   .tc-status svg {
     display: none;
-  }
-  .tc .tc-top input[aria-label='项目名称'] {
-    width: 76px;
   }
   .tc-top button {
     font-size: 11px;

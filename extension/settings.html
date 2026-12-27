@@ -11,17 +11,22 @@
     <p>右键选中文字、图片或网页即可打开创作库预览。保存素材需创作写入权限。不会在 X 自动发帖。</p>
     <form>
       <label
-        >本地 API Key<input id="key" type="password" placeholder="xw_local_…" autocomplete="off"
+        >本地 API Key<input
+          class="field-control"
+          id="key"
+          type="password"
+          placeholder="xw_local_…"
+          autocomplete="off"
       /></label>
       <label
-        >写作服务<select id="provider">
+        >写作服务<select hidden id="provider">
           <option value="grok">SuperGrok · 本机订阅</option>
           <option value="codex">Codex · 本机 ChatGPT 登录</option>
         </select></label
       >
-      <label>目标语言<select id="language"></select></label>
+      <label>目标语言<select hidden id="language"></select></label>
       <label class="row"><input type="checkbox" id="skip" checked />已是中文时隐藏翻译入口</label>
-      <button>保存并检查连接</button>
+      <button type="submit">保存并检查连接</button>
       <p role="status"></p>
     </form>
     <a href="http://127.0.0.1:4173/zh-CN/settings?tab=mcp#connect" target="_blank" rel="noreferrer"

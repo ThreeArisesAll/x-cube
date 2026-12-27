@@ -3,7 +3,7 @@ import { Gauge, History } from 'lucide-react'
 import { A, useApp, useQuery, t } from '../core'
 import { dollars, estimate, defaultRates, type Rates, type Usage } from '../../shared/spending'
 import { deliveryLabel } from '../../shared/delivery'
-import { Box, Button, Tag, Meter } from '../components/ui'
+import { Input, Box, Button, Tag, Meter } from '../components/ui'
 import { DAY } from '../../shared/types'
 import type { Draft } from '../../shared/types'
 import { localTime } from './IdeaForm'
@@ -131,7 +131,7 @@ export function Operations() {
                 {(Object.keys(labels) as (keyof Rates)[]).map((k) => (
                   <label key={k} className="field">
                     {t(labels[k])}
-                    <input
+                    <Input
                       value={form[k]}
                       type="number"
                       min={0}

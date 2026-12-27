@@ -6,7 +6,7 @@ import { authorOf } from '../../shared/creator'
 import { same, dateKey } from '../../shared/types'
 import { mine } from '../../shared/tracking'
 import { useApp, useQuery, A, t, useJob } from '../core'
-import { Box, Button, Tag } from '../components/ui'
+import { Input, Select, Textarea, Box, Button, Tag } from '../components/ui'
 
 function NewTrial({ done }: { done: (key: string) => void }) {
   const { act } = useApp()
@@ -30,41 +30,41 @@ function NewTrial({ done }: { done: (key: string) => void }) {
       <div className="stack">
         <label className="field">
           {t('想验证的假设')}
-          <input {...field('title')} maxLength={160} placeholder={t('例如，先展示实测结果会提高收藏率')} />
+          <Input {...field('title')} maxLength={160} placeholder={t('例如，先展示实测结果会提高收藏率')} />
         </label>
         <div className="cols-2">
           <label className="field">
             {t('A · 实验组')}
-            <input {...field('A')} maxLength={160} placeholder={t('开头直接展示结果')} />
+            <Input {...field('A')} maxLength={160} placeholder={t('开头直接展示结果')} />
           </label>
           <label className="field">
             {t('B · 对照组')}
-            <input {...field('B')} maxLength={160} placeholder={t('先讲背景再展示结果')} />
+            <Input {...field('B')} maxLength={160} placeholder={t('先讲背景再展示结果')} />
           </label>
         </div>
         <div className="cols-3">
           <label className="field">
             {t('主要指标')}
-            <select {...field('metric')}>
+            <Select {...field('metric')}>
               {Object.entries(criteria).map(([k, label]) => (
                 <option key={k} value={k}>
                   {t(label)}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label className="field">
             {t('每组至少几篇')}
-            <input type="number" min={3} max={500} {...field('minimum')} />
+            <Input type="number" min={3} max={500} {...field('minimum')} />
           </label>
           <label className="field">
             {t('目标提升（绝对值）')}
-            <input type="number" min={0} step="any" {...field('target')} />
+            <Input type="number" min={0} step="any" {...field('target')} />
           </label>
         </div>
         <label className="field">
           {t('控制条件与干扰因素')}
-          <textarea
+          <Textarea
             {...field('factors')}
             rows={2}
             maxLength={1000}
@@ -203,13 +203,13 @@ function Comparison({ trial: x }: { trial: Trial }) {
         {!decision && (
           <div className="stack-sm">
             <div className="cols-2">
-              <input
+              <Input
                 type="search"
                 value={search}
                 onChange={(e) => filter(e.target.value)}
                 placeholder={t('按正文或帖子编号筛选作品')}
               />
-              <select
+              <Select
                 value={chosen?.id || ''}
                 aria-label={t('加入实验的作品')}
                 onChange={(e) => choose(e.target.value)}
@@ -220,7 +220,7 @@ function Comparison({ trial: x }: { trial: Trial }) {
                     {dateKey(p.at)} · {p.text.slice(0, 55)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
             <div className="line wrap">
               {(['A', 'B'] as Arm[]).map((a) => (
@@ -238,7 +238,7 @@ function Comparison({ trial: x }: { trial: Trial }) {
         )}
         <label className="field">
           {t('实验记录')}
-          <textarea value={note} onChange={(e) => record(e.target.value)} maxLength={2000} rows={2} />
+          <Textarea value={note} onChange={(e) => record(e.target.value)} maxLength={2000} rows={2} />
         </label>
         <div className="line wrap">
           <Button size="sm" disabled={note === x.note} onClick={() => update('note', { note })}>
@@ -284,7 +284,7 @@ function Comparison({ trial: x }: { trial: Trial }) {
             <div className="stack-sm">
               <label className="field">
                 {t('结论与应用方法')}
-                <textarea rows={2} maxLength={500} value={lesson} onChange={(e) => learn(e.target.value)} />
+                <Textarea rows={2} maxLength={500} value={lesson} onChange={(e) => learn(e.target.value)} />
               </label>
               <label className="line">
                 <input
@@ -328,7 +328,7 @@ export function Trials() {
     <div className="stack">
       {!!list.length && (
         <div className="between">
-          <select
+          <Select
             className="grow"
             aria-label={t('选择实验')}
             value={current?.id || 'new'}
@@ -340,7 +340,7 @@ export function Trials() {
                 {t(x.decision ? '已结案' : '进行中')} · {x.title}
               </option>
             ))}
-          </select>
+          </Select>
           <Button size="sm" disabled={!current} onClick={() => patch({ trial: 'new' })}>
             <Plus />
             {t('新建实验')}

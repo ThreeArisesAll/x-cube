@@ -36,6 +36,9 @@ for (const browser of ['chrome', 'firefox']) {
     }
     for (const file of ['content.js', 'worker.js', 'settings.js', 'capture.js'])
       assert.doesNotThrow(() => new Script(source(file)))
+    for (const file of ['fields.js', 'fields.css', 'settings.css', 'capture.html']) {
+      assert.equal(source(file), readFileSync('extension/' + file, 'utf8'))
+    }
     assert.ok(assets[manifest.action.default_popup])
   })
   test(browser + ' 仅允许指定服务、公开页面与受支持的操作', async () => {

@@ -135,7 +135,7 @@
   .archive-date .btn {
     min-width: 38px;
     padding-inline: 6px;
-    min-height: 38px;
+    min-height: var(--control-height);
   }
   .archive-date input {
     flex: 1;
@@ -181,6 +181,13 @@
 }
 .rank-row:hover {
   border-color: var(--accent);
+}
+.rank-row.rank-private {
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+  min-height: 0;
+  color: var(--muted);
 }
 .rank-row.as-list {
   display: grid;
@@ -237,9 +244,7 @@
   height: 0;
 }
 .rank-jump input[name='rank'] {
-  height: 30px;
   width: 95px;
-  padding: 3px 7px;
 }
 .rank-row .rank-ribbon .rank-long {
   width: max-content;
@@ -387,7 +392,7 @@
     width: 100%;
   }
   .rank-head .board-select {
-    display: block;
+    display: inline-flex;
   }
   .rank-head .rank-tabs {
     display: none;
@@ -485,7 +490,7 @@
   }
 }
 @media (min-width: 1130px) {
-  .rank-row:not(.as-list) {
+  .rank-row:not(.as-list, .rank-private) {
     display: grid;
     grid-template-columns: 36px minmax(0, 1fr) max-content;
     grid-template-rows: auto 1fr auto;
@@ -566,9 +571,8 @@
     grid-column: 1/-1;
     justify-content: flex-start;
     padding: 4px;
-    min-height: 30px;
   }
-  .rank-quick select.fit {
+  .rank-quick .field-select.fit {
     width: 100%;
   }
   .rank-quick .segments {

@@ -1,3 +1,4 @@
+import { Select } from './ui'
 import { useApp, useJob, t } from '../core'
 export function WriterSelect() {
   const { w, act } = useApp()
@@ -5,7 +6,8 @@ export function WriterSelect() {
   return (
     <label className="line writer-choice">
       {t('写作服务')}
-      <select
+      <Select
+        className="fit"
         value={w.prefs.writer || 'grok'}
         disabled={busy}
         onChange={(e) => {
@@ -15,7 +17,7 @@ export function WriterSelect() {
       >
         <option value="grok">{t('SuperGrok · 本机订阅')}</option>
         <option value="codex">{t('Codex · 本机 ChatGPT 登录')}</option>
-      </select>
+      </Select>
     </label>
   )
 }
