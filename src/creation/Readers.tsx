@@ -1,6 +1,6 @@
 import { useCollection } from '../collection'
 import { useMemo, useState } from 'react'
-import { UsersRound, MessagesSquare } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, UsersRound, MessagesSquare } from 'lucide-react'
 import {
   readerReport,
   readerLabels,
@@ -102,7 +102,7 @@ function ReadReplies() {
   if (!authorOf(w))
     return (
       <A className="link small" to="/studio?tab=voice">
-        关联本人账号以读取公开回复 →
+        {t('关联本人账号以读取公开回复')} <ArrowRight aria-hidden="true" size={15} />
       </A>
     )
   function read(more = false) {
@@ -269,7 +269,7 @@ function Line({ p, idea }: { p: ReaderLine; idea: (item: Partial<Idea>) => void 
     <div className="stack-xs growth-row">
       <div className="line wrap small">
         <a className="link" href={p.url} target="_blank" rel="noreferrer">
-          @{p.handle} ↗
+          @{p.handle} <ArrowUpRight aria-hidden="true" size={15} />
         </a>
         {dateKey(p.at)}{' '}
         {p.own ? (
@@ -297,7 +297,7 @@ function Line({ p, idea }: { p: ReaderLine; idea: (item: Partial<Idea>) => void 
       {!p.own && (
         <div className="line wrap">
           <A to={'/studio?tab=engage&post=' + p.id} className="link small">
-            评论与跟进 →
+            {t('评论与跟进')} <ArrowRight aria-hidden="true" size={15} />
           </A>
           <Button
             size="sm"
@@ -354,7 +354,7 @@ export function Readers() {
                 </span>
                 {d.parent && (
                   <a href={d.parent.url} className="link" target="_blank" rel="noreferrer">
-                    {t('原帖')} ↗
+                    {t('原帖')} <ArrowUpRight aria-hidden="true" size={15} />
                   </a>
                 )}
               </div>

@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
-import { BookOpen, ExternalLink, Search, X } from 'lucide-react'
+import { ArrowUpRight, BookOpen, ExternalLink, Search, X } from 'lucide-react'
 import type { Goal } from '../../shared/creator'
 import {
   entryPath,
@@ -13,9 +13,11 @@ import {
   ready,
   recommendations,
   refOf,
+  type Entry,
   type KnowledgeItem,
   type Reference,
 } from '../../shared/knowledge'
+import { Diff } from '../components/Diff'
 import { A, message, request, t, useApp } from '../core'
 import { Button, Tag } from '../components/ui'
 import './knowledge.css'
@@ -55,6 +57,63 @@ export function useKnowledge(enabled = true) {
   }
 }
 
+function PreviousQuote({
+  reference,
+  item,
+  choose,
+}: {
+  reference: Reference
+  item?: KnowledgeItem
+  choose?: () => void
+}) {
+  const [old, set] = useState<Entry>()
+  const [error, fail] = useState('')
+  useEffect(() => {
+    let alive = true
+    request<Entry[]>('knowledge/' + encodeURIComponent(reference.id))
+      .then((history) => {
+        if (alive) set(history.find((v) => v.version === reference.version))
+      })
+      .catch((e) => {
+        if (alive) fail(e.message)
+      })
+    return () => {
+      alive = false
+    }
+  }, [reference.id, reference.version])
+  return (
+    <div className="stack-xs mt">
+      {error && <small className="bad">{t(error)}</small>}
+      {old && (
+        <>
+          <details>
+            <summary>
+              {t('保存时引用的原文')} · v{reference.version}
+            </summary>
+            <p className="inset pre">{knowledgeText(old)}</p>
+          </details>
+          {item && item.version !== old.version && (
+            <details>
+              <summary>
+                {t('核对最新改动')} · v{item.version}
+              </summary>
+              <Diff before={knowledgeText(old)} after={knowledgeText(item)} mode="diff" />
+              {choose && (
+                <Button size="sm" onClick={choose}>
+                  {t('引用新版')} · v{item.version}
+                </Button>
+              )}
+            </details>
+          )}
+        </>
+      )}
+      <A className="link" to={entryPath(reference.id) + '&v=' + reference.version} target="_blank">
+        {t('查看依据')} <ArrowUpRight aria-hidden="true" size={15} />
+      </A>
+    </div>
+  )
+}
+
 export function KnowledgePicker({
   items,
   error,
@@ -64,12 +123,14 @@ export function KnowledgePicker({
   query,
   goal,
   ideaId,
+  expanded = false,
 }: ReturnType<typeof useKnowledge> & {
   chosen: Reference[]
   change: (rows: Reference[]) => void
   query: string
   goal: Goal
   ideaId?: string
+  expanded?: boolean
 }) {
   const [search, set] = useState('')
   const [all, browse] = useState(false)
@@ -113,7 +174,7 @@ export function KnowledgePicker({
     change([...chosen, refOf(item)])
   }
   return (
-    <details className="knowledge-picker" open={!!chosen.length || undefined}>
+    <details className="knowledge-picker" open={expanded || !!chosen.length || undefined}>
       <summary>
         <span className="line wrap">
           <BookOpen size={16} />
@@ -158,7 +219,7 @@ export function KnowledgePicker({
                     target="_blank"
                     rel="noreferrer"
                   >
-                    {t(layers[item.layer])} · {item.title} ↗
+                    {t(layers[item.layer])} · {item.title} <ArrowUpRight aria-hidden="true" size={15} />
                   </A>
                 ))}
               </div>
@@ -173,7 +234,21 @@ export function KnowledgePicker({
                         <b>
                           {items.find((i) => i.id === r.id)?.title} · v{r.version}
                         </b>
-                        <p>{t('该条目已变化或与目标不符，请移除后重选。')}</p>
+                        <p>{t('该条目已变化或与目标不符，请核对原文。')}</p>
+                        <PreviousQuote
+                          reference={r}
+                          item={items.find((i) => i.id === r.id)}
+                          choose={
+                            relevant.some((i) => i.id === r.id)
+                              ? () => {
+                                  const fresh = relevant.find((i) => i.id === r.id)!
+                                  if (knowledgeContext([...selected, fresh]).length > maxContext)
+                                    return toast('所选知识内容过长，请减少条目或精简摘录')
+                                  change(chosen.map((c) => (c.id === r.id ? refOf(fresh) : c)))
+                                }
+                              : undefined
+                          }
+                        />
                       </div>
                       <button
                         className="icon"

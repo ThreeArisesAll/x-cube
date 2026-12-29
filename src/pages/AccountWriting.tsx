@@ -2,7 +2,14 @@ import { useWorkspace } from '../editorState'
 import { t } from '../core'
 import { useState, useEffect } from 'react'
 import { A, useApp, integer, fmt, relative, DAY, useQuery, dateKey, NoData, md } from '../core'
-import { BookOpen, ArrowRight, SlidersHorizontal, BadgeDollarSign, ChartNoAxesCombined } from 'lucide-react'
+import {
+  ArrowUpRight,
+  BookOpen,
+  ArrowRight,
+  SlidersHorizontal,
+  BadgeDollarSign,
+  ChartNoAxesCombined,
+} from 'lucide-react'
 import { Box, Tag, Button, Modal, Segments, Meter, Next, Fold } from '../components/ui'
 import { Stats, Original } from '../components/Post'
 import { Trend } from '../components/Trends'
@@ -97,7 +104,7 @@ export function Articles() {
                 to="/tools/rewrite-text?mode=human&from=article"
                 state={{ article: text }}
               >
-                {t('去 AI 味 →')}
+                {t('去 AI 味')} <ArrowRight aria-hidden="true" size={15} />
               </A>
             </div>
           </div>
@@ -446,7 +453,7 @@ export function Revenue() {
           rel="noreferrer"
           href="https://help.x.com/en/using-x/original-content-rewards"
         >
-          {t('X 帮助中心 · Original Content Rewards ↗')}
+          {t('X 帮助中心 · Original Content Rewards')} <ArrowUpRight aria-hidden="true" size={15} />
         </a>
       </Fold>
     </div>

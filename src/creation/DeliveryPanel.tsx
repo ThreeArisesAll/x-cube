@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Send } from 'lucide-react'
+import { ArrowUpRight, Send } from 'lucide-react'
 import { request, useJob, useApp, t } from '../core'
 import { Modal, Button, Tag } from '../components/ui'
 import type { Draft } from '../../shared/types'
@@ -53,7 +53,7 @@ export function DeliveryPanel({ draft: d }: { draft: Draft }) {
                   rel="noreferrer"
                   key={id}
                 >
-                  {t('回执')} {i + 1} ↗
+                  {t('回执')} {i + 1} <ArrowUpRight aria-hidden="true" size={15} />
                 </a>
               ))}
             </div>

@@ -4,8 +4,10 @@
   gap: 6px;
   padding: 5px;
   border: 1px solid var(--border);
-  background: var(--paper);
-  border-radius: var(--rad);
+  background: var(--veil);
+  backdrop-filter: blur(38px) saturate(115%);
+  border-radius: var(--r-rail);
+  border-color: var(--veil-border);
 }
 .kb-rail button {
   display: flex;
@@ -18,7 +20,6 @@
   color: var(--muted);
 }
 .kb-rail small {
-  margin-left: auto;
   font-variant-numeric: tabular-nums;
 }
 .kb-rail button:hover,
@@ -33,18 +34,96 @@
 }
 .kb-layout {
   display: grid;
-  grid-template-columns: minmax(290px, 0.8fr) minmax(0, 1.3fr);
+  grid-template-columns: minmax(312px, 32%) minmax(0, 1fr);
   gap: var(--gap);
   align-items: start;
 }
-.kb-index {
+.kb-index.box {
+  overflow: auto;
+  border-color: var(--veil-border);
+  backdrop-filter: blur(38px);
+  background: var(--veil);
+  padding: 18px 16px;
+}
+.kb-hint {
+  font-size: var(--label-size);
+  line-height: 1.7;
+  padding: 5px 10px;
+}
+.kb-tools {
+  position: sticky;
+  top: -18px;
+  z-index: 2;
+  border-radius: var(--r-action);
+  background: var(--veil);
+  backdrop-filter: blur(24px);
+}
+.kb-rail button {
+  font-family: var(--display);
+}
+@media (min-width: 801px) {
+  .kb-layout .box {
+    overflow: auto;
+    scrollbar-width: thin;
+    max-height: max(430px, calc(100dvh - var(--top) - var(--head) - 110px));
+  }
+  .kb-layout:not([data-empty='true']) .box {
+    min-height: max(430px, calc(100dvh - var(--top) - var(--head) - 110px));
+  }
+}
+.kb-fragment {
+  display: flex;
+  align-items: stretch;
+  background: var(--wash);
+  border-radius: var(--r-media);
   overflow: hidden;
 }
+.kb-fragment a {
+  width: 34%;
+  flex: none;
+  min-height: 142px;
+  position: relative;
+}
+.kb-fragment img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.kb-fragment a:only-child {
+  width: 100%;
+  min-height: 220px;
+}
+.kb-fragment .kb-body {
+  padding: 22px 26px;
+  align-self: center;
+  color: var(--title);
+  font-family: var(--reading);
+}
+.kb-fragment a:focus-visible img {
+  opacity: 0.6;
+}
+.kb-detail > .stack > .between:first-child {
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.kb-detail > .stack > .between:first-child .btn {
+  min-height: 36px;
+}
+.kb-detail .stack > .actions {
+  gap: 8px;
+}
+.kb-detail .stack > .actions .btn.primary {
+  min-height: 38px;
+  font-size: var(--label-size);
+}
+
 .kb-tools {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 14px;
+  padding: 14px 8px;
 }
 .knowledge-search {
   display: flex;
@@ -66,14 +145,15 @@
 }
 .kb-row {
   width: 100%;
-  padding: 15px var(--pad);
+  padding: 16px 17px;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 7px;
   text-align: left;
-  border-top: 1px solid var(--faint);
-  border-left: 3px solid transparent;
+  border-radius: var(--r-media);
+  border: 1px solid transparent;
+  margin-bottom: 2px;
 }
 .kb-row > span {
   width: 100%;
@@ -90,8 +170,8 @@
   text-overflow: ellipsis;
 }
 .kb-row[aria-current='true'] {
-  background: var(--soft);
-  border-left-color: var(--accent);
+  background: var(--paper);
+  border-color: var(--veil-border);
 }
 .kb-row[aria-current='true'] b {
   color: var(--accent-ink);
@@ -100,12 +180,13 @@
   padding: clamp(17px, 2.4vw, 32px);
 }
 .kb-detail h2 {
-  font-size: 1.34rem;
+  color: var(--title);
+  font-size: clamp(22px, 2.1vw, 31px);
   line-height: 1.5;
   text-wrap: pretty;
 }
 .kb-detail .kb-body {
-  font-size: 1.05em;
+  font-size: 1.12rem;
   line-height: 1.84;
 }
 .kb-detail .line:empty {
@@ -264,7 +345,7 @@
     flex-wrap: wrap;
     justify-content: center;
     line-height: 1.25;
-    font-size: 13px;
+    font-size: var(--small-size);
   }
   .kb-rail button svg {
     display: none;
@@ -274,6 +355,35 @@
   }
   .kb-tools {
     padding: 10px;
+  }
+  .kb .page-title .btn span {
+    display: none;
+  }
+  .kb .page-title {
+    gap: 4px;
+  }
+  .kb .page-title h1 {
+    font-size: var(--mid-title);
+  }
+  .kb .page-title .btn {
+    padding-inline: 8px;
+    font-size: var(--small-size);
+  }
+  .kb-fragment {
+    flex-direction: column;
+  }
+  .kb-fragment a {
+    width: 100%;
+  }
+  .kb-fragment .kb-body {
+    font-size: var(--base-size);
+    padding: 16px;
+  }
+  .kb-index.box {
+    padding: 10px;
+  }
+  .kb-tools {
+    top: 0;
   }
   .kb-detail .btn,
   .kb-form-actions .btn {

@@ -2,7 +2,7 @@ import { useWorkspace } from '../editorState'
 import { readScenes } from '../../shared/formats'
 import { t } from '../core'
 import { useEffect, useState } from 'react'
-import { Film, Download, Image, Sparkles, Clock } from 'lucide-react'
+import { ArrowUpRight, Film, Download, Image, Sparkles, Clock } from 'lucide-react'
 import { A, useApp, request, useJob, dateKey, clock, notify } from '../core'
 import { Box, Button, Tag, Meter, Segments } from '../components/ui'
 import { Controls } from './Writing'
@@ -161,7 +161,8 @@ export default function Video() {
                           .filter((d) => d.parts?.some((p) => p.video === v.id))
                           .map((d) => (
                             <A key={d.id} className="link small" to={'/drafts?draft=' + d.id}>
-                              {t('已关联')} · {d.text.slice(0, 36)} ↗
+                              {t('已关联')} · {d.text.slice(0, 36)}{' '}
+                              <ArrowUpRight aria-hidden="true" size={15} />
                             </A>
                           ))
                       ) : (

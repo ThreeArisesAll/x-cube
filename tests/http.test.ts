@@ -771,6 +771,29 @@ test('知识仅可在所属工作区保存、确认和引用，重启后可查�
   assert.equal(insert.s, 200)
   const ref = refOf(insert.v)
   const draft = { text: '起草内容', brief: { goal: 'bookmarks' }, citations: [ref] }
+  const request = { ...draft, op: 'write', privateNote: '未勾选的原笔记', images: [] }
+  assert.equal((await call('writing-preview', request)).s, 400)
+  assert.equal((await call('writing-preview', { ...request, op: 'breakdown' }, headers)).s, 400)
+  const preview = await call('writing-preview', request, headers)
+  assert.equal(preview.s, 200)
+  assert.ok(preview.v.inputs.knowledge.includes(input.fields.body))
+  assert.ok(!JSON.stringify(preview.v).includes(request.privateNote))
+  assert.ok(
+    !JSON.stringify((await call('writing-preview', { ...request, citations: [] }, headers)).v).includes(
+      input.fields.body,
+    ),
+  )
+  assert.equal((await call('personal')).v.drafts.length, 0)
+  assert.match(
+    (
+      await call(
+        'generate',
+        { ...request, text: '已修改', previewVersion: preview.v.previewVersion },
+        headers,
+      )
+    ).v.error,
+    /重新预览/,
+  )
   const generated = await call('action/draft-new', draft, headers)
   assert.equal(generated.s, 200)
   assert.deepEqual(generated.v.result[0].citations, [ref])

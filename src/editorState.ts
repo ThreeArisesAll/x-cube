@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useSyncExternalStore, type SetStateAction } from 'react'
 import { editorKey, type EditorChange, type EditorEntry, type EditorResult } from '../shared/editors'
-import { checkSession, notify, useApp } from './core'
+import { checkSession, dismissNotice, notify, useApp } from './core'
 
+const retryNotice = '工作区尚未保存，正在重试。请勿清除浏览器数据。'
 const sessions = new Map<string, EditorSession>()
 const tab = crypto.randomUUID()
 type Pending = { key: string; raw: string; version: number; slot: string }
@@ -35,6 +36,7 @@ class EditorSession {
   ready: Promise<void>
   entries = new Map<string, EditorEntry>()
   pending = new Map<string, Pending>()
+  changes = 0
   listeners = new Set<() => void>()
   saving = false
   failed = false
@@ -50,6 +52,7 @@ class EditorSession {
     }
   }
   changed() {
+    this.changes++
     this.listeners.forEach((fn) => fn())
   }
   async load() {
@@ -100,6 +103,7 @@ class EditorSession {
     if (current?.raw === raw) return
     const version = current?.version || 0
     const entry = { key, raw, version, slot: 'xw.pending.' + this.id + '.' + tab + '.' + key }
+    this.entries.delete(key)
     this.entries.set(key, { key, raw, version })
     this.pending.set(key, entry)
     this.record(entry)
@@ -110,6 +114,7 @@ class EditorSession {
   async flush() {
     if (this.saving || !this.pending.size) return
     this.saving = true
+    const retrying = this.failed
     try {
       while (this.pending.size) {
         const item = this.pending.values().next().value!
@@ -133,8 +138,9 @@ class EditorSession {
         this.failed = false
         this.changed()
       }
+      if (retrying) dismissNotice(retryNotice)
     } catch {
-      if (!this.failed) notify('工作区尚未保存，正在重试。请勿清除浏览器数据。')
+      if (!this.failed) notify(retryNotice)
       this.failed = true
       this.changed()
       clearTimeout(this.delay)
@@ -161,6 +167,14 @@ export async function loadEditors(id: string) {
 function useSession() {
   return sessions.get(useApp().w.me.id)!
 }
+export function useManuscriptStatus(key: string) {
+  const session = useSession()
+  return useSyncExternalStore(session.subscribe, () => {
+    if (session.pending.has(key)) return session.failed ? '待重试' : '正在暂存…'
+    const entry = session.entries.get(key)
+    return entry && entry.raw !== 'null' && entry.raw !== '""' ? '编辑记录已暂存' : ''
+  })
+}
 export function useSaveStatus() {
   const session = useSession()
   return useSyncExternalStore(session.subscribe, () =>
@@ -182,4 +196,28 @@ export function useWorkspace<T>(key: string, initial: T) {
     [session, key, fallback],
   )
   return [value, set] as const
+}
+
+export function useUnfinished() {
+  const session = useSession()
+  const version = useSyncExternalStore(session.subscribe, () => session.changes)
+  return useMemo(
+    () =>
+      Array.from(session.entries.values())
+        .reverse()
+        .flatMap(({ key, raw }) => {
+          if (
+            !key.startsWith('studio.' + session.id + '.') ||
+            /\.(length|structure|details|brief|attachments|revision|origin)$/.test(key)
+          )
+            return []
+          const value = JSON.parse(raw)
+          if (typeof value !== 'string' || !value.trim()) return []
+          const origin = JSON.parse(session.entries.get(key + '.origin')?.raw || '""')
+          const to =
+            typeof origin === 'string' && origin.startsWith('?') ? '/studio' + origin : '/studio?tab=write'
+          return [{ key, to, text: value, state: { workspace: session.id, resume: key } }]
+        }),
+    [session, version],
+  )
 }

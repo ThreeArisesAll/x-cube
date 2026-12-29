@@ -271,7 +271,7 @@ export default function TextEditor() {
     >
       <header className="tc-top">
         <A to={studioToolsUrl} className="tc-logo" title={t('返回创作工具')} aria-label={t('返回创作工具')}>
-          {t('字')}
+          <img src="/mark.svg" alt="" />
         </A>
         <input
           aria-label={t('项目名称')}

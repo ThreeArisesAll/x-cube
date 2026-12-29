@@ -75,6 +75,7 @@ export type Draft = {
   derivation?: import('./formats').Derivation
   brief?: import('./creator').Brief
   selected?: string
+  selectedHistory?: { text: string; step: number }
   publication?: import('./creator').Published
   id: string
   at: number

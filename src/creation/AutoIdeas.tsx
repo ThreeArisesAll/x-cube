@@ -1,5 +1,13 @@
 import { useEffect, useState } from 'react'
-import { CalendarClock, History, LoaderCircle, Play, SlidersHorizontal } from 'lucide-react'
+import {
+  ArrowRight,
+  ArrowUpRight,
+  CalendarClock,
+  History,
+  LoaderCircle,
+  Play,
+  SlidersHorizontal,
+} from 'lucide-react'
 import { A, lang, message, request, t, useApp, useJob } from '../core'
 import { Box, Button, Modal, Tag } from '../components/ui'
 import { WriterSelect } from '../components/WriterSelect'
@@ -214,7 +222,7 @@ function RunRow({ row, zone }: { row: TopicRun; zone: string }) {
         </div>
         {!!row.saved.length && (
           <A className="link" to={'/studio?tab=ideas&batch=' + row.id + '#library'}>
-            {message('查看本批 {0} 条选题', row.saved.length)} →
+            {message('查看本批 {0} 条选题', row.saved.length)} <ArrowRight aria-hidden="true" size={15} />
           </A>
         )}
       </div>
@@ -460,7 +468,7 @@ export function AutoEvidence({ idea }: { idea: Idea }) {
             const to = originLink(o)
             return to ? (
               <A key={o.key} className="link" to={to}>
-                {t(ideaChannels[o.kind])} ↗
+                {t(ideaChannels[o.kind])} <ArrowUpRight aria-hidden="true" size={15} />
               </A>
             ) : null
           })}

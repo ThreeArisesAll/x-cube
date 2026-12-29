@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { authorOf } from '../../shared/creator'
-import { Bell, MessageCircle, UsersRound } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Bell, MessageCircle, UsersRound } from 'lucide-react'
 import { A, fmt, t, useApp, useQuery, useJob, request, relative } from '../core'
 import { Box, Button, Tag, Modal, Segments, Expand } from '../components/ui'
 import { Comment, Original, Watch } from '../components/Post'
@@ -185,7 +185,7 @@ export function Engagement() {
         <div className="stack">
           {focus ? (
             <A className="link" to="/studio?tab=engage">
-              ← 返回互动中心
+              <ArrowLeft aria-hidden="true" size={15} /> {t('返回互动中心')}
             </A>
           ) : (
             <>
@@ -249,7 +249,7 @@ export function Engagement() {
                     )}
                     {c.reply && (
                       <a className="link" href={c.reply} target="_blank" rel="noreferrer">
-                        {t('查看本人回复')} ↗
+                        {t('查看本人回复')} <ArrowUpRight aria-hidden="true" size={15} />
                       </a>
                     )}
                     {c.credit && (
@@ -259,7 +259,7 @@ export function Engagement() {
                         target="_blank"
                         rel="noreferrer"
                       >
-                        {t(c.credit.stage)} · {t('来源原帖')} ↗
+                        {t(c.credit.stage)} · {t('来源原帖')} <ArrowUpRight aria-hidden="true" size={15} />
                       </a>
                     )}
                     {c.outcome && <p className="good">{c.outcome}</p>}

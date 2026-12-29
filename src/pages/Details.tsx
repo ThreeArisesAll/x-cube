@@ -2,7 +2,17 @@ import { dailyLink } from '../../shared/dailyLink'
 import { BoardHonors } from '../components/BoardHonors'
 import { useState } from 'react'
 import { useLocation, useParams } from 'react-router-dom'
-import { Lightbulb, PenLine, Quote, ScanSearch, Sparkles, TrendingUp } from 'lucide-react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  Lightbulb,
+  PenLine,
+  Quote,
+  ScanSearch,
+  Sparkles,
+  TrendingUp,
+} from 'lucide-react'
 import {
   A,
   useApp,
@@ -100,7 +110,7 @@ export function PostDetail({ p, historyOpen = false }: { p: Post; historyOpen?: 
           rel="noreferrer"
           href={'https://x.com/' + p.relation.handle + '/status/' + p.relation.parent}
         >
-          {t('已核实为回复，查看父帖')} · @{p.relation.handle} ↗
+          {t('已核实为回复，查看父帖')} · @{p.relation.handle} <ArrowUpRight aria-hidden="true" size={15} />
         </a>
       )}
       <div className="small muted">
@@ -140,7 +150,7 @@ export function PostDetail({ p, historyOpen = false }: { p: Post; historyOpen?: 
         )}
         {daily > 0 && (
           <A className="link" to={dailyLink('posts', dateKey(p.at))}>
-            {t('该日样本第')} {daily} {t('名 →')}
+            {t('该日样本第')} {daily} {t('名')} <ArrowRight aria-hidden="true" size={15} />
           </A>
         )}
       </div>
@@ -370,7 +380,7 @@ export function ArticleView({ p }: { p: Post }) {
           <p className="muted">{t('尚无完整正文，不能仅凭摘要检测文风。')}</p>
         )}
         <A className="link" to={'/account?tab=articles&check=' + p.id}>
-          {t('粘贴正文做深度体检 →')}
+          {t('粘贴正文做深度体检')} <ArrowRight aria-hidden="true" size={15} />
         </A>
       </section>
     </div>
@@ -508,7 +518,7 @@ function Insight({ p }: { p: Post }) {
               rel="noreferrer"
               className="link small"
             >
-              {t('查看被引用的原帖')} · @{p.quoted.handle} ↗
+              {t('查看被引用的原帖')} · @{p.quoted.handle} <ArrowUpRight aria-hidden="true" size={15} />
             </a>
           )}
           <Measures
@@ -533,7 +543,7 @@ function Insight({ p }: { p: Post }) {
           </div>
           <div className="between">
             <A className="link" to={'/u/' + p.handle}>
-              {t('查看作者账号 →')}
+              {t('查看作者账号')} <ArrowRight aria-hidden="true" size={15} />
             </A>
             <A className="btn" to={'/studio?tab=ideas&ref=' + p.id}>
               存为选题
@@ -673,7 +683,7 @@ export function PersonPage({ handle }: { handle: string }) {
                 rel="noreferrer"
                 href={'https://x.com/' + encodeURIComponent(handle)}
               >
-                {t('在 X 打开 ↗')}
+                {t('在 X 打开')} <ArrowUpRight aria-hidden="true" size={15} />
               </a>
               <Lookup account={handle} label={t('更新这个账号')} />
             </div>
@@ -809,7 +819,7 @@ export default function Details() {
         title={t('长文详情')}
         side={
           <A className="link" to="/rankings/articles">
-            {t('← 长文榜')}
+            <ArrowLeft aria-hidden="true" size={15} /> {t('长文榜')}
           </A>
         }
       />

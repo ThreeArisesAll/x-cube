@@ -3,7 +3,17 @@ import { BoardHonors } from '../components/BoardHonors'
 import { useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { activePage } from '../navigation'
-import { Compass, Stethoscope, ChartLine, TrendingUp, ShieldCheck, Eye, Trophy } from 'lucide-react'
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Compass,
+  Stethoscope,
+  ChartLine,
+  TrendingUp,
+  ShieldCheck,
+  Eye,
+  Trophy,
+} from 'lucide-react'
 import {
   A,
   t,
@@ -45,6 +55,7 @@ import { Report, Lookup } from '../components/AI'
 import { PostDetail, Measures } from './Details'
 import Brief, { Alerts } from './Brief'
 import { Articles, Revenue } from './AccountWriting'
+import { Performance } from './Performance'
 import './account.css'
 function useMine() {
   const { w } = useApp(),
@@ -62,13 +73,14 @@ const bestOf = (posts: Post[]) => [...posts].sort((a, b) => (b.views || 0) - (a.
 function MissingAccountData() {
   const { w } = useApp()
   return (
-    <Box flat>
-      <div className="empty">
+    <Box flat className="account-empty">
+      <div className="stack">
+        <h2>{t('作品表现')}</h2>
         <b>{t(w.me.browserOnly ? '添加 X 用户名后可查看本人的公开数据' : '暂无账号快照')}</b>
         <div className="actions">
           {w.me.browserOnly ? (
             <A className="btn primary sm" to="/login">
-              切换或添加账号 →
+              {t('切换或添加账号')} <ArrowRight aria-hidden="true" size={15} />
             </A>
           ) : (
             <A className="btn sm" to="/settings#collection">
@@ -78,12 +90,16 @@ function MissingAccountData() {
           <A className="link" to="/settings#data">
             导入数据
           </A>
+          <A className="link" to="/account?tab=brief">
+            {t('今日简报')} <ArrowUpRight aria-hidden="true" size={15} />
+          </A>
+          <Fresh label={t('账号指标更新于')} />
         </div>
       </div>
     </Box>
   )
 }
-function Overview() {
+function Overview({ days }: { days: number }) {
   const { w, at, mine, week, person } = useMine(),
     state = lastSnap(person)
   const today = mine.filter((p) => dateKey(p.at) === dateKey(at)),
@@ -106,6 +122,7 @@ function Overview() {
     <div className="stack-lg account-section">
       {hasData ? (
         <>
+          <Performance days={days} mine={mine} person={person} />
           <div className="cols-4 numbers">
             <A to="/account?tab=trend">
               <small>{t('粉丝')}</small>
@@ -154,7 +171,9 @@ function Overview() {
               <strong>
                 {alerts} {t('条未读')}
               </strong>
-              <small>{t('全部提醒')} →</small>
+              <small>
+                {t('全部提醒')} <ArrowRight aria-hidden="true" size={15} />
+              </small>
             </A>
           </div>
           {red.length > 0 && (
@@ -164,7 +183,7 @@ function Overview() {
                 {t(red[0].name)}
               </span>
               <span className="accent">
-                {t('健康与风险')} · {red.length} →
+                {t('健康与风险')} · {red.length} <ArrowRight aria-hidden="true" size={15} />
               </span>
             </A>
           )}
@@ -264,7 +283,7 @@ function Posts() {
           : (multiple(b, at) ?? 0) - (multiple(a, at) ?? 0),
     )
   return (
-    <div className="stack-lg">
+    <div className="stack-lg porcelain paper-body">
       <div className="actions gap16">
         <Segments
           value={state}
@@ -597,7 +616,7 @@ function Health() {
                   <div className="actions small">
                     {c.refs.map((id, i) => (
                       <A key={id} className="link" to={'/account?tab=posts&post=' + id}>
-                        {t('相关帖子')} {i + 1} ↗
+                        {t('相关帖子')} {i + 1} <ArrowUpRight aria-hidden="true" size={15} />
                       </A>
                     ))}
                   </div>
@@ -629,7 +648,7 @@ function Health() {
             {error && <p className="bad">{error}</p>}
             {w.prefs.visibility?.evidence?.map((e) => (
               <a className="link small" href={e.url} target="_blank" rel="noreferrer" key={e.url}>
-                {dateKey(e.at)} · {t(e.type)} · {e.summary} ↗
+                {dateKey(e.at)} · {t(e.type)} · {e.summary} <ArrowUpRight aria-hidden="true" size={15} />
               </a>
             ))}
             {all
@@ -652,7 +671,7 @@ function Health() {
                     target="_blank"
                     rel="noreferrer"
                   >
-                    {t(name)} ↗
+                    {t(name)} <ArrowUpRight aria-hidden="true" size={15} />
                   </a>
                   <select
                     aria-label={name}
@@ -722,7 +741,7 @@ function Trends() {
   }
   return (
     <div className="stack-lg">
-      <div className="between">
+      <div className="between frost tracking-tools">
         <Segments
           items={{ '24h': '24 小时', '7d': '7 天', all: '全部' }}
           value={range}
@@ -730,7 +749,7 @@ function Trends() {
         />
         {w.me.browserOnly ? (
           <A className="link" to="/login">
-            {t('切换或添加账号 →')}
+            {t('切换或添加账号')} <ArrowRight aria-hidden="true" size={15} />
           </A>
         ) : (
           <Lookup account={w.me.handle} label={t('更新公开帖子')} />
@@ -832,20 +851,34 @@ function Trends() {
 }
 export default function Account() {
   const { id: tab, label } = activePage('account', useLocation())
+  const [days, period] = useState('7')
   const { w } = useApp()
   return (
     <>
       <Header
-        title={tab === 'overview' ? '账号总览' : label}
+        title={tab === 'overview' ? '我的 X' : label}
         sub={
-          tab === 'overview' && !w.me.browserOnly ? '@' + w.me.handle + ' · ' + t(w.me.field) : undefined
+          tab === 'overview' ? (
+            <span className="stamp">{w.me.browserOnly ? w.me.name : '@' + w.me.handle}</span>
+          ) : undefined
         }
         side={
-          tab === 'brief' ? (
-            <Fresh />
-          ) : ['overview', 'trend'].includes(tab) ? (
-            <Fresh label={t('账号指标更新于')} />
-          ) : undefined
+          tab === 'overview' ? (
+            <Segments
+              items={{ '7': '7 天', '14': '14 天', '30': '30 天' }}
+              value={days}
+              onChange={period}
+            />
+          ) : (
+            <>
+              {['trend', 'brief'].includes(tab) && (
+                <Fresh label={tab === 'trend' ? t('账号指标更新于') : t('数据更新于')} />
+              )}
+              <A to="/account" className="btn">
+                {t('我的 X')} <ArrowUpRight aria-hidden="true" size={15} />
+              </A>
+            </>
+          )
         }
       />
       <div className="stack-lg">
@@ -866,7 +899,7 @@ export default function Account() {
         ) : tab === 'revenue' ? (
           <Revenue />
         ) : (
-          <Overview />
+          <Overview days={Number(days)} />
         )}
       </div>
     </>

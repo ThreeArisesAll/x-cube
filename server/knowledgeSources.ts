@@ -101,7 +101,7 @@ export function knowledgeSources(u: UserData, now: number) {
           'pick:' + d.id,
           d.updated,
           { layer: 'voice', title, body: d.selected, topic },
-          { ...base, label: '选用理由', quote: d.text.slice(0, 500) },
+          { ...base, label: '选用理由', quote: (d.selectedHistory?.text || d.text).slice(0, 500) },
         ),
       )
     }

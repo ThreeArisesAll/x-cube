@@ -49,7 +49,7 @@ export const navigation: Record<Section, Navigation> = {
   studio: {
     title: '写作台',
     direct: [
-      { id: 'write', label: '起草', to: '/studio', icon: PenLine },
+      studio('write', '写作台', PenLine),
       { id: 'drafts', label: '草稿箱', to: '/drafts', icon: Inbox },
       studio('ideas', '选题与素材', Compass, '选题'),
       studio('knowledge', '个人知识库', Library, '知识库'),
@@ -98,6 +98,11 @@ export const navigation: Record<Section, Navigation> = {
       },
     ],
   },
+}
+
+export function isToday(search: string) {
+  const params = new URLSearchParams(search)
+  return params.size === 0 || params.get('tab') === 'today'
 }
 
 function sectionPath({ pathname, search, hash }: Pick<URL, 'pathname' | 'search' | 'hash'>) {

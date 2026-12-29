@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { activePage, navigation, mergedDestination } from '../src/navigation.ts'
+import { activePage, navigation, mergedDestination, isToday } from '../src/navigation.ts'
 
 const location = (path: string, lang = 'zh-CN') => new URL('/' + lang + path, 'http://localhost')
 
@@ -86,4 +86,20 @@ test('合并后的工具链接保留草稿与页内定位', () => {
   ])
     assert.equal(mergedDestination(location(path)), undefined)
   assert.equal(mergedDestination(location('/tools/account-other')), undefined)
+})
+test('默认打开今日选题，既有参考帖、目标、实验、知识和选题链接保留写作意图', () => {
+  assert.equal(isToday(''), true)
+  assert.equal(isToday('?tab=today&goal=leads'), true)
+  for (const search of [
+    '?tab=write',
+    '?goal=bookmarks',
+    '?ref=773535',
+    '?idea=demo',
+    '?topic=x',
+    '?trial=t&arm=A',
+    '?tab=write&start=blank',
+  ]) {
+    assert.equal(isToday(search), false)
+    assert.equal(activePage('studio', location('/studio' + search)).id, 'write')
+  }
 })

@@ -1,13 +1,13 @@
 import { locked, deliveryLabel } from '../../shared/delivery'
-import { useState } from 'react'
-import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Plus } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Plus, Send } from 'lucide-react'
 import { columns, planItems, dayStamp, monthDays } from '../../shared/planner'
 import type { PlanItem, Stage } from '../../shared/planner'
 import { goals } from '../../shared/creator'
 import { ideaStages } from '../../shared/ideas'
 import type { Idea } from '../../shared/ideas'
 import { A, useApp, t, useGo } from '../core'
-import { Box, Button, Modal, Tag } from '../components/ui'
+import { Box, Button, Header, Modal, Tag } from '../components/ui'
 import { IdeaForm, localTime } from './IdeaForm'
 
 export function TimeForm({
@@ -135,7 +135,7 @@ function ItemCard({
     </article>
   )
 }
-export function Planner({ calendar }: { calendar: boolean }) {
+export function Planner({ calendar, selector }: { calendar: boolean; selector: ReactNode }) {
   const { w, act, toast } = useApp()
   const go = useGo()
   const [idea, edit] = useState<Partial<Idea> | null>(null)
@@ -190,16 +190,30 @@ export function Planner({ calendar }: { calendar: boolean }) {
   const newIdea = (
     <Button
       tone="primary"
+      aria-label={t('新建选题')}
       onClick={() => edit(calendar ? { due: +new Date(date + 'T18:00') } : stage ? { stage } : {})}
     >
       <Plus />
-      {t('新建选题')}
+      <span>{t('新建选题')}</span>
     </Button>
   )
   return (
-    <div className="stack">
+    <div className="stack plan-page">
+      <Header
+        title="内容计划"
+        sub={selector}
+        side={
+          <>
+            <A to="/studio?tab=ops" className="btn" aria-label={t('发布管理')}>
+              <Send />
+              <span>{t('发布管理')}</span>
+            </A>
+            {newIdea}
+          </>
+        }
+      />
       {(calendar || items.length > 0) && (
-        <div className="between">
+        <div className="between frost plan-filters">
           <div className="line studio-search">
             <input
               type="search"
@@ -207,26 +221,27 @@ export function Planner({ calendar }: { calendar: boolean }) {
               onChange={(e) => find(e.target.value)}
               placeholder={t('搜索选题和稿件')}
             />
-            {!calendar && (
-              <select aria-label={t('筛选阶段')} value={view} onChange={(e) => set(e.target.value)}>
+          </div>
+          {calendar ? (
+            <span className="muted small">{t('日历只设置提醒，不会自动发布。')}</span>
+          ) : (
+            <div className="line">
+              <span className="muted small not-phone">{t('拖动或选择阶段，发布后另行登记原帖。')}</span>
+              <select
+                className="fit"
+                aria-label={t('筛选阶段')}
+                value={view}
+                onChange={(e) => set(e.target.value)}
+              >
                 {['全部', ...columns].map((c) => (
                   <option key={c} value={c}>
-                    {t(c)}
+                    {t(c === '全部' ? '全部阶段' : c)}
                   </option>
                 ))}
               </select>
-            )}
-          </div>
-          {newIdea}
+            </div>
+          )}
         </div>
-      )}
-      {calendar && (
-        <p className="small muted">
-          {t('日历只设置提醒，不会自动发布。')}{' '}
-          <A className="link" to="/studio?tab=ops">
-            发布管理
-          </A>
-        </p>
       )}
       {calendar ? (
         <div className="calendar-layout">
@@ -284,7 +299,12 @@ export function Planner({ calendar }: { calendar: boolean }) {
                     <b>{d.getDate()}</b>
                     {entries.length > 0 && <small className="day-count">{entries.length}</small>}
                     {entries.slice(0, 2).map((i) => (
-                      <span key={i.id} className={'ellipsis ' + (i.draft?.url ? 'good' : 'accent')}>
+                      <span
+                        key={i.id}
+                        title={t(i.stage) + ' · ' + localTime(i.at).slice(11) + ' ' + i.title}
+                        className={'ellipsis ' + (i.draft?.url ? 'good' : i.draft ? 'accent' : 'warn')}
+                      >
+                        {i.draft?.url ? '■ ' : i.draft ? '● ' : '◆ '}
                         {localTime(i.at).slice(11)} {i.title}
                       </span>
                     ))}
@@ -292,9 +312,14 @@ export function Planner({ calendar }: { calendar: boolean }) {
                 )
               })}
             </div>
+            <div className="line small wrap mt">
+              <span className="accent">● {t('发布提醒')}</span>
+              <span className="warn">◆ {t('选题计划')}</span>
+              <span className="good">■ {t('已发布')}</span>
+            </div>
             <p className="muted small mt">{t('本机时间。未收录的原帖使用登记时间。')}</p>
           </Box>
-          <div className="stack">
+          <div className="stack schedule frost">
             <Box title={date}>
               <div className="stack-sm">
                 {byDay[date]?.map(card) || <span className="muted">{t('当天暂无安排')}</span>}
@@ -333,7 +358,7 @@ export function Planner({ calendar }: { calendar: boolean }) {
       ) : (
         <>
           {w.drafts.some((d) => d.selected) && (
-            <small className="muted">{t('同组选稿只显示已选版，其他版本保留在草稿箱。')}</small>
+            <small className="inset">{t('同组选稿只显示已选版，其他版本保留在草稿箱。')}</small>
           )}
           <div className={'pipeline ' + (view === '全部' ? '' : 'single')}>
             {columns
@@ -343,7 +368,7 @@ export function Planner({ calendar }: { calendar: boolean }) {
                 return (
                   <section
                     key={c}
-                    className="pipeline-column"
+                    className="pipeline-column frost"
                     aria-label={t(c)}
                     onDragOver={(e) => e.preventDefault()}
                     onDrop={(e) => {
@@ -354,7 +379,10 @@ export function Planner({ calendar }: { calendar: boolean }) {
                     <h2 className="between">
                       {t(c)} <span className="muted small">{items.length}</span>
                     </h2>
-                    <div className="pipeline-items">{items.map(card)}</div>
+                    <div className="pipeline-items">
+                      {items.map(card)}
+                      {!items.length && <small className="muted center">{t('暂无内容')}</small>}
+                    </div>
                   </section>
                 )
               })}

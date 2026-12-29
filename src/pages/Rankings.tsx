@@ -8,10 +8,16 @@ import {
   findEdition,
   recentWinners,
 } from '../../shared/editions'
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import {
+  ArrowRight,
+  ArrowUpRight,
   Trophy,
+  ArrowDown,
+  ArrowUpDown,
+  Radar,
+  Eye,
   Flame,
   FileText,
   Users,
@@ -52,14 +58,13 @@ import {
   integer,
   message,
   useQuery,
-  useTitle,
   useLocal,
   useJob,
   NoData,
   copy,
   HOUR,
 } from '../core'
-import { Box, Tag, Button, Help, Segments, Fresh, Avatar, Expand, Busy } from '../components/ui'
+import { Header, Box, Tag, Button, Help, Segments, Fresh, Avatar, Expand, Busy } from '../components/ui'
 import { Stats, PostActions, Watch } from '../components/Post'
 import './rankings.css'
 const boards = [
@@ -420,7 +425,7 @@ function Signals({ rows, kind }: { rows: Signal[]; kind: string }) {
                 <>
                   {' '}
                   <A className="link" to="/settings#collection">
-                    采集状态 · {jobTime(status, feed)} →
+                    采集状态 · {jobTime(status, feed)} <ArrowRight aria-hidden="true" size={15} />
                   </A>
                 </>
               )}
@@ -428,7 +433,7 @@ function Signals({ rows, kind }: { rows: Signal[]; kind: string }) {
             {candidates.map((v) => (
               <div key={v.url} className="list-row between">
                 <a className="link grow" target="_blank" rel="noreferrer" href={v.url}>
-                  @{v.handle} · {v.text} ↗
+                  @{v.handle} · {v.text} <ArrowUpRight aria-hidden="true" size={15} />
                 </a>
                 <div className="actions">
                   <small className="muted">
@@ -490,7 +495,7 @@ function Signals({ rows, kind }: { rows: Signal[]; kind: string }) {
               </span>
               {s.url && (
                 <a className="link" target="_blank" rel="noreferrer" href={s.url}>
-                  {t('核对原文 ↗')}
+                  {t('核对原文')} <ArrowUpRight aria-hidden="true" size={15} />
                 </a>
               )}
               {w.me.owner && (
@@ -756,7 +761,7 @@ export default function Rankings() {
     action = q.get('action') || ''
   const sortKey = q.get('sort') || '',
     sort = Object.hasOwn(metrics, sortKey) ? sortKey : surge ? 'surge' : 'views'
-  const [view, show] = useLocal('rank-view', 'card'),
+  const [view, show] = useLocal('rank-view', 'table'),
     [open, toggle] = useState(false),
     [count, setCount] = useState(article ? 50 : 20)
   const key = q.toString()
@@ -793,7 +798,7 @@ export default function Rankings() {
   )
   const rows = article ? candidates.slice(0, zone === 'overseas' ? 100 : 50) : candidates
   const label = accountLabels[board] || '获评数'
-  useTitle(boards[kind][0])
+
   const roll = account ? (w.liveAccounts?.rows ?? rankAccounts(w.people, w.posts, at, board, win)) : []
   const scores: Record<string, string> = surge ? { surge: '每小时增速', ...metrics } : metrics
   const range =
@@ -885,363 +890,507 @@ export default function Rankings() {
     </div>
   )
   return (
-    <div className="rankings stack-sm">
-      <header className="rank-head box">
-        <div className="between">
-          <h1>{t(boards[kind][0])}</h1>
-          <Fresh label={t('数据截至')} />
-        </div>
-        {(daily ||
-          (account && board === 'replies') ||
-          w.liveBoard?.scope === 'indexed' ||
-          (showSearch && warning)) && (
-          <div className="line wrap muted small">
-            {daily && t('按北京时间统计，各期在次日或下周一早上 08:00 定格。')}
-            {account && board === 'replies' && t('根据总发帖量变化与原创、引用帖推算发出的评论')}
-            {w.liveBoard?.scope === 'indexed' && (
-              <A className="link" to="/methodology/rankings">
-                {message('本地索引补充 {0} 条，不计入 X 热搜命中。', integer(w.liveBoard.indexedOnly))}
-              </A>
-            )}
-            {showSearch && warning && (
-              <span role="status">
-                <A className="link" to="/settings#supplemental">
-                  {t(warning)}
-                </A>
-              </span>
-            )}
-          </div>
-        )}
-        <nav className="rank-tabs" aria-label={t('榜单分类')}>
-          {boards.map(([n, href, I], i) => (
-            <A
-              to={href}
-              key={n}
-              aria-current={i === kind ? 'page' : undefined}
-              title={href === '/rankings/daily' ? t('日榜与周榜归档') : undefined}
-            >
-              <I size={19} aria-hidden="true" />
-              {t(n)}
+    <div className="market-board">
+      <Header
+        title="榜单"
+        sub={<Fresh label={t('数据截至')} />}
+        side={
+          <>
+            <A className="btn" to="/watchlist" aria-label={t('观察名单')}>
+              <Eye />
+              <span>{t('观察名单')}</span>
             </A>
-          ))}
-        </nav>
-      </header>
-      {daily ? (
-        <Daily />
-      ) : (
-        <>
-          <div className="between rank-controls">
-            <div className="actions">
-              {Object.entries(controls).map(([id, n]) => {
-                const active = account
-                  ? board === id || (id === 'replies' && board === 'received')
-                  : article
-                    ? zone === id
-                    : tab === id
-                return (
-                  <Button
-                    key={id}
-                    tone={active ? 'primary' : ''}
-                    aria-pressed={active}
-                    onClick={() =>
-                      patch(
-                        account
-                          ? { board: id }
-                          : article
-                            ? { zone: id, action: null }
-                            : { tab: id, sort: null },
-                      )
-                    }
-                  >
-                    {id === 'hot' ? <Flame /> : id === 'surge' ? <Zap /> : null}
-                    {t(n)}
-                  </Button>
-                )
-              })}
+            <A className="btn lime" to="/radar">
+              <Radar />
+              {t('范式雷达')}
+            </A>
+          </>
+        }
+      />
+      <div className="rankings porcelain paper-body stack-sm">
+        <header className="rank-head">
+          {(daily ||
+            (account && board === 'replies') ||
+            w.liveBoard?.scope === 'indexed' ||
+            (showSearch && warning)) && (
+            <div className="line wrap muted small">
+              {daily && t('按北京时间统计，各期在次日或下周一早上 08:00 定格。')}
+              {account && board === 'replies' && t('根据总发帖量变化与原创、引用帖推算发出的评论')}
+              {w.liveBoard?.scope === 'indexed' && (
+                <A className="link" to="/methodology/rankings">
+                  {message('本地索引补充 {0} 条，不计入 X 热搜命中。', integer(w.liveBoard.indexedOnly))}
+                </A>
+              )}
+              {showSearch && warning && (
+                <span role="status">
+                  <A className="link" to="/settings#supplemental">
+                    {t(warning)}
+                  </A>
+                </span>
+              )}
             </div>
-            <div className="line wrap">
-              <span className="small line gap4 muted">
-                <Clock size={13} />
-                {t('时间范围')}
-              </span>
-              <Segments
-                value={win}
-                items={Object.fromEntries(range.map((k) => [k, labels[k]]))}
-                onChange={(v) => patch({ window: v })}
-              />
-            </div>
-          </div>
-          {signal ? (
-            <Signals key={tab} rows={signals} kind={tab} />
-          ) : (
-            <>
-              {account && poolOptions}
-              {account && ['replies', 'received'].includes(board) && (
-                <Segments
-                  value={board}
-                  items={{ replies: '发评论数', received: '获评数' }}
-                  onChange={(board) => patch({ board })}
+          )}
+          <div className="between rank-categories">
+            <nav className="rank-tabs" aria-label={t('榜单分类')}>
+              {boards.map(([n, href, I], i) => (
+                <A
+                  to={href}
+                  key={n}
+                  aria-current={i === kind ? 'page' : undefined}
+                  title={href === '/rankings/daily' ? t('日榜与周榜归档') : undefined}
+                >
+                  <I size={19} aria-hidden="true" />
+                  {t(n)}
+                </A>
+              ))}
+            </nav>
+            {!account && !daily && !signal && (
+              <div className="rank-search line">
+                <input
+                  type="search"
+                  aria-label={t('筛选关键词')}
+
+                  placeholder={t('搜索账号、正文或标题…')}
+                  value={q.get('q') || ''}
+                  onChange={(e) => patch({ q: e.target.value }, true)}
                 />
-              )}
-              {!account && (
-                <>
-                  <section className="box sort-box">
-                    <button className="between full" aria-expanded={open} onClick={() => toggle(!open)}>
-                      <span className="line">
-                        <SlidersHorizontal size={15} className="accent" />
-                        {t('筛选与排序')}
-                        {scope &&
-                          scope.scope !==
-                            (w.liveBoard && scope.mode === 'auto' && !surge ? 'indexed' : 'all') && (
-                            <Tag>
-                              {t(
-                                {
-                                  all: '跟踪池与热搜',
-                                  indexed: '本地增强榜',
-                                  likes: '跟踪池与千赞',
-                                  ai: 'AI 赛道',
-                                  expanded: '扩展库',
-                                }[scope.scope],
-                              )}
-                            </Tag>
-                          )}
-                        {offset > 0 && <Tag>{integer(offset + 1)}</Tag>}
-                        {(q.get('sort') || action || q.get('q')) && <Tag>{action || scores[sort]}</Tag>}
-                      </span>
-                      <ChevronDown size={16} />
-                    </button>
+
+                <Button
+                  aria-label={t('筛选与排序')}
+                  title={t('筛选与排序')}
+                  aria-expanded={open}
+                  tone={open ? 'primary' : 'light'}
+                  onClick={() => toggle(!open)}
+                >
+                  <SlidersHorizontal />
+                </Button>
+              </div>
+            )}
+          </div>
+        </header>
+        {daily ? (
+          <Daily />
+        ) : (
+          <>
+            <div className="between rank-controls">
+              <div className="actions">
+                {Object.entries(controls).map(([id, n]) => {
+                  const active = account
+                    ? board === id || (id === 'replies' && board === 'received')
+                    : article
+                      ? zone === id
+                      : tab === id
+                  return (
+                    <Button
+                      key={id}
+                      tone={active ? 'primary' : ''}
+                      aria-pressed={active}
+                      onClick={() =>
+                        patch(
+                          account
+                            ? { board: id }
+                            : article
+                              ? { zone: id, action: null }
+                              : { tab: id, sort: null },
+                        )
+                      }
+                    >
+                      {id === 'hot' ? <Flame /> : id === 'surge' ? <Zap /> : null}
+                      {t(n)}
+                    </Button>
+                  )
+                })}
+              </div>
+              <div className="line wrap">
+                <span className="small line gap4 muted">
+                  <Clock size={13} />
+                  {t('时间范围')}
+                </span>
+                <Segments
+                  value={win}
+                  items={Object.fromEntries(range.map((k) => [k, labels[k]]))}
+                  onChange={(v) => patch({ window: v })}
+                />
+              </div>
+            </div>
+            {signal ? (
+              <Signals key={tab} rows={signals} kind={tab} />
+            ) : (
+              <>
+                {account && poolOptions}
+                {account && ['replies', 'received'].includes(board) && (
+                  <Segments
+                    value={board}
+                    items={{ replies: '发评论数', received: '获评数' }}
+                    onChange={(board) => patch({ board })}
+                  />
+                )}
+                {!account && (
+                  <>
                     {open && (
-                      <div className="stack-sm box-pad">
-                        {poolOptions}
-                        <div className="between">
-                          <Segments items={scores} value={sort} onChange={(sort) => patch({ sort })} />
-                          <Segments value={view} items={{ card: '卡片', list: '列表' }} onChange={show} />
-                        </div>
-                        <div className="actions">
-                          <input
-                            type="search"
-                            aria-label={t('筛选关键词')}
-                            style={{ width: 250 }}
-                            placeholder={t('搜索账号、正文或标题…')}
-                            value={q.get('q') || ''}
-                            onChange={(e) => patch({ q: e.target.value }, true)}
-                          />
-                          {article ? (
-                            <select
-                              aria-label={t('行动分组')}
-                              className="fit"
-                              value={action}
-                              onChange={(e) => patch({ action: e.target.value })}
-                            >
-                              <option value="">{t('全部行动')}</option>
-                              {[
-                                '值得转发',
-                                '值得评论',
-                                '值得二创',
-                                ...(zone === 'overseas' ? ['值得翻译'] : []),
-                              ].map((k) => (
-                                <option value={k} key={k}>
-                                  {t(k)}
-                                </option>
-                              ))}
-                            </select>
-                          ) : (
-                            <select
-                              aria-label={t('内容分类')}
-                              className="fit"
-                              value={q.get('channel') || 'all'}
-                              onChange={(e) => patch({ channel: e.target.value })}
-                            >
-                              {Object.entries(boardNames).map(([k, v]) => (
-                                <option key={k} value={k}>
-                                  {t(v)}
-                                </option>
-                              ))}
-                            </select>
-                          )}
-                          <A
-                            className="link small"
-                            to={'/methodology/' + (article ? 'articles' : 'rankings')}
-                          >
-                            {t('怎么算的')}
-                          </A>
-                        </div>
-                        {w.liveBoard && w.liveBoard.total > 20 && (
-                          <form
-                            key={offset}
-                            className="actions rank-jump"
-                            onSubmit={(e) => {
-                              e.preventDefault()
-                              toggle(false)
-                              jump(Number(new FormData(e.currentTarget).get('rank')))
-                            }}
-                          >
-                            {offset > 0 && (
-                              <Button size="sm" type="button" onClick={() => jump(1)}>
-                                {t('回到榜首')}
-                              </Button>
-                            )}
-                            <span className="muted small">{t('从第')}</span>
-                            <input
-                              name="rank"
-                              type="number"
-                              className="fit"
-                              aria-label={t('起始名次')}
-                              min={1}
-                              max={w.liveBoard.total}
-                              defaultValue={offset + 1}
-                              required
-                            />
-                            <span className="muted small">{t('名开始')}</span>
-                            <Button size="sm" type="submit">
-                              {t('跳转')}
-                            </Button>
-                          </form>
-                        )}
-                      </div>
-                    )}
-                  </section>
-                </>
-              )}
-              <div id="rank-results" />
-              {loading ? (
-                <div role="status">
-                  <Busy>{t('正在更新榜单…')}</Busy>
-                </div>
-              ) : (
-                <>
-                  <div className="stack-xs">
-                    <h2 className="lg">
-                      {t(title)} · {!account && t(scores[sort] || '曝光数') + ' · '}
-                      {t(labels[win] || '')}
-                      {win !== 'all' && (
-                        <span>
-                          （{md(at - windows[win] * HOUR)} {clock(at - windows[win] * HOUR)} – {md(at)}{' '}
-                          {clock(at)}）
-                        </span>
-                      )}
-                    </h2>
-                    <p className="muted small">
-                      {t('共')}{' '}
-                      {integer(
-                        account
-                          ? (w.liveAccounts?.total ?? roll.length)
-                          : (w.liveBoard?.total ?? rows.length),
-                      )}{' '}
-                      {article ? t('篇') : account ? t('个') : t('条')}
-                      {offset ? (
-                        message('，显示第 {0} – {1} 名', offset + 1, offset + Math.min(count, rows.length))
-                      ) : (
-                        <>
-                          {t('，显示前')}{' '}
-                          {account && board === 'growth' && roll.length < 10
-                            ? 0
-                            : Math.min(account ? 50 : count, account ? roll.length : rows.length)}
-                        </>
-                      )}
-                    </p>
-                    {surge && (
-                      <p className="small muted">
-                        {comparable} 条有相隔 40–90 分钟的浏览快照 · 新帖不足一小时仅能推算 · 前 5%
-                        且每小时增长至少 200 标记为极速飙升
-                      </p>
-                    )}
-                    {article && (
-                      <p className="small muted">
-                        {t('上榜条件 ·')}{' '}
-                        {zone === 'overseas'
-                          ? t('收藏 ≥ 100、点赞 ≥ 200 或曝光 ≥ 1 万')
-                          : t('收藏 ≥ 300、点赞 ≥ 3,000、转发 ≥ 300、评论 ≥ 300，满足任意一条')}
-                      </p>
-                    )}
-                  </div>
-                  {account ? (
-                    <AccountRows data={roll.slice(0, 50)} label={label} />
-                  ) : !rows.length ? (
-                    <Box flat>
-                      <NoData>
-                        {surge
-                          ? comparable < 20
-                            ? '数据积累中，已有 ' +
-                              comparable +
-                              ' / 20 条可比快照。后台复采完成后会自动更新。'
-                            : '这个时间范围没有具备有效增速的帖子。'
-                          : t('这个时间范围没有匹配的帖子。')}
-                      </NoData>
-                    </Box>
-                  ) : (
-                    <>
-                      <div className={view === 'card' ? 'rank-grid' : 'stack-sm'}>
-                        {rows.slice(0, count).map((p, i) => (
-                          <RankedPost
-                            p={p}
-                            key={p.id}
-                            sort={sort}
-                            i={i + offset}
-                            article={article}
-                            badge={surgeTop.has(p.id) ? '极速飙升' : undefined}
-                            max={w.liveBoard?.high || score(rows[0], sort, at) || 1}
-                            view={view}
-                          />
-                        ))}
-                      </div>
-                      {count < Math.min(100, rows.length) && (
-                        <Button onClick={() => setCount(count + 20)}>
-                          {t('再看 20 条')}
-                          <ChevronDown />
-                        </Button>
-                      )}
-                      {w.liveBoard &&
-                        (offset > 0 || (count >= 100 && offset + count < w.liveBoard.total)) && (
+                      <section className="sort-box inset">
+                        <div className="stack-sm box-pad">
+                          {poolOptions}
                           <div className="between">
-                            <Button
-                              disabled={!offset}
-                              onClick={() => jump(Math.max(1, offset + 1 - count))}
+                            <Segments items={scores} value={sort} onChange={(sort) => patch({ sort })} />
+                            <Segments
+                              value={view}
+                              items={{ table: '表格', card: '卡片', list: '列表' }}
+                              onChange={show}
+                            />
+                          </div>
+                          <div className="actions">
+                            {article ? (
+                              <select
+                                aria-label={t('行动分组')}
+                                className="fit"
+                                value={action}
+                                onChange={(e) => patch({ action: e.target.value })}
+                              >
+                                <option value="">{t('全部行动')}</option>
+                                {[
+                                  '值得转发',
+                                  '值得评论',
+                                  '值得二创',
+                                  ...(zone === 'overseas' ? ['值得翻译'] : []),
+                                ].map((k) => (
+                                  <option value={k} key={k}>
+                                    {t(k)}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              <select
+                                aria-label={t('内容分类')}
+                                className="fit"
+                                value={q.get('channel') || 'all'}
+                                onChange={(e) => patch({ channel: e.target.value })}
+                              >
+                                {Object.entries(boardNames).map(([k, v]) => (
+                                  <option key={k} value={k}>
+                                    {t(v)}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                            <A
+                              className="link small"
+                              to={'/methodology/' + (article ? 'articles' : 'rankings')}
                             >
-                              <ChevronLeft />
-                              {t('上一组')}
-                            </Button>
-                            <span className="small muted">
-                              {offset + 1} – {offset + Math.min(count, rows.length)} / {w.liveBoard.total}
-                            </span>
-                            <Button
-                              disabled={offset + count >= w.liveBoard.total}
-                              onClick={() => jump(offset + count + 1)}
+                              {t('怎么算的')}
+                            </A>
+                          </div>
+                          {w.liveBoard && w.liveBoard.total > 20 && (
+                            <form
+                              key={offset}
+                              className="actions rank-jump"
+                              onSubmit={(e) => {
+                                e.preventDefault()
+                                toggle(false)
+                                jump(Number(new FormData(e.currentTarget).get('rank')))
+                              }}
                             >
-                              {t('下一组')}
-                              <ChevronRight />
-                            </Button>
+                              {offset > 0 && (
+                                <Button size="sm" type="button" onClick={() => jump(1)}>
+                                  {t('回到榜首')}
+                                </Button>
+                              )}
+                              <span className="muted small">{t('从第')}</span>
+                              <input
+                                name="rank"
+                                type="number"
+                                className="fit"
+                                aria-label={t('起始名次')}
+                                min={1}
+                                max={w.liveBoard.total}
+                                defaultValue={offset + 1}
+                                required
+                              />
+                              <span className="muted small">{t('名开始')}</span>
+                              <Button size="sm" type="submit">
+                                {t('跳转')}
+                              </Button>
+                            </form>
+                          )}
+                        </div>
+                      </section>
+                    )}
+                  </>
+                )}
+                <div id="rank-results" />
+                {loading ? (
+                  <div role="status">
+                    <Busy>{t('正在更新榜单…')}</Busy>
+                  </div>
+                ) : (
+                  <>
+                    <div className="rank-summary">
+                      <h2>
+                        {t(title)} · {!account && t(scores[sort] || '曝光数') + ' · '}
+                        {t(labels[win] || '')}
+                        {win !== 'all' && (
+                          <span>
+                            （{md(at - windows[win] * HOUR)} {clock(at - windows[win] * HOUR)} – {md(at)}{' '}
+                            {clock(at)}）
+                          </span>
+                        )}
+                      </h2>
+                      <p className="muted small">
+                        {t('共')}{' '}
+                        {integer(
+                          account
+                            ? (w.liveAccounts?.total ?? roll.length)
+                            : (w.liveBoard?.total ?? rows.length),
+                        )}{' '}
+                        {article ? t('篇') : account ? t('个') : t('条')}
+                        {offset ? (
+                          message(
+                            '，显示第 {0} – {1} 名',
+                            offset + 1,
+                            offset + Math.min(count, rows.length),
+                          )
+                        ) : (
+                          <>
+                            {t('，显示前')}{' '}
+                            {account && board === 'growth' && roll.length < 10
+                              ? 0
+                              : Math.min(account ? 50 : count, account ? roll.length : rows.length)}
+                          </>
+                        )}
+                      </p>
+                      {surge && (
+                        <p className="small muted">
+                          {comparable} 条有相隔 40–90 分钟的浏览快照 · 新帖不足一小时仅能推算 · 前 5%
+                          且每小时增长至少 200 标记为极速飙升
+                        </p>
+                      )}
+                      {article && (
+                        <p className="small muted">
+                          {t('上榜条件 ·')}{' '}
+                          {zone === 'overseas'
+                            ? t('收藏 ≥ 100、点赞 ≥ 200 或曝光 ≥ 1 万')
+                            : t('收藏 ≥ 300、点赞 ≥ 3,000、转发 ≥ 300、评论 ≥ 300，满足任意一条')}
+                        </p>
+                      )}
+                    </div>
+                    {account ? (
+                      <AccountRows data={roll.slice(0, 50)} label={label} />
+                    ) : !rows.length ? (
+                      <Box flat>
+                        <NoData>
+                          {surge
+                            ? comparable < 20
+                              ? '数据积累中，已有 ' +
+                                comparable +
+                                ' / 20 条可比快照。后台复采完成后会自动更新。'
+                              : '这个时间范围没有具备有效增速的帖子。'
+                            : t('这个时间范围没有匹配的帖子。')}
+                        </NoData>
+                      </Box>
+                    ) : (
+                      <>
+                        {view === 'table' ? (
+                          <RankingTable
+                            rows={rows.slice(0, count)}
+                            sort={sort}
+                            change={(sort) => patch({ sort })}
+                            offset={offset}
+                            article={article}
+                            surgeTop={surgeTop}
+                          />
+                        ) : (
+                          <div className={view === 'card' ? 'rank-grid' : 'stack-sm'}>
+                            {rows.slice(0, count).map((p, i) => (
+                              <RankedPost
+                                p={p}
+                                key={p.id}
+                                sort={sort}
+                                i={i + offset}
+                                article={article}
+                                badge={surgeTop.has(p.id) ? '极速飙升' : undefined}
+                                max={w.liveBoard?.high || score(rows[0], sort, at) || 1}
+                                view={view}
+                              />
+                            ))}
                           </div>
                         )}
-                    </>
-                  )}
-                </>
-              )}
-              {article && zone === 'zh' && authors.length > 0 && (
-                <Box title={t('热门贡献榜')} icon={Trophy}>
-                  <div className="cols-5">
-                    {authors.slice(0, 10).map(({ p, count }) => (
-                      <A to={'/u/' + p.handle} className="line" key={p.id}>
-                        <Avatar name={p.name} src={p.avatar} />
-                        {p.name}
-                        <Tag>
-                          {count} {t('篇')}
-                        </Tag>
-                      </A>
-                    ))}
-                  </div>
-                </Box>
-              )}
-            </>
-          )}
-        </>
-      )}
-      <div className="line end">
-        <button className="link" onClick={() => copy(location.href)}>
-          <Share2 size={14} />
-          {t('复制榜单链接')}
-        </button>
+                        {count < Math.min(100, rows.length) && (
+                          <Button onClick={() => setCount(count + 20)}>
+                            {t('再看 20 条')}
+                            <ChevronDown />
+                          </Button>
+                        )}
+                        {w.liveBoard &&
+                          (offset > 0 || (count >= 100 && offset + count < w.liveBoard.total)) && (
+                            <div className="between">
+                              <Button
+                                disabled={!offset}
+                                onClick={() => jump(Math.max(1, offset + 1 - count))}
+                              >
+                                <ChevronLeft />
+                                {t('上一组')}
+                              </Button>
+                              <span className="small muted">
+                                {offset + 1} – {offset + Math.min(count, rows.length)} / {w.liveBoard.total}
+                              </span>
+                              <Button
+                                disabled={offset + count >= w.liveBoard.total}
+                                onClick={() => jump(offset + count + 1)}
+                              >
+                                {t('下一组')}
+                                <ChevronRight />
+                              </Button>
+                            </div>
+                          )}
+                      </>
+                    )}
+                  </>
+                )}
+                {article && zone === 'zh' && authors.length > 0 && (
+                  <Box title={t('热门贡献榜')} icon={Trophy}>
+                    <div className="cols-5">
+                      {authors.slice(0, 10).map(({ p, count }) => (
+                        <A to={'/u/' + p.handle} className="line" key={p.id}>
+                          <Avatar name={p.name} src={p.avatar} />
+                          {p.name}
+                          <Tag>
+                            {count} {t('篇')}
+                          </Tag>
+                        </A>
+                      ))}
+                    </div>
+                  </Box>
+                )}
+              </>
+            )}
+          </>
+        )}
+        <div className="line end">
+          <button className="link" onClick={() => copy(location.href)}>
+            <Share2 size={14} />
+            {t('复制榜单链接')}
+          </button>
+        </div>
       </div>
+    </div>
+  )
+}
+
+function RankingTable({
+  rows,
+  sort,
+  change,
+  offset,
+  article,
+  surgeTop,
+}: {
+  rows: Post[]
+  sort: string
+  change: (name: string) => void
+  offset: number
+  article: boolean
+  surgeTop: Set<string>
+}) {
+  const { w } = useApp()
+  const [expanded, show] = useState('')
+  const labels: Record<string, string> = {
+    views: '曝光',
+    likes: '喜欢',
+    bookmarks: '收藏',
+    replies: '回复',
+    reposts: '转发',
+    quotes: '引用',
+    surge: '每小时增速',
+  }
+  const fields = ['views', 'likes', 'bookmarks', 'replies']
+  if (!fields.includes(sort)) fields.unshift(sort)
+  const high = w.liveBoard?.high || score(rows[0], sort, w.dataAt) || 1
+  return (
+    <div className="market-scroll">
+      <table className="market-table">
+        <thead>
+          <tr>
+            <th>{t('名次')}</th>
+            <th>{t('作品与作者')}</th>
+            {fields.map((k) => (
+              <th key={k} data-sort={sort === k} aria-sort={sort === k ? 'descending' : 'none'}>
+                <button onClick={() => change(k)}>
+                  {t(labels[k])}
+                  {sort === k ? <ArrowDown size={13} /> : <ArrowUpDown size={13} />}
+                </button>
+              </th>
+            ))}
+            <th>{t('操作')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((p, i) => {
+            const opened = expanded === p.id
+            const badge = surgeTop.has(p.id) ? '极速飙升' : undefined
+            const detail = article ? '/rankings/articles/' + p.id : '/insight/' + p.id
+            return (
+              <Fragment key={p.id}>
+                <tr className="market-row" data-open={opened}>
+                  <td className="rank-place">{String(i + offset + 1).padStart(2, '0')}</td>
+                  <td>
+                    {p.handle ? (
+                      <div className="line gap12">
+                        <A to={'/u/' + p.handle} aria-label={p.name}>
+                          <Avatar name={p.name} src={p.avatar} size={36} />
+                        </A>
+                        <div className="grow">
+                          <A className="market-title ellipsis" to={detail}>
+                            {p.title || p.text}
+                          </A>
+                          <div className="line muted small">
+                            <A className="ellipsis" to={'/u/' + p.handle}>
+                              {p.name}
+                            </A>{' '}
+                            · {md(p.at)} {clock(p.at)}
+                            {badge && <Tag tone="good">{t(badge)}</Tag>}
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      t('该账号未公开')
+                    )}
+                  </td>
+                  {fields.map((k) => (
+                    <td key={k} data-label={t(labels[k])} data-sort={sort === k}>
+                      {integer(score(p, k, w.dataAt))}
+                    </td>
+                  ))}
+                  <td>
+                    <Button
+                      size="sm"
+                      tone="light"
+                      aria-expanded={opened}
+                      onClick={() => show(opened ? '' : p.id)}
+                    >
+                      {t(opened ? '收起' : '拆解')}
+                    </Button>
+                  </td>
+                </tr>
+                {opened && (
+                  <tr className="market-detail">
+                    <td colSpan={fields.length + 3}>
+                      <RankedPost
+                        p={p}
+                        i={i + offset}
+                        sort={sort}
+                        view="list"
+                        max={high}
+                        article={article}
+                        badge={badge}
+                      />
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            )
+          })}
+        </tbody>
+      </table>
     </div>
   )
 }

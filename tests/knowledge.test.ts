@@ -427,3 +427,76 @@ test('知识修订中断会回滚，保留旧版、草稿引用、编辑器和�
   assert.equal(history(id, m.id)[1].body, m.body)
   assert.deepEqual(user(id).drafts[0].citations, draft.citations)
 })
+test('双稿保存可更换引用，过期或跨工作区的选择不能覆盖正文及历史', () => {
+  const owner = space(),
+    other = space()
+  const entry = create(owner, 'material')
+  const ref = refOf(entry)
+  const [draft] = addDrafts(owner, ['初稿'], '手写草稿', undefined, {
+    title: '街角的对话',
+    goal: 'bookmarks',
+  })
+  const update = { id: draft.id, text: '第二版', manualEdit: true, expected: draft.updated }
+  assert.throws(
+    () => mutate(owner, 'draft', { ...update, citations: [refOf(create(other, 'material'))] }),
+    /知识/,
+  )
+  assert.throws(
+    () => mutate(owner, 'draft', { ...update, citations: [{ ...ref, version: ref.version + 1 }] }),
+    /知识/,
+  )
+  assert.deepEqual(user(owner).drafts[0].versions, undefined)
+  assert.equal(user(owner).drafts[0].text, '初稿')
+  mutate(owner, 'draft', { ...update, citations: [ref] })
+  const current = user(owner).drafts[0]
+  assert.equal(current.brief?.title, '街角的对话')
+  assert.deepEqual(current.citations, [ref])
+  assert.deepEqual(current.versions, ['初稿'])
+  assert.throws(() => mutate(owner, 'draft', { ...update, citations: [] }), /已在别处更新/)
+  assert.deepEqual(user(owner).drafts[0].citations, [ref])
+  mutate(owner, 'draft', { id: draft.id, expected: current.updated, citations: [] })
+  assert.equal(user(owner).drafts[0].citations, undefined)
+  assert.deepEqual(user(owner).drafts[0].versions, ['初稿'])
+})
+
+test('单稿选择配图可覆盖选题默认值，未选择时保持旧行为', () => {
+  const owner = space(),
+    other = space()
+  const img = mutate(owner, 'image', {
+    name: '记录.png',
+    data: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+  }) as { id: string }
+  const idea = mutate(owner, 'idea', { title: '例子', images: [img.id] }) as Idea
+  const brief = { ideaId: idea.id, goal: 'bookmarks' }
+  assert.equal(addDrafts(owner, ['甲'], '手写', undefined, brief)[0].parts?.[0].images[0], img.id)
+  assert.equal(addDrafts(owner, ['乙'], '手写', undefined, brief, undefined, [])[0].parts, undefined)
+  assert.deepEqual(addDrafts(owner, ['丙'], '手写', undefined, undefined, undefined, [img.id])[0].parts, [
+    { text: '丙', images: [img.id] },
+  ])
+  assert.throws(() => addDrafts(other, ['另稿'], '手写', undefined, undefined, undefined, [img.id]), /图片/)
+  assert.throws(
+    () => addDrafts(owner, ['重复'], '手写', undefined, undefined, undefined, [img.id, img.id]),
+    /重复/,
+  )
+  assert.equal(user(other).drafts.length, 0)
+  assert.equal(user(owner).drafts.length, 3)
+})
+test('改完正文后选用理由仍对应原来那一版，超过十二次改稿仍可找回', () => {
+  const owner = space()
+  const [first, other] = addDrafts(owner, ['甲', '乙'], '起草')
+  mutate(owner, 'draft', { id: first.id, text: '甲改', selected: '这句具体。' })
+  for (let i = 0; i < 14; i++)
+    mutate(owner, 'draft', { id: first.id, text: '修订稿' + i, manualEdit: true })
+  const current = user(owner).drafts[0]
+  assert.equal(current.versions?.length, 12)
+  assert.deepEqual(current.selectedHistory, { text: '甲改', step: 14 })
+  const recorded = list(owner).find((i) => i.id === 'pick:' + first.id)
+  assert.equal(recorded?.trace?.quote, '甲改')
+  assert.equal(recorded?.body, '这句具体。')
+  mutate(owner, 'draft', { id: first.id, keepSelection: true, selected: '调整理由' })
+  assert.deepEqual(user(owner).drafts[0].selectedHistory, { text: '甲改', step: 14 })
+  mutate(owner, 'draft', { id: other.id, selected: '已选用' })
+  assert.equal(user(owner).drafts[0].selectedHistory, undefined)
+  assert.equal(user(owner).drafts[0].selected, undefined)
+  assert.equal(user(owner).drafts[1].selected, '已选用')
+})

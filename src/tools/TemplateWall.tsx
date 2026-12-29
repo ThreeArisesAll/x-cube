@@ -1,3 +1,4 @@
+import { ArrowLeft } from 'lucide-react'
 import { useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { A, t, useTitle } from '../core'
@@ -14,15 +15,15 @@ export default function TemplateWall() {
   return (
     <main className="template-wall">
       <div className="between">
-        <A className="link" to={entry ? '/textcard/templates/' : studioToolsUrl}>
-          ← {entry ? t('模板墙') : t('创作工具')}
+        <A className="btn glass" to={entry ? '/textcard/templates/' : studioToolsUrl}>
+          <ArrowLeft aria-hidden="true" size={15} /> {entry ? t('模板墙') : t('创作工具')}
         </A>
-        <A to="/textcard/editor/" className="btn primary">
+        <A to="/textcard/editor/" className="btn lime">
           {t('打开编辑器')}
         </A>
       </div>
       {entry ? (
-        <div className="cols-2">
+        <div className="cols-2 porcelain paper-body">
           <div style={{ maxWidth: 420 }}>
             <Sample template={entry[0]} ratio={entry[2]} palette={entry[5]} />
           </div>
@@ -40,7 +41,7 @@ export default function TemplateWall() {
       ) : (
         <>
           <Header title={t('模板墙')} />
-          <div className="actions">
+          <div className="actions frost">
             <b>{t('分类')}</b>
             <Segments
               value={group}

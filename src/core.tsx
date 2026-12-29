@@ -45,6 +45,9 @@ export const useApp = () => useContext(AppContext)
 export function notify(s: string) {
   window.dispatchEvent(new CustomEvent('notice', { detail: t(s) }))
 }
+export function dismissNotice(s: string) {
+  window.dispatchEvent(new CustomEvent('dismiss-notice', { detail: t(s) }))
+}
 export function Notices() {
   const [msg, set] = useState(''),
     timer = useRef(0)
@@ -54,8 +57,11 @@ export function Notices() {
       clearTimeout(timer.current)
       timer.current = window.setTimeout(() => set(''), 3900)
     }
+    const dismiss = (e: Event) => set((current) => (current === (e as CustomEvent).detail ? '' : current))
+    window.addEventListener('dismiss-notice', dismiss)
     window.addEventListener('notice', show)
     return () => {
+      window.removeEventListener('dismiss-notice', dismiss)
       window.removeEventListener('notice', show)
       clearTimeout(timer.current)
     }

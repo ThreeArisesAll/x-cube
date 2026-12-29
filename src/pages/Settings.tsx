@@ -24,7 +24,17 @@ import {
   DAY,
 } from '../core'
 import { Box, Button, Header, Tag, Fresh, Segments, Next, Avatar, CopyButton } from '../components/ui'
-import { FileUp, Download, Database, Eye, UserRound, RefreshCw, ShieldCheck, Plus } from 'lucide-react'
+import {
+  ArrowRight,
+  FileUp,
+  Download,
+  Database,
+  Eye,
+  UserRound,
+  RefreshCw,
+  ShieldCheck,
+  Plus,
+} from 'lucide-react'
 import { same, slug } from '../../shared/types'
 
 import { byAuthor, change, lastSnap, sum, original, inRange } from '../../shared/analytics'
@@ -422,7 +432,7 @@ function Watchlist() {
             </div>
           </Box>
         )}
-        <div className="between">
+        <div className="between frost tracking-tools">
           <span className="small muted">
             {status?.masterEnabled === false
               ? t('采集已关闭')
@@ -436,7 +446,7 @@ function Watchlist() {
           </span>
           <Next to="/settings#collection">{t('查看后台采集')}</Next>
         </div>
-        {error && <p className="bad">{error}</p>}
+        {error && <p className="bad inset">{error}</p>}
         {w.watched.map((h) => {
           const feed = status?.queue.find((f) => f.kind === 'author' && same(f.target, h))
 
@@ -549,7 +559,7 @@ function ProfileSettings() {
         icon={UserRound}
         extra={
           <A className="link" to="/login">
-            {t('切换或添加账号 →')}
+            {t('切换或添加账号')} <ArrowRight aria-hidden="true" size={15} />
           </A>
         }
       >
@@ -594,7 +604,7 @@ function ProfileSettings() {
       <WorkspaceStorage />
       <CollectionPanel />
       <Data />
-      <div className="actions">
+      <div className="actions frost tracking-tools">
         <Next to="/watchlist">{t('观察名单')}</Next>
         <Next to="/privacy">{t('隐私说明')}</Next>
         <Next to="/guides">{t('运营指南')}</Next>

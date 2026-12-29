@@ -39,6 +39,7 @@ export const emptyCreator: Creator = {
   version: 0,
 }
 export type Brief = {
+  title?: string
   ideaId?: string
   goal: Goal
   topic?: string

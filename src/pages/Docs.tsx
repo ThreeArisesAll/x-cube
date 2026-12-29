@@ -1,6 +1,6 @@
 import { useLocation } from 'react-router-dom'
 import { A, t, useTitle } from '../core'
-import { ArrowRight, ChevronRight, NotebookText } from 'lucide-react'
+import { ArrowUpRight, ArrowRight, ChevronRight, NotebookText } from 'lucide-react'
 import { Box, Tag } from '../components/ui'
 import './docs.css'
 
@@ -387,7 +387,7 @@ export default function Docs() {
   return (
     <div className="docs-page">
       <nav className="line muted small">
-        <A to="/studio">{t('写作台')}</A>
+        <A to="/studio?tab=write">{t('写作台')}</A>
         <ChevronRight size={13} />
         {method && key !== 'methodology' && (
           <>
@@ -435,7 +435,7 @@ export default function Docs() {
               ))}
               {guide.link && (
                 <a className="link" href={guide.link} target="_blank" rel="noreferrer">
-                  {t('查阅原始说明 ↗')}
+                  {t('查阅原始说明')} <ArrowUpRight aria-hidden="true" size={15} />
                 </a>
               )}
               <div className="mt">

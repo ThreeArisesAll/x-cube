@@ -1,4 +1,5 @@
-import { addImage, removeImage, saveIdea } from './ideas.ts'
+import { resolveKnowledge } from './knowledge.ts'
+import { addImage, assetIds, checkImages, removeImage, saveIdea } from './ideas.ts'
 import { derive } from './versions.ts'
 import { storeRates } from './spending.ts'
 import { commentImport, saveReader } from './readers.ts'
@@ -59,6 +60,7 @@ export function addDrafts(
   source?: string,
   input?: unknown,
   citations?: Draft['citations'],
+  media?: unknown,
 ) {
   const u = user(id),
     now = Date.now(),
@@ -68,10 +70,12 @@ export function addDrafts(
   const idea = u.ideas?.find((i) => i.id === brief?.ideaId)
   if (brief?.ideaId) requireThat(idea, '请先保存本工作区的选题')
   if (source !== undefined) postId.parse(source)
+  const images = media === undefined ? idea?.images : assetIds.parse(media)
+  if (images?.length) checkImages(u, images)
   const drafts: Draft[] = versions.map((s, i) => ({
     id: uid(),
     text: draftText.parse(s),
-    parts: idea?.images.length ? [{ text: s.trim(), images: idea.images }] : undefined,
+    parts: images?.length ? [{ text: s.trim(), images }] : undefined,
     planned: idea?.due,
     brief,
     citations,
@@ -189,9 +193,13 @@ export function mutate(id: string, op: string, body: Record<string, unknown>) {
       case 'creator':
         result = updateCreator(u, body, now)
         break
-      case 'draft':
-        result = editDraft(u, key, body, now)
+      case 'draft': {
+        const draft = editDraft(u, key, body, now)
+        if (draft && body.citations !== undefined)
+          draft.citations = resolveKnowledge(u, body.citations, draft.brief?.goal).citations
+        result = draft
         break
+      }
       case 'key':
         result = createKey(
           id,

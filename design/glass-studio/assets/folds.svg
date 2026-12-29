@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" viewBox="0 0 1440 900" fill="none" aria-hidden="true">
+<defs>
+<linearGradient id="blade" x1="0" y1="0" x2=".85" y2=".68">
+<stop stop-color="#270664"/><stop offset=".24" stop-color="#703ae4"/><stop offset=".51" stop-color="#af80ff"/><stop offset=".68" stop-color="#f2f6ff"/><stop offset=".76" stop-color="#ac9cfd"/><stop offset=".98" stop-color="#6534df"/>
+</linearGradient>
+<linearGradient id="back" x1="0" y1=".85" x2=".86" y2=".08">
+<stop stop-color="#4d15ad"/><stop offset=".34" stop-color="#8964f5"/><stop offset=".66" stop-color="#5534d1"/><stop offset=".88" stop-color="#bfb3fc"/><stop offset=".96" stop-color="#d7ff71"/><stop offset="1" stop-color="#eeffe7"/>
+</linearGradient>
+<linearGradient id="edge" x1=".15" y1=".58" x2="1" y2=".47">
+<stop stop-color="#5326c0" stop-opacity="0"/><stop offset=".46" stop-color="#5c23d3" stop-opacity=".42"/><stop offset=".87" stop-color="#aa9eff"/><stop offset="1" stop-color="#fff"/>
+</linearGradient>
+<g id="fold">
+<path d="M-182 -225C68 128 212 109 347 180C387 200 379 238 331 275L220 357C295 252 152 240 29 211C-16 198 -67 168 -116 132Z" fill="url(#back)"/>
+<path d="M-162 -250C-43 -25 118 50 284 95C361 116 410 139 391 179C381 202 350 233 313 258C318 227 274 211 204 198C83 176 -110 129 -162 -250Z" fill="url(#blade)" stroke="url(#edge)" stroke-width="1.3"/>
+<path d="M-115 -218C-32 18 129 75 286 114C350 130 395 148 391 179C369 133 123 181 12 27Z" fill="url(#edge)" opacity=".72"/>
+<path d="M81 393C157 256 369 232 391 179C368 224 233 186 117 243C67 267 0 333 -26 404Z" fill="url(#back)" stroke="url(#edge)" stroke-width="1.1"/>
+<path d="M-24 371C87 158 324 263 391 179C372 234 180 235 91 326Z" fill="url(#edge)" opacity=".7"/>
+<path d="M38 71C171 190 347 128 391 179C372 216 306 188 219 225" stroke="#fcfaff" stroke-width="1.1" opacity=".58"/>
+<path d="M392 177C373 244 284 204 169 297C221 211 354 230 392 177" fill="url(#edge)" opacity=".51"/>
+<path d="M53 17C182 111 365 85 391 166C374 107 181 153 53 17" fill="url(#edge)" opacity=".55"/>
+</g>
+</defs>
+<use href="#fold" transform="translate(437 -42) scale(.68 1)"/>
+<use href="#fold" transform="translate(1003 -42) scale(-.68 1)"/>
+<use href="#fold" transform="translate(785 920) scale(-2.09 -1.52)"/>
+<use href="#fold" transform="translate(655 920) scale(2.09 -1.52)"/>
+</svg>

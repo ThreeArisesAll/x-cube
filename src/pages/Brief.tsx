@@ -1,5 +1,13 @@
 import { useState } from 'react'
-import { ArrowRight, CalendarCheck, ChevronRight, Flame, MessagesSquare, PenLine } from 'lucide-react'
+import {
+  ArrowUpRight,
+  ArrowRight,
+  CalendarCheck,
+  ChevronRight,
+  Flame,
+  MessagesSquare,
+  PenLine,
+} from 'lucide-react'
 import {
   A,
   t,
@@ -184,7 +192,8 @@ export default function Brief() {
             <>
               <p className="base clamp">{idea.text}</p>
               <a className="small link" href={idea.url} target="_blank" rel="noreferrer">
-                @{idea.handle} · {fmt(idea.bookmarks)} {t('收藏')} · {fmt(idea.replies)} {t('回复')} ↗
+                @{idea.handle} · {fmt(idea.bookmarks)} {t('收藏')} · {fmt(idea.replies)} {t('回复')}{' '}
+                <ArrowUpRight aria-hidden="true" size={15} />
               </a>
             </>
           ) : (

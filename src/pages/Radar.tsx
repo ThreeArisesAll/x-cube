@@ -1,7 +1,19 @@
 import { useCollection } from '../collection'
 import { useState, useEffect } from 'react'
 import { useParams, useLocation } from 'react-router-dom'
-import { BarChart2, Crown, Flame, Lightbulb, PenLine, TrendingUp, Users } from 'lucide-react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  ListOrdered,
+  ArrowUpRight,
+  BarChart2,
+  Crown,
+  Flame,
+  Lightbulb,
+  PenLine,
+  TrendingUp,
+  Users,
+} from 'lucide-react'
 import {
   A,
   request,
@@ -165,7 +177,7 @@ function Topic() {
         sub={t('已收录的相关讨论和写法')}
         side={
           <A to={'/radar?' + back + '#topics'} className="link">
-            {t('← 范式雷达')}
+            <ArrowLeft aria-hidden="true" size={15} /> {t('范式雷达')}
           </A>
         }
       />
@@ -397,6 +409,28 @@ function Overview({ loading }: { loading: boolean }) {
     win = q.get('window') || '7d',
     sort = q.get('sort') || 'authors'
   const { weekly, compare, topics: rows, topicCount, topicPosts, page, pages, table } = w.research!.radar!
+  const [picked, pick] = useState('')
+  const [mode, switchMode] = useState('topics')
+  const styles = mode === 'styles'
+  const options = styles
+    ? table.structure.slice(0, 6).map((x) => ({
+        id: x.name,
+        name: x.name,
+        value: x.winners,
+        prior: x.priorWins,
+        example: x.rows[0],
+      }))
+    : rows.slice(0, 6).map((x) => ({
+        id: x.id,
+        name: x.name,
+        value: x.authors,
+        prior: x.priorAuthors,
+        example: x.rows[0],
+      }))
+  const comparable = styles ? weekly.comparable : compare.comparable
+  const maximum = Math.max(1, ...options.flatMap((x) => [x.value, comparable ? x.prior : 0]))
+  const spotlight = options.find((x) => x.id === picked) || options[0]
+  const sample = spotlight?.example
   const { status } = useCollection()
   const patterns = status?.queue.find((feed) => feed.kind === 'patterns')
   const paused = patterns && (!status?.masterEnabled || status.paused)
@@ -469,9 +503,148 @@ function Overview({ loading }: { loading: boolean }) {
           weekly.current.authors,
           weekly.current.count,
         )}
-        side={<Fresh />}
+        side={
+          <>
+            <A className="btn" to="/rankings">
+              <ListOrdered />
+              {t('榜单')}
+            </A>
+            <A className="btn lime" to="/methodology/patterns">
+              {t('查看口径')} <ArrowUpRight aria-hidden="true" size={15} />
+            </A>
+          </>
+        }
       />
-      <nav className="radar-nav" aria-label={t('雷达分区')}>
+      <div className="radar-lead">
+        <section className="porcelain paper-body stack">
+          <div className="between">
+            <Segments
+              value={mode}
+              items={{ topics: '话题', styles: '写法' }}
+              onChange={(m) => {
+                switchMode(m)
+                pick('')
+              }}
+            />
+            {!styles ? (
+              <Segments
+                value={win}
+                items={{ '24h': '24 小时', '72h': '72 小时', '7d': '7 天' }}
+                onChange={(window) => {
+                  go('/radar?' + new URLSearchParams({ window, sort }))
+                  pick('')
+                }}
+              />
+            ) : (
+              <a className="link" href="#patterns">
+                {t('四个榜')} ↓
+              </a>
+            )}
+          </div>
+          <div className="between">
+            <h2>{t(styles ? '跑赢作者基线的写法' : '哪些话题在升温')}</h2>
+            <small className="radar-legend line muted">
+              {t('本期')}
+              {comparable && <span>{t('上一期')}</span>}
+            </small>
+          </div>
+          <div className="radar-lines" aria-busy={loading}>
+            {options.length ? (
+              options.map((row) => (
+                <button key={row.id} aria-pressed={row === spotlight} onClick={() => pick(row.id)}>
+                  <b className="ellipsis">{row.name}</b>
+                  <span className="radar-bars">
+                    <i style={{ width: (row.value / maximum) * 100 + '%' }} />
+                    {comparable && <i style={{ width: (row.prior / maximum) * 100 + '%' }} />}
+                  </span>
+                  <span className="nums">
+                    <b>{row.value}</b>
+                    {comparable && <small> / {row.prior}</small>}
+                  </span>
+                </button>
+              ))
+            ) : (
+              <div className="inset stack">
+                <b>{t(styles ? '暂无可比写法' : '当前窗口还没有至少 5 位非推广作者讨论的话题。')}</b>
+                <A className="link" to="/settings#collection">
+                  {t('检查采集')} <ArrowUpRight aria-hidden="true" size={15} />
+                </A>
+              </div>
+            )}
+          </div>
+          <div className="between">
+            <p className="muted small">
+              {t(
+                styles
+                  ? '按跑赢作者个人基线的作品数统计。'
+                  : '按非推广作者数统计，同一话题每位作者只计一次。',
+              )}
+              {!comparable && t('上期覆盖不足，暂不比较。')}
+            </p>
+            <Fresh />
+          </div>
+        </section>
+        <aside className="frost paper-body stack">
+          {spotlight ? (
+            <>
+              <h2>{spotlight.name}</h2>
+              <div className="line wrap">
+                <Tag tone={comparable && spotlight.value > spotlight.prior ? 'good' : ''}>
+                  {spotlight.value} {t(styles ? '条' : '位作者')}
+                </Tag>
+                {comparable && (
+                  <span className="muted small">
+                    {t('较上期')} {sign(spotlight.value - spotlight.prior)}
+                  </span>
+                )}
+              </div>
+              {sample && (
+                <A className="radar-quote" to={'/insight/' + sample.id}>
+                  <p className="clamp">{sample.text}</p>
+                  <span className="line">
+                    @{sample.handle} · {fmt(sample.views)} {t('曝光')} <ArrowUpRight size={16} />
+                  </span>
+                </A>
+              )}
+              <div className="actions">
+                {styles ? (
+                  <Button tone="primary" onClick={() => show({ name: spotlight.name, axis: 'structure' })}>
+                    {t('查看依据')}
+                  </Button>
+                ) : (
+                  <>
+                    <A className="btn primary" to={'/studio?topic=' + spotlight.id + '&start=radar_topic'}>
+                      <PenLine />
+                      {t('带入起草')}
+                    </A>
+                    <A className="btn" to={topicLink(spotlight.id)}>
+                      {t('话题详情')}
+                    </A>
+                  </>
+                )}
+                {sample && (
+                  <A className="link" to={'/studio?tab=ideas&ref=' + sample.id}>
+                    {t('存为选题')}
+                  </A>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              <h2>{t('常用写作模板')}</h2>
+              {templates.slice(0, 3).map((f) => (
+                <A to={formulaUrl(f)} className="inset stack-xs" key={f.id}>
+                  <b>
+                    {f.name} <ArrowUpRight aria-hidden="true" size={15} />
+                  </b>
+                  <span className="muted small clamp">{f.flow}</span>
+                </A>
+              ))}
+            </>
+          )}
+        </aside>
+      </div>
+      <nav className="radar-nav frost" aria-label={t('雷达分区')}>
         {anchors.map(([key, name, sub], i) => (
           <a key={key} href={'#' + key} aria-current={current === key ? 'location' : undefined}>
             <b>
@@ -482,7 +655,7 @@ function Overview({ loading }: { loading: boolean }) {
           </a>
         ))}
       </nav>
-      <div className="radar-block stack" id="radar-formulas">
+      <div className="radar-block stack porcelain paper-body" id="radar-formulas">
         {section(1, '本周爆款公式', '仅统计高于作者平时水平的作品，每组至少两位作者。')}
         <div className="small muted line wrap">
           {message(
@@ -492,7 +665,7 @@ function Overview({ loading }: { loading: boolean }) {
           )}
           {!weekly.comparable && (
             <A className="link" to="/settings#collection">
-              有缺口，查看回补进度 →
+              {t('有缺口，查看回补进度')} <ArrowRight aria-hidden="true" size={15} />
             </A>
           )}
         </div>
@@ -535,14 +708,14 @@ function Overview({ loading }: { loading: boolean }) {
                 <p className="muted small">{f.flow}</p>
                 <div className="pre">{f.template}</div>
                 <A className="link" to={formulaUrl(f)}>
-                  照着写 →
+                  {t('照着写')} <ArrowRight aria-hidden="true" size={15} />
                 </A>
               </div>
             ))}
           </div>
         </Fold>
       </div>
-      <div className="radar-block stack" id="patterns">
+      <div className="radar-block stack porcelain paper-body" id="patterns">
         {section(
           2,
           '四个榜：这周比上周',
@@ -591,7 +764,7 @@ function Overview({ loading }: { loading: boolean }) {
           })}
         </div>
       </div>
-      <div className="radar-block stack" id="topics" aria-busy={loading}>
+      <div className="radar-block stack porcelain paper-body" id="topics" aria-busy={loading}>
         {section(3, '大家在发什么', '每位作者仅展示一条代表帖，按相对浏览量排序。')}
         <div className="between">
           <Segments
@@ -691,7 +864,7 @@ function Overview({ loading }: { loading: boolean }) {
           </form>
         )}
       </div>
-      <div id="evidence" className="radar-block stack">
+      <div id="evidence" className="radar-block stack porcelain paper-body">
         <Next to="/account?tab=profile#writing">{t('查看我的写法分布')}</Next>
         <Fold defer open={hash === '#evidence'} title={t('样本与统计依据')}>
           <Evidence />

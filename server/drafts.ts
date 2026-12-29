@@ -14,6 +14,7 @@ import { parseLink } from './ingest.ts'
 export const draftText = z.string().trim().min(1, '内容不能为空').max(30000)
 export const postId = z.string().regex(/^\d{5,23}$/)
 export const briefSchema = z.object({
+  title: z.string().max(300).optional(),
   ideaId: z
     .string()
     .regex(/^[a-f0-9]{20}$/)
@@ -222,6 +223,11 @@ export function editDraft(u: UserData, key: string, body: Record<string, unknown
       requireThat(d.parts.length === 1, '多段稿件请在串推编辑器内逐条修改，以保留配图')
       d.parts[0].text = change.text
     }
+    if (d.selected)
+      d.selectedHistory = {
+        text: d.selectedHistory?.text || d.text,
+        step: (d.selectedHistory?.step ?? 0) + 1,
+      }
     d.firstText ??= d.versions?.at(-1) || d.text
     d.editOrigins = [
       body.assisted === true
@@ -242,8 +248,10 @@ export function editDraft(u: UserData, key: string, body: Record<string, unknown
     for (const other of u.drafts)
       if (other.group === d.group && other.selected && other.id !== d.id) {
         delete other.selected
+        delete other.selectedHistory
         other.updated = Math.max(other.updated + 1, now)
       }
+    if (!change.selected || body.keepSelection !== true) delete d.selectedHistory
     d.selected = change.selected
   }
   if (change.status === '已发布' || change.url) registerPost(u, d, change.url || d.url || '', now)

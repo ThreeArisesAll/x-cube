@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { ShieldCheck } from 'lucide-react'
+import { ArrowUpRight, ShieldCheck } from 'lucide-react'
 import { A, t, useApp, request, useJob } from '../core'
 import { Button, Tag } from '../components/ui'
 import type { reviewOriginality } from '../../shared/originality'
@@ -64,7 +64,7 @@ export function Originality({ draft: d, close }: { draft: Draft; close: () => vo
           <div className="stack-xs mt">
             {check.repeated.map((s) => (
               <a key={s.id} className="link" target="_blank" rel="noreferrer" href={s.url}>
-                {s.text} ↗
+                {s.text} <ArrowUpRight aria-hidden="true" size={15} />
               </a>
             ))}
           </div>
@@ -81,7 +81,7 @@ export function Originality({ draft: d, close }: { draft: Draft; close: () => vo
             <Tag tone={m.high ? 'bad' : ''}>{m.own ? '与本人作品重合' : '与参考帖重合'}</Tag>
             <b>{m.coverage}%</b>
             <a href={m.url} target="_blank" rel="noreferrer" className="link">
-              @{m.handle} ↗
+              @{m.handle} <ArrowUpRight aria-hidden="true" size={15} />
             </a>
           </div>
           <span>「{m.excerpt}」</span>
@@ -109,7 +109,8 @@ export function Originality({ draft: d, close }: { draft: Draft; close: () => vo
               target="_blank"
               rel="noreferrer"
             >
-              {n + 1}. {item?.title || t('原引用已变化或不再适用，发布前请核对')} · v{ref.version} ↗
+              {n + 1}. {item?.title || t('原引用已变化或不再适用，发布前请核对')} · v{ref.version}{' '}
+              <ArrowUpRight aria-hidden="true" size={15} />
             </A>
           ))}
           <small className="muted">
@@ -133,12 +134,12 @@ export function Originality({ draft: d, close }: { draft: Draft; close: () => vo
                     target="_blank"
                     rel="noreferrer"
                   >
-                    {item?.title} · v{ref.version} ↗
+                    {item?.title} · v{ref.version} <ArrowUpRight aria-hidden="true" size={15} />
                   </A>
                 ))}
                 {f.source && (
                   <a href={f.source} className="link" target="_blank" rel="noreferrer">
-                    {t('在参考帖中出现，核对出处')} ↗
+                    {t('在参考帖中出现，核对出处')} <ArrowUpRight aria-hidden="true" size={15} />
                   </a>
                 )}
                 {!f.source && !matches.length && <span className="muted">{t('请补充依据')}</span>}

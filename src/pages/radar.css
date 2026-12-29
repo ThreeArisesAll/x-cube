@@ -1,32 +1,175 @@
+.radar-lead {
+  display: grid;
+  grid-template-columns: 1.38fr 1fr;
+  gap: var(--gap);
+  margin-bottom: var(--gap);
+}
+.radar-lead > .stack {
+  gap: 22px;
+}
+.radar-lead h2 {
+  font-size: clamp(19px, 1.7vw, 25px);
+  color: var(--title);
+}
+.radar-lead .segments {
+  padding: 4px;
+}
+.radar-lead .segments button {
+  min-height: 34px;
+}
+.radar-lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.radar-lines button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(105px, 22%) 1fr auto;
+  align-items: center;
+  gap: 16px;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: var(--r-action);
+  min-height: 53px;
+  flex: 1;
+  font-size: var(--body-size);
+}
+.radar-lines button:is(:hover, [aria-pressed='true']) {
+  background: var(--wash);
+  color: var(--link);
+}
+.radar-lines button .nums {
+  min-width: 64px;
+  text-align: right;
+}
+.radar-lines small {
+  color: var(--sub);
+}
+.radar-bars {
+  display: grid;
+  gap: 4px;
+}
+.radar-bars i {
+  height: 9px;
+  border-radius: var(--r-tag);
+  background: var(--link);
+}
+.radar-bars i + i {
+  height: 7px;
+  background: var(--prior);
+}
+.radar-legend:before,
+.radar-legend span:before {
+  content: '';
+  display: inline-block;
+  border-radius: var(--r-sm);
+  width: 16px;
+  height: 8px;
+  background: var(--link);
+}
+.radar-legend span:before {
+  margin-right: 7px;
+  background: var(--prior);
+}
+.radar-quote {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 22px;
+  flex: 1;
+  border-radius: var(--r-media);
+  background:
+    linear-gradient(90deg, #19083eba, #1f0b51a8),
+    url('/leaves.svg') right center/cover;
+  color: white;
+  padding: clamp(20px, 2.1vw, 38px);
+}
+.radar-quote p {
+  font: 600 clamp(18px, 1.47vw, 23px)/1.66 var(--display);
+  -webkit-line-clamp: 6;
+  white-space: pre-line;
+}
+.radar-quote .line {
+  font-size: var(--label-size);
+  color: var(--lime);
+}
+.radar-quote:focus-visible {
+  background-image: none;
+}
+.radar-quote:hover {
+  background-position: 98% center;
+}
 .radar-nav {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 10px;
-  padding: 8px 0;
-  background: var(--bg);
+  gap: 6px;
+  padding: 6px;
+  border-radius: var(--r-rail);
   position: sticky;
-  top: calc(var(--top) + var(--section-height, 0px));
+  top: calc(var(--top) + 6px);
   z-index: 12;
 }
 .radar-nav a {
   display: grid;
   gap: 2px;
-  border: 1px solid var(--border);
-  background: var(--paper);
-  padding: 8px 12px;
-  border-radius: var(--rad);
+  padding: 9px 16px;
+  border-radius: var(--r-action);
 }
 .radar-nav a[aria-current],
 .radar-nav a:hover {
-  background: var(--aqua);
-  border-color: var(--accent);
-  color: var(--info);
-}
-.radar-nav b {
-  font-weight: 500;
+  background: var(--paper);
+  color: var(--link);
 }
 .radar-nav small {
-  color: var(--muted);
+  color: var(--sub);
+}
+@media (max-width: 1050px) {
+  .radar-lead {
+    grid-template-columns: 1.22fr 1fr;
+  }
+  .radar-lead > .stack {
+    gap: 15px;
+    padding: 22px;
+  }
+  .radar-lines button {
+    gap: 10px;
+    padding: 11px 9px;
+    min-height: 48px;
+  }
+  .radar-lead .segments button {
+    padding-inline: 9px;
+    font-size: var(--label-size);
+  }
+}
+@media (max-width: 820px) {
+  .radar-lead {
+    grid-template-columns: 1fr;
+  }
+  .radar-lead > .stack {
+    padding: 18px;
+    gap: 14px;
+  }
+  .radar-quote p {
+    -webkit-line-clamp: 4;
+  }
+  .radar-lines button {
+    min-height: 44px;
+    padding: 8px 7px;
+    grid-template-columns: minmax(82px, 24%) 1fr auto;
+    font-size: var(--label-size);
+  }
+  .radar-lines button .nums {
+    min-width: 44px;
+  }
+  .radar-lead .segments button {
+    padding-inline: 6px;
+    font-size: var(--small-size);
+  }
+  .radar-lead > .stack > .between {
+    gap: 8px;
+  }
 }
 .topic-pager {
   justify-content: center;
@@ -38,15 +181,15 @@
   opacity: 0.45;
 }
 .radar-block {
-  margin-top: 26px;
+  margin-top: var(--gap);
   scroll-margin-top: 90px;
 }
 .radar-h b {
-  font-size: 22px;
+  font-size: var(--mid-title);
   color: var(--info);
 }
 .radar-h h2 {
-  font-size: 20px;
+  font-size: var(--lead-size);
 }
 .radar-h p {
   margin: 4px 0 0 42px;
@@ -101,7 +244,7 @@
     display: none;
   }
   .radar-nav b {
-    font-size: 13px;
+    font-size: var(--small-size);
   }
   .radar-nav {
     gap: 6px;
@@ -117,7 +260,7 @@
     scroll-margin-top: 68px;
   }
   .radar-h h2 {
-    font-size: 18px;
+    font-size: var(--section-size);
   }
 }
 

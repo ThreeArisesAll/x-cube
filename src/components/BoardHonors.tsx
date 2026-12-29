@@ -1,4 +1,4 @@
-import { Trophy } from 'lucide-react'
+import { ArrowRight, Trophy } from 'lucide-react'
 import { A, t, useApp, message } from '../core'
 import { Box } from './ui'
 
@@ -27,7 +27,9 @@ export function BoardHonors() {
                 <span>
                   {h.date} · #{h.rank}
                 </span>
-                <span>{message('第 {0} 次上榜', h.ordinal)} →</span>
+                <span>
+                  {message('第 {0} 次上榜', h.ordinal)} <ArrowRight aria-hidden="true" size={15} />
+                </span>
               </A>
             ))}
           </details>

@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react'
 import { attributed } from '../../shared/attribution'
-import { Activity, ArrowUpRight, FileSpreadsheet } from 'lucide-react'
+import { ArrowRight, Activity, ArrowUpRight, FileSpreadsheet } from 'lucide-react'
 import { useApp, useQuery, t, fmt, useJob, A } from '../core'
 import { Box, Button, Tag, Meter } from '../components/ui'
 import { dateKey, type Post, type Draft } from '../../shared/types'
@@ -132,7 +132,7 @@ export function TrackingPanel() {
     return (
       <Box title="本人作品追踪">
         <A to="/studio?tab=voice" className="link">
-          关联公开账号，查看已收录的作品 →
+          {t('关联公开账号，查看已收录的作品')} <ArrowRight aria-hidden="true" size={15} />
         </A>
       </Box>
     )
@@ -310,7 +310,7 @@ export function ThreadReport({ draft: d }: { draft: Draft }) {
               target="_blank"
               rel="noreferrer"
             >
-              #{i + 1} · {p?.text.slice(0, 32) || id} ↗
+              #{i + 1} · {p?.text.slice(0, 32) || id} <ArrowUpRight aria-hidden="true" size={15} />
             </a>
             {p ? (
               <span>

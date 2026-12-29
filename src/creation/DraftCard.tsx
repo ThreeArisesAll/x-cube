@@ -1,3 +1,13 @@
+import {
+  ArrowRight,
+  ArrowUpRight,
+  ArrowLeft,
+  Ellipsis,
+  FileText,
+  ListChecks,
+  PanelLeftOpen,
+} from 'lucide-react'
+import { draftName, revisionPath } from './draftLinks'
 import { ReadPublication } from './ReadPublication'
 import { locked } from '../../shared/delivery'
 import { DeliveryPanel } from './DeliveryPanel'
@@ -16,13 +26,17 @@ import { postLength } from '../../shared/thread'
 import { Originality } from './Originality'
 import { TimeForm } from './Planner'
 import { CreationRecord } from './Record'
-export function DraftCard({ draft: d }: { draft: Draft }) {
+export function DraftCard({ draft: d, back }: { draft: Draft; back: () => void }) {
   const { w, act } = useApp(),
     [q] = useQuery(),
     [text, set] = useState(d.text),
-    [mode, open] = useState(
-      q.get('draft') === d.id && q.get('register') && !d.url && !locked(d.delivery) ? 'publish' : '',
-    ),
+    [mode, open] = useState(() => {
+      if (q.get('draft') !== d.id || locked(d.delivery)) return ''
+      if (q.get('register') && !d.url) return 'publish'
+      const panel = q.get('panel')
+      if (panel === 'thread' && d.derivation?.format !== 'X 长文') return panel
+      return panel === 'record' || panel === 'review' ? panel : ''
+    }),
     [link, url] = useState(d.url || '')
   const { busy, run, error } = useJob()
   const [assisted, setAssisted] = useState(false)
@@ -51,99 +65,171 @@ export function DraftCard({ draft: d }: { draft: Draft }) {
       setAssisted(true)
       open('edit')
     })
+
+  const canEdit = d.status === '草稿' && !frozen && !thread
+  const longTitle = draftName(d)
+  const editorPath = revisionPath(d.id)
   return (
-    <article className="draft-card stack-sm" id={'draft-' + d.id}>
-      <div className="between">
-        <div className="line">
-          <Tag tone={posted ? 'good' : d.status === '归档' ? 'plain' : ''}>{d.status}</Tag>
-          <b>{t(d.mode)}</b>
-          {d.brief && <Tag>{goals[d.brief.goal]}</Tag>}
-          {d.selected && <Tag tone="good">已选</Tag>}
+    <article className="draft-reader porcelain" id={'draft-' + d.id}>
+      <header className="reader-bar line">
+        <button className="icon back-list" aria-label={t('返回草稿箱')} onClick={back}>
+          <ArrowLeft size={18} />
+        </button>
+        <span className="line muted small grow ellipsis">
+          <FileText size={17} />
+          {story
+            ? t('X 长文')
+            : thread
+              ? d.parts!.length + ' ' + t('条串推')
+              : t('短帖') + ' · ' + postLength(d.text) + ' / 280'}
+        </span>
+        {!frozen && (
+          <Button size="sm" tone="ghost" onClick={() => open('more')} aria-label={t('更多操作')}>
+            <span>{t('更多')}</span>
+            <Ellipsis />
+          </Button>
+        )}
+        {canEdit ? (
+          <A className="btn primary" to={editorPath}>
+            <PenLine />
+            {t('继续写')}
+          </A>
+        ) : !frozen && thread ? (
+          <Button tone="primary" onClick={() => open('thread')}>
+            串推与配图
+          </Button>
+        ) : posted ? (
+          <A className="btn primary" to={'/studio?tab=review&draft=' + d.id}>
+            {t('发布复盘')}
+          </A>
+        ) : (
+          <Tag>{t(d.status)}</Tag>
+        )}
+      </header>
+      <div className="reader-body stack" tabIndex={0}>
+        {(d.brief?.title || d.brief?.topic || d.derivation?.title) && <h2>{longTitle}</h2>}
+        <div className="line muted small wrap">
+          {t(d.mode)} · {relative(d.updated)}
+          {d.brief && <> · {t(goals[d.brief.goal])}</>}
           {!!d.citations?.length && (
-            <button type="button" className="link small" onClick={() => open('record')}>
+            <button className="link" onClick={() => open('record')}>
               {t('知识引用')} · {d.citations.length}
             </button>
           )}
-          <span className="subtle small">{relative(d.updated)}</span>
+          {d.versions?.length ? (
+            <button className="link" onClick={() => open('record')}>
+              {d.versions.length + 1} {t('个版本')}
+            </button>
+          ) : null}
+          {d.selected && <Tag tone="good">{t(d.selectedHistory ? '已选用历史稿' : '已选')}</Tag>}
         </div>
-        <span className="small muted">
-          {story ? 'X Article' : thread ? d.parts!.length + ' ' + t('条串推') : postLength(text) + ' / 280'}
-        </span>
-      </div>
-      {mode === 'edit' ? (
-        <textarea autoFocus value={text} rows={7} onChange={(e) => set(e.target.value)} />
-      ) : (
-        <p className="pre">{text}</p>
-      )}
-      {d.parts?.[0]?.images?.length ? <Images ids={d.parts[0].images} download /> : null}
-      {d.derivation && (
-        <div className="line wrap small">
-          <A className="link" to={'/drafts?draft=' + d.derivation.sourceId}>
-            查看来源稿 →
-          </A>
-          {d.derivation.title}
-        </div>
-      )}
-      {d.quote && (
-        <a className="link small" href={d.quote} target="_blank" rel="noreferrer">
-          {t('引用')} · {d.quote}
-        </a>
-      )}
-      {d.brief?.topic && (
-        <span className="muted small">
-          {d.brief.topic} {d.brief.angle && ' · ' + d.brief.angle}
-        </span>
-      )}
-      {d.source && (
-        <A className="small link" to={'/insight/' + d.source}>
-          {t('回看参考帖 ↗')}
-        </A>
-      )}
-      {d.scheduled && (
-        <small className="line">
-          <Clock3 size={14} />
-          {new Date(d.scheduled).toLocaleString()} {t('提醒')}{' '}
-          <button className="link" onClick={() => save({ scheduled: null })}>
-            {t('取消提醒')}
-          </button>
-        </small>
-      )}
-      {posted && (
-        <A to={'/studio?tab=review&draft=' + d.id} className="link small">
-          查看发布复盘
-        </A>
-      )}
-      {tracked ? (
-        <div className="inset between">
-          <Stats post={tracked} views />
-          <A
-            className="link"
-            to={w.me.browserOnly ? '/insight/' + tracked.id : '/account?tab=posts&post=' + tracked.id}
-          >
-            {t('跟踪详情')}
-          </A>
-        </div>
-      ) : (
-        posted && (
-          <div className="line wrap">
-            <a href={d.url} className="link" target="_blank" rel="noreferrer">
-              {t('看已发布的帖子 ↗')}
-            </a>
-            {d.url && <ReadPublication id={d.id} />}
+        <p className="reader-copy pre">{d.text}</p>
+        {d.parts?.map((part, i) =>
+          part.images.length || part.video ? (
+            <div className="stack-xs" key={i}>
+              {thread && (
+                <small>
+                  {t('串推')} {i + 1}
+                </small>
+              )}
+              <Images ids={part.images} download />
+              {part.video && <PreviewVideo id={part.video} />}
+            </div>
+          ) : null,
+        )}
+        {d.derivation && (
+          <div className="line wrap small">
+            <A className="link" to={'/drafts?draft=' + d.derivation.sourceId}>
+              {t('查看来源稿')} <ArrowRight aria-hidden="true" size={15} />
+            </A>
+            {d.derivation.title}
           </div>
-        )
-      )}
-      {d.parts?.[0]?.video && <PreviewVideo id={d.parts[0].video} />}
-      <DeliveryPanel draft={d} />
-      {!frozen && (
-        <div className="actions">
-          {mode === 'edit' ? (
-            <>
-              <Button tone="primary" size="sm" disabled={!text.trim()} onClick={() => save()}>
+        )}
+        {d.quote && (
+          <a className="link small" href={d.quote} target="_blank" rel="noreferrer">
+            {t('引用')} · {d.quote}
+          </a>
+        )}
+        {d.brief?.angle && <p className="muted small">{d.brief.angle}</p>}
+        {d.source && (
+          <A className="small link" to={'/insight/' + d.source}>
+            {t('回看参考帖')} <ArrowUpRight aria-hidden="true" size={15} />
+          </A>
+        )}
+        {d.scheduled && (
+          <small className="line">
+            <Clock3 size={14} />
+            {new Date(d.scheduled).toLocaleString()} {t('提醒')}{' '}
+            <button className="link" onClick={() => save({ scheduled: null })}>
+              {t('取消提醒')}
+            </button>
+          </small>
+        )}
+        {posted && (
+          <A to={'/studio?tab=review&draft=' + d.id} className="link small">
+            查看发布复盘
+          </A>
+        )}
+        {tracked ? (
+          <div className="inset between">
+            <Stats post={tracked} views />
+            <A
+              className="link"
+              to={w.me.browserOnly ? '/insight/' + tracked.id : '/account?tab=posts&post=' + tracked.id}
+            >
+              {t('跟踪详情')}
+            </A>
+          </div>
+        ) : (
+          posted && (
+            <div className="line wrap">
+              <a href={d.url} className="link" target="_blank" rel="noreferrer">
+                {t('看已发布的帖子')} <ArrowUpRight aria-hidden="true" size={15} />
+              </a>
+              {d.url && <ReadPublication id={d.id} />}
+            </div>
+          )
+        )}
+
+        <DeliveryPanel draft={d} />
+      </div>
+      <footer className="reader-bar line">
+        {canEdit && d.versions?.length ? (
+          <A className="btn light" to={editorPath}>
+            <PanelLeftOpen />
+            {t('对照上一稿')}
+          </A>
+        ) : (
+          <Button tone="light" onClick={() => open('record')}>
+            {t('创作记录')}
+          </Button>
+        )}
+        {!frozen && (
+          <Button tone="ghost" onClick={() => open('review')}>
+            <ListChecks />
+            {t('发前检查')}
+          </Button>
+        )}
+        <div className="grow" />
+        <CopyButton value={d.text} />
+      </footer>
+      {mode === 'edit' && (
+        <Modal
+          wide
+          title="编辑正文"
+          close={() => {
+            set(d.text)
+            setAssisted(false)
+            open('')
+          }}
+        >
+          <div className="stack">
+            <textarea autoFocus value={text} rows={12} onChange={(e) => set(e.target.value)} />
+            <div className="actions">
+              <Button tone="primary" disabled={!text.trim()} onClick={() => save()}>
                 {t('保存修改')}
               </Button>
               <Button
-                size="sm"
                 onClick={() => {
                   set(d.text)
                   setAssisted(false)
@@ -152,18 +238,15 @@ export function DraftCard({ draft: d }: { draft: Draft }) {
               >
                 {t('取消')}
               </Button>
-            </>
-          ) : (
-            !thread && (
-              <Button size="sm" onClick={() => open('edit')}>
-                <PenLine />
-                {t('编辑')}
-              </Button>
-            )
-          )}
-          {mode !== 'edit' && (
-            <>
-              <CopyButton value={text} />
+            </div>
+          </div>
+        </Modal>
+      )}
+      {mode === 'more' && !frozen && (
+        <Modal title="更多操作" close={() => open('')}>
+          <div className="stack reader-actions">
+            <h3>{t('排期与发布')}</h3>
+            <div className="actions">
               {!thread && !story && (
                 <a
                   href={intent(text + (d.quote ? '\n' + d.quote : ''))}
@@ -178,60 +261,62 @@ export function DraftCard({ draft: d }: { draft: Draft }) {
               <Button size="sm" onClick={() => open('publish')}>
                 {posted ? t('修改链接') : t('标记已发布')}
               </Button>
-              <Button
-                size="sm"
-                tone="ghost"
-                aria-expanded={mode === 'more'}
-                onClick={() => open(mode === 'more' ? '' : 'more')}
-              >
-                {t(mode === 'more' ? '收起' : '更多')}
+
+              {d.status === '草稿' && (
+                <Button size="sm" onClick={() => open('schedule')}>
+                  {t(d.scheduled ? '修改提醒' : '发布提醒')}
+                </Button>
+              )}
+            </div>
+            <hr />
+            <h3>{t('创作工具')}</h3>
+            <div className="actions">
+              <A className="btn sm" to={'/studio?tab=versions&draft=' + d.id}>
+                {t(story ? '长文预览与导出' : '一稿多用')}
+              </A>
+              {!story && (
+                <Button size="sm" onClick={() => open('thread')}>
+                  串推与配图
+                </Button>
+              )}
+              <Button size="sm" onClick={() => open('record')}>
+                {t(d.versions?.length ? '创作记录与历史' : '创作记录')}
               </Button>
-            </>
-          )}
-        </div>
+              {!thread && (
+                <Button size="sm" onClick={adapt} busy={busy}>
+                  {t('AI 按我的语气改')}
+                </Button>
+              )}
+              <Button size="sm" onClick={() => open('review')}>
+                {t('发前检查')}
+              </Button>
+              <A className="btn sm" to={'/tools/rewrite-text?draft=' + d.id}>
+                {t('文本改写')}
+              </A>
+              <A className="btn sm" to={'/textcard/editor/?draft=' + d.id}>
+                {t('做文字卡片')}
+              </A>
+
+              {!canEdit && !thread && (
+                <Button size="sm" onClick={() => open('edit')}>
+                  {t('编辑正文')}
+                </Button>
+              )}
+            </div>
+            <hr />
+            <div className="actions">
+              <Button size="sm" onClick={() => save({ status: d.status === '归档' ? '草稿' : '归档' })}>
+                {d.status === '归档' ? t('恢复') : t('归档')}
+              </Button>
+              <Button size="sm" tone="danger" onClick={() => open('delete')}>
+                <Trash2 />
+                {t('删除')}
+              </Button>
+            </div>
+            {error && <p className="bad">{t(error)}</p>}
+          </div>
+        </Modal>
       )}
-      {mode === 'more' && (
-        <div className="inset actions">
-          <A className="btn sm" to={'/studio?tab=versions&draft=' + d.id}>
-            {t(story ? '长文预览与导出' : '一稿多用')}
-          </A>
-          {!story && (
-            <Button size="sm" onClick={() => open('thread')}>
-              串推与配图
-            </Button>
-          )}
-          <Button size="sm" onClick={() => open('record')}>
-            {t(d.versions?.length ? '创作记录与历史' : '创作记录')}
-          </Button>
-          {!thread && (
-            <Button size="sm" onClick={adapt} busy={busy}>
-              {t('AI 按我的语气改')}
-            </Button>
-          )}
-          <Button size="sm" onClick={() => open('review')}>
-            {t('发前检查')}
-          </Button>
-          <A className="btn sm" to={'/tools/rewrite-text?draft=' + d.id}>
-            {t('文本改写')}
-          </A>
-          <A className="btn sm" to={'/textcard/editor/?draft=' + d.id}>
-            {t('做文字卡片')}
-          </A>
-          {d.status === '草稿' && (
-            <Button size="sm" onClick={() => open('schedule')}>
-              {t(d.scheduled ? '修改提醒' : '发布提醒')}
-            </Button>
-          )}
-          <Button size="sm" onClick={() => save({ status: d.status === '归档' ? '草稿' : '归档' })}>
-            {d.status === '归档' ? t('恢复') : t('归档')}
-          </Button>
-          <Button size="sm" tone="danger" onClick={() => open('delete')}>
-            <Trash2 />
-            {t('删除')}
-          </Button>
-        </div>
-      )}
-      {error && <p className="bad">{error}</p>}
       {mode === 'thread' && <ThreadEditor draft={d} close={() => open('')} />}
       {mode === 'review' && (
         <Modal title={t('发前检查')} close={() => open('')}>
@@ -258,7 +343,7 @@ export function DraftCard({ draft: d }: { draft: Draft }) {
             draft={d}
             close={() => open('')}
             restore={
-              thread
+              thread || frozen
                 ? undefined
                 : (value) => {
                     set(value)
@@ -346,7 +431,7 @@ function PublishedMatches({ id, url }: { id: string; url: (s: string) => void })
           <p className="clamp">{p.text}</p>
           <div className="actions">
             <a href={p.url} target="_blank" className="link" rel="noreferrer">
-              {t('核对原帖')} ↗
+              {t('核对原帖')} <ArrowUpRight aria-hidden="true" size={15} />
             </a>
             <Button size="sm" onClick={() => url(p.url)}>
               填入此链接

@@ -17,7 +17,7 @@
   border-color: var(--accent);
 }
 .numbers > a strong {
-  font-size: 24px;
+  font-size: var(--feature-title);
   line-height: 29px;
 }
 .numbers > a small {
@@ -60,7 +60,7 @@
   align-content: start;
 }
 .measures strong {
-  font-size: 20px;
+  font-size: var(--lead-size);
   line-height: 28px;
   font-variant-numeric: tabular-nums;
 }
@@ -88,7 +88,7 @@
     padding: 10px;
   }
   .numbers > a strong {
-    font-size: 19px;
+    font-size: var(--panel-size);
   }
   .spark,
   .microbars {
@@ -106,13 +106,13 @@
     padding: 10px;
   }
   .measures strong {
-    font-size: 18px;
+    font-size: var(--section-size);
   }
   .health-rule summary {
     gap: 6px;
   }
   .health-rule summary .muted {
-    font-size: 12px;
+    font-size: var(--caption);
   }
 }
 
@@ -126,6 +126,279 @@
     overflow-wrap: anywhere;
   }
   .measures:has(> :nth-child(3):last-child) strong {
-    font-size: 16px;
+    font-size: var(--base-size);
+  }
+}
+.performance-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.95fr) minmax(325px, 1fr);
+  gap: var(--gap);
+}
+.performance-grid h2,
+.account-empty h2 {
+  font-size: clamp(20px, 1.6vw, 24px);
+  color: var(--title);
+}
+.work-chart {
+  --comparison: #ab8bed;
+  gap: 23px;
+}
+.metric-choices {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.metric-choices button {
+  border-radius: var(--r-media);
+  padding: 15px 16px;
+  color: var(--title);
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 6px;
+  font-size: var(--label-size);
+}
+.metric-choices button[aria-pressed='true'] {
+  background: var(--wash);
+  color: var(--link);
+}
+.metric-choices button:hover {
+  background: var(--lift);
+}
+.metric-choices strong {
+  font-size: clamp(20px, 2vw, 33px);
+  letter-spacing: -0.018em;
+  line-height: 1.32;
+  overflow-wrap: normal;
+}
+.metric-choices small {
+  font-weight: 570;
+}
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--sub);
+}
+.legend span:before {
+  content: '';
+  width: 15px;
+  height: 8px;
+  border-radius: var(--r-mark);
+  background: var(--link);
+}
+.legend span + span:before {
+  background: var(--comparison);
+}
+.chart-area {
+  height: clamp(180px, 24dvh, 300px);
+  position: relative;
+  touch-action: pan-y;
+  margin: 16px 20px 35px 48px;
+  cursor: crosshair;
+  border-radius: var(--r-mark);
+}
+.chart-area:focus-visible {
+  background: var(--wash);
+}
+.chart-area svg,
+.chart-at {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.chart-at {
+  width: 1px;
+  border-left: 1px dashed var(--control);
+}
+.chart-grid {
+  position: absolute;
+  width: 100%;
+  border-top: 1px dashed var(--line);
+}
+.chart-grid span {
+  position: absolute;
+  right: calc(100% + 10px);
+  top: 0;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  color: var(--sub);
+  font-size: var(--caption);
+}
+.chart-area time {
+  position: absolute;
+  white-space: nowrap;
+  top: calc(100% + 8px);
+  transform: translateX(-50%);
+  color: var(--sub);
+  font-size: var(--caption);
+}
+.chart-area .point {
+  position: absolute;
+  background: var(--link);
+  width: 6px;
+  height: 6px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  z-index: 1;
+}
+.chart-area .point.prior {
+  background: var(--comparison);
+  width: 4px;
+  height: 4px;
+  z-index: 0;
+}
+.chart-area .selected {
+  width: 12px;
+  height: 12px;
+}
+.chart-area .selected.prior {
+  width: 9px;
+  height: 9px;
+}
+.recent-pieces {
+  gap: 0;
+}
+.recent-pieces .between {
+  padding-bottom: 17px;
+}
+.piece {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 19px 0;
+  flex: 1;
+  border-bottom: 1px solid var(--line);
+}
+.piece strong {
+  font-size: var(--body-size);
+  line-height: 1.6;
+  font-weight: 590;
+  color: var(--title);
+}
+.piece small {
+  color: var(--sub);
+  display: block;
+  margin-top: 4px;
+}
+.piece-date,
+.piece img {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 59px;
+  object-fit: cover;
+  background: var(--paper);
+  border-radius: var(--r-inner);
+  font: 630 18px/1 var(--font);
+  color: var(--link);
+  flex: none;
+}
+.piece:hover strong {
+  color: var(--link);
+  text-decoration: underline;
+}
+.recent-pieces > .link {
+  margin-top: 20px;
+}
+.account-links {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+.account-empty.box {
+  background:
+    linear-gradient(98deg, var(--paper) 0 58%, transparent 81%),
+    url('/leaves.svg') right center/auto 170%,
+    var(--paper);
+  padding: clamp(28px, 6vw, 98px);
+}
+.account-empty .stack {
+  width: 58%;
+}
+@media (max-width: 1190px) {
+  .performance-grid {
+    grid-template-columns: minmax(0, 1fr) 310px;
+  }
+  .metric-choices button {
+    padding: 12px 9px;
+  }
+  .metric-choices strong {
+    font-size: clamp(19px, 2vw, 24px);
+  }
+  .piece {
+    gap: 10px;
+  }
+  .piece-date,
+  .piece img {
+    width: 54px;
+    height: 48px;
+    font-size: var(--label-size);
+  }
+}
+@media (max-width: 980px) {
+  .performance-grid {
+    grid-template-columns: 1fr;
+  }
+  .recent-pieces {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 25px;
+  }
+  .recent-pieces > .between,
+  .recent-pieces > .link {
+    grid-column: 1/-1;
+  }
+  .account-empty.box {
+    background: var(--paper);
+  }
+  .account-empty .stack {
+    width: auto;
+  }
+}
+@media (max-width: 700px) {
+  .recent-pieces {
+    display: flex;
+  }
+  .metric-choices {
+    grid-template-columns: 1fr 1fr;
+  }
+  .metric-choices button {
+    gap: 3px;
+    padding: 12px 15px;
+  }
+  .metric-choices strong {
+    font-size: var(--sheet-title);
+  }
+  .chart-area {
+    margin-left: 35px;
+    margin-right: 14px;
+    height: 168px;
+  }
+  .chart-area time,
+  .chart-grid span {
+    font-size: var(--micro);
+  }
+  .chart-area time:nth-of-type(even) {
+    display: none;
+  }
+  .account-links {
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+  }
+  .account-links .btn {
+    font-size: var(--label-size);
+    padding-inline: 7px;
+  }
+  .work-chart {
+    gap: 16px;
+  }
+  .piece {
+    padding: 15px 0;
+  }
+  .page-title:has(.stamp):has(.segments) .subtitle {
+    display: none;
   }
 }

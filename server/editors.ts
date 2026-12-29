@@ -29,6 +29,18 @@ const project = z
     current: z.string(),
   })
   .refine((v) => v.pages.some((page) => page.id === v.current))
+const attachments = z.object({
+  images: z.array(z.string()).max(4),
+  citations: z.array(z.object({ id: z.string(), version: z.number().int().positive() })).max(8),
+})
+const revision = attachments
+  .extend({
+    text: z.string(),
+    title: z.string().max(300),
+    expected: z.number().int(),
+    assisted: z.boolean(),
+  })
+  .nullable()
 const review = z.record(z.string(), z.object({ title: z.string(), text: z.string() }))
 const history = z.array(
   z.object({ before: z.string(), after: z.string(), at: z.number(), style: z.string() }),
@@ -38,6 +50,9 @@ function usable(key: string, raw: string) {
     const value = JSON.parse(raw)
     if (key.startsWith('textcard.')) return project.safeParse(value).success
     if (key.startsWith('article-review.')) return review.safeParse(value).success
+    if (key.startsWith('studio.') && key.endsWith('.revision')) return revision.safeParse(value).success
+    if (key.startsWith('studio.') && key.endsWith('.attachments'))
+      return attachments.safeParse(value).success
     if (key.startsWith('studio.') && key.endsWith('.brief'))
       return value && typeof value === 'object' && !Array.isArray(value) && typeof value.goal === 'string'
     if (key.startsWith('studio.') && key.endsWith('.details'))
@@ -103,7 +118,7 @@ export function editorRoutes() {
   })
   router.get('/', (_, res) => {
     const db = workspaceDb(res.locals.id)
-    res.json(db.prepare('SELECT ' + entryFields + ' FROM editors').all())
+    res.json(db.prepare('SELECT ' + entryFields + ' FROM editors ORDER BY updated,key').all())
   })
   router.get('/copies', (_, res) => {
     const db = workspaceDb(res.locals.id)

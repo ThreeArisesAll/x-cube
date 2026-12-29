@@ -1,0 +1,24 @@
+390x844  ok    thesis .lead h2: 100% shows in the first viewport
+390x844  ok    primary action .lead .primary: wholly inside the first viewport
+390x844  ok    figures: every price or percentage in the first viewport carries a sample mark
+390x844  saved .impeccable/review/mobile.png
+390x844  ok    longest empty stretch: 67px at y 493 of 1239px
+390x844  ok    primary action .lead .primary: answers a click
+1440x900  ok    thesis .lead h2: 100% shows in the first viewport
+1440x900  ok    primary action .lead .primary: wholly inside the first viewport
+1440x900  ok    figures: every price or percentage in the first viewport carries a sample mark
+1440x900  saved .impeccable/review/desktop.png
+1440x900  ok    longest empty stretch: 62px at y 785 of 900px
+1440x900  ok    primary action .lead .primary: answers a click
+390x844  ok    thesis .working-sheet .canvas: 100% shows in the first viewport
+390x844  ok    primary action .writing-title .lime: wholly inside the first viewport
+390x844  ok    figures: every price or percentage in the first viewport carries a sample mark
+390x844  saved .impeccable/review/compare/mobile.png
+390x844  ok    longest empty stretch: 132px at y 608 of 844px
+390x844  ok    primary action .writing-title .lime: answers a click
+1440x900  ok    thesis .working-sheet .canvas: 100% shows in the first viewport
+1440x900  ok    primary action .writing-title .lime: wholly inside the first viewport
+1440x900  ok    figures: every price or percentage in the first viewport carries a sample mark
+1440x900  saved .impeccable/review/compare/desktop.png
+1440x900  ok    longest empty stretch: 65px at y 245 of 900px
+1440x900  ok    primary action .writing-title .lime: answers a click

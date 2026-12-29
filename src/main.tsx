@@ -1,5 +1,5 @@
 import { loadEditors } from './editorState'
-import { mergedDestination } from './navigation'
+import { isToday, mergedDestination } from './navigation'
 import { dailyRoute } from '../shared/dailyLink'
 import { useState, useEffect, lazy, Suspense, useCallback, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -50,6 +50,11 @@ function pageRequest(pathname: string, search: string) {
   if (part === 'studio') {
     const tab = q.get('tab')
     if (tab === 'tools') return 'personal'
+    if (isToday(search)) {
+      const filter = new URLSearchParams({ tab: 'ideas' })
+      if (q.get('goal')) filter.set('goal', q.get('goal')!)
+      return 'writing-view?filter=' + encodeURIComponent(filter.toString())
+    }
     const filter =
       tab === 'board' || tab === 'calendar' ? 'tab=board' : tab === 'knowledge' ? 'tab=knowledge' : search
     return 'writing-view?filter=' + encodeURIComponent(filter)

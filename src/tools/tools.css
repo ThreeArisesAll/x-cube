@@ -12,7 +12,7 @@
   color: var(--accent-ink);
 }
 .tool-box h3 {
-  font-size: 15px;
+  font-size: var(--body-size);
   margin-bottom: 3px;
 }
 .tool-box:last-child {
@@ -29,7 +29,7 @@
   font-weight: 500;
 }
 .tool-controls .btn {
-  font-size: 13px;
+  font-size: var(--small-size);
   white-space: normal;
   min-height: 34px;
   padding: 5px 12px;
@@ -54,5 +54,61 @@
   }
   .tool-controls .btn {
     padding: 5px 9px;
+  }
+}
+.rewrite-mode,
+.version-options {
+  padding: 14px 20px;
+  border-radius: var(--r-media);
+}
+.tool-directory .box:nth-child(2) {
+  background: var(--veil);
+  backdrop-filter: blur(38px);
+  border-color: var(--veil-border);
+}
+.tool-directory .box-head {
+  padding: 26px 30px;
+}
+.tool-directory h2 {
+  font-size: var(--sheet-title);
+  color: var(--title);
+}
+.tool-directory h3 {
+  font: 625 17px/1.65 var(--display);
+  color: var(--title);
+}
+.tool-directory .tool-box {
+  min-height: 102px;
+  padding-inline: 30px;
+  gap: 20px;
+}
+.tool-directory small,
+.tool-directory .small {
+  font-size: var(--label-size);
+  line-height: 1.65;
+}
+.tool-directory .tool-box > svg:first-child {
+  width: 23px;
+  height: 23px;
+}
+.writing-grid .box:nth-child(2) {
+  background: var(--veil);
+  backdrop-filter: blur(38px);
+  border-color: var(--veil-border);
+}
+@media (max-width: 680px) {
+  .tool-directory .box-head,
+  .tool-directory .tool-box {
+    padding: 14px 18px;
+  }
+  .tool-directory h2 {
+    font-size: var(--panel-size);
+  }
+  .tool-directory .tool-box {
+    min-height: 74px;
+  }
+  .version-options select {
+    width: 100%;
+    flex-basis: 100%;
   }
 }

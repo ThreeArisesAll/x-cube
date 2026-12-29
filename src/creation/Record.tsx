@@ -58,7 +58,7 @@ export function CreationRecord({
 }) {
   const { w, act } = useApp()
   const [brief, set] = useState<Brief>(d.brief || { goal: goalFor(w.prefs.goal) })
-  const [selected, choose] = useState(d.selected || '')
+  const [selected, choose] = useState(d.selected === '已选用' ? '' : d.selected || '')
   const rows = w.drafts.filter((row) => row.group === d.group)
   const details = writingDetails(d)
   const sourceOf = (field: 'measure' | 'claim') =>
@@ -71,8 +71,14 @@ export function CreationRecord({
       )
     }) || d
   const labels = classify({ text: d.text, source: 'draft', form: '纯文字' })
-  const save = async (pick?: string) => {
-    if (await act('draft', { id: d.id, brief, expected: d.updated, selected: pick }, '已更新创作记录'))
+  const save = async (pick?: string, keepSelection = false) => {
+    if (
+      await act(
+        'draft',
+        { id: d.id, brief, expected: d.updated, selected: pick, keepSelection },
+        '已更新创作记录',
+      )
+    )
       close()
   }
   return (
@@ -143,6 +149,12 @@ export function CreationRecord({
           ))}
         </div>
       )}
+      {d.selectedHistory && (
+        <details className="inset">
+          <summary>{t('之前选用的正文')}</summary>
+          <p className="mt pre">{d.selectedHistory.text}</p>
+        </details>
+      )}
       <label className="field">
         {t('选用理由')}
         <input
@@ -156,7 +168,7 @@ export function CreationRecord({
         <Button tone="primary" onClick={() => save(selected.trim() || '已选用')}>
           选定此版并保存
         </Button>
-        <Button onClick={() => save(selected.trim() || (d.selected ? '已选用' : undefined))}>
+        <Button onClick={() => save(selected.trim() || (d.selected ? '已选用' : undefined), true)}>
           保存记录
         </Button>
       </div>

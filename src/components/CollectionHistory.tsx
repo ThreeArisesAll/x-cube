@@ -73,7 +73,7 @@ export function RunDetails({ item, close }: { item: CollectionRun; close: () => 
           <div className="actions small">
             {item.evidence.map((url) => (
               <a className="link" key={url} target="_blank" rel="noreferrer" href={url}>
-                @{new URL(url).pathname.split('/')[1]} 原帖 ↗
+                @{new URL(url).pathname.split('/')[1]} 原帖 <ArrowUpRight aria-hidden="true" size={15} />
               </a>
             ))}
           </div>

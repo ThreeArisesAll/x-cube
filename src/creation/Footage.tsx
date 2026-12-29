@@ -1,3 +1,4 @@
+import { ArrowRight } from 'lucide-react'
 import { useApp, t, useJob, A } from '../core'
 import type { VideoInfo } from '../../shared/types'
 import { Button } from '../components/ui'
@@ -83,7 +84,7 @@ export function Footage({
         </div>
       )}
       <A className="link small" to="/tools/statechart-video">
-        查看短片工具 →
+        {t('查看短片工具')} <ArrowRight aria-hidden="true" size={15} />
       </A>
     </div>
   )

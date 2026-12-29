@@ -1,15 +1,40 @@
 import { useState } from 'react'
-import { BookMarked, ChevronRight, Compass, Plus, BookmarkPlus } from 'lucide-react'
-import { A, t, fmt, relative, useApp, useQuery, clock } from '../core'
-import { Box, Button, Segments, Tag } from '../components/ui'
-import { goals, goalFor } from '../../shared/creator'
-import type { Idea, Suggestion } from '../../shared/ideas'
+import { ArrowRight, Clock3, Library, NotebookPen, Paperclip, Pencil, PenLine, Plus } from 'lucide-react'
+import { A, t, message, useApp, useQuery, relative } from '../core'
+import { Button, Header, Segments, Tag } from '../components/ui'
+import { goalFor } from '../../shared/creator'
+import type { Idea } from '../../shared/ideas'
 import { ideaChannels } from '../../shared/autoIdeas'
-import { entryPath } from '../../shared/knowledge'
-import { dateKey, HOUR } from '../../shared/types'
 import { IdeaForm } from './IdeaForm'
-import { Images } from './MediaShelf'
-import { AutoEvidence, AutoIdeas } from './AutoIdeas'
+import { imageUrl } from './MediaShelf'
+import { AutoIdeas } from './AutoIdeas'
+import { IdeaDetails, ideaLink } from './IdeaDetails'
+
+function Cover({ item, show }: { item: Idea; show: () => void }) {
+  const [failed, fail] = useState(false)
+  const quote = [item.notes, item.reason, item.auto?.reader, item.angle, item.topic].find(
+    (v) => v && v !== item.title,
+  )
+  if (!quote && (!item.images.length || failed)) return null
+  return (
+    <button className="idea-cover" onClick={show} aria-label={t('查看依据') + ' · ' + item.title}>
+      {item.images.length && !failed ? (
+        <img
+          className="photo"
+          src={imageUrl(item.images[0])}
+          loading="lazy"
+          alt={item.title}
+          onError={() => fail(true)}
+        />
+      ) : (
+        <span className="quote-sample">
+          <NotebookPen size={19} />
+          <span className="clamp">{quote}</span>
+        </span>
+      )}
+    </button>
+  )
+}
 
 export function IdeaLibrary() {
   const { w } = useApp()
@@ -19,11 +44,16 @@ export function IdeaLibrary() {
     p ? { title: p.text.slice(0, 80), topic: p.topic || p.analysis?.subject || '', links: [p.url] } : null,
   )
   const [search, set] = useState('')
-  const [kind, filter] = useState('全部')
-  const [sort, order] = useState('优先级')
+  const [kind, filter] = useState(q.get('kind') === 'materials' ? '素材' : '全部')
+  const [sort, order] = useState('最近编辑')
   const goal = goalFor(q.get('goal') || w.prefs.goal)
   const batch = q.get('batch')
-  const suggestions = w.suggestions || []
+  const [detail, show] = useState<Idea>()
+  const item = detail || w.ideas?.find((i) => i.id === q.get('item'))
+  function close() {
+    show(undefined)
+    if (q.has('item')) patch({ item: null }, true)
+  }
   const rows = (w.ideas || [])
     .filter(
       (i) =>
@@ -44,247 +74,160 @@ export function IdeaLibrary() {
               ? (a.due ?? Infinity) - (b.due ?? Infinity)
               : 0) || b.updated - a.updated,
     )
-  function candidate(s: Suggestion) {
-    const m = w.ideas?.find((i) => i.id === s.materialId)
-    open({
-      title: s.topic,
-      topic: s.topic,
-      angle: s.angle,
-      reason: s.reasons.join('。'),
-      notes: m?.notes || '',
-      images: m?.images || [],
-      links: [...new Set([...s.sources.map((p) => p.url), ...(m?.links || [])])].slice(0, 12),
-      goal,
-      stage: '待研究',
-    })
-  }
+
   return (
-    <>
-      <div className="between">
-        <a href="#library" className="link">
-          {t('查看创作库')} · {w.ideas?.length || 0} ↓
-        </a>
-        <div className="actions">
-          <A className="link small" to="/studio?tab=knowledge">
-            个人知识库
-          </A>
-          <Button size="sm" onClick={() => open({ kind: '素材' })}>
-            添加素材
-          </Button>
-          <Button size="sm" tone="primary" onClick={() => open({ goal })}>
-            <Plus />
-            {t('新建选题')}
-          </Button>
-        </div>
-      </div>
-      <AutoIdeas />
-      <Box
-        title="今日选题"
-        icon={Compass}
-        sub={t('数据截至') + ' ' + dateKey(w.dataAt) + ' ' + clock(w.dataAt) + ' · ' + t('北京时间')}
-        extra={
-          <Segments items={goals} value={goal} onChange={(value) => patch({ goal: value, ref: null })} />
+    <div className="idea-page">
+      <Header
+        title="选题与素材"
+        side={
+          <>
+            <a className="btn" href="#auto" aria-label={t('每日 AI 选题')}>
+              <Clock3 />
+              <span>{t('每日 AI 选题')}</span>
+            </a>
+            <Button onClick={() => open({ kind: '素材' })} aria-label={t('添加素材')}>
+              <Paperclip />
+              <span>{t('添加素材')}</span>
+            </Button>
+            <Button tone="primary" onClick={() => open({ goal })} aria-label={t('新建选题')}>
+              <Plus />
+              <span>{t('新建选题')}</span>
+            </Button>
+          </>
         }
-      >
-        <div className="stack">
-          {Date.now() - w.dataAt > 3 * HOUR && (
-            <div className="warn">
-              {t('最近数据已超过 3 小时，以下是历史时点的推荐。')}{' '}
-              <A className="link" to="/settings#collection">
-                检查采集
+      />
+      <section id="library" className="idea-collection porcelain paper-body">
+        <div className="between">
+          {batch ? (
+            <div className="line wrap">
+              <Tag>
+                {t('本批 AI 选题')} · {rows.length}
+              </Tag>
+              <A className="link small" to="/studio?tab=ideas#library">
+                查看全部选题
               </A>
             </div>
-          )}
-          {suggestions.length ? (
-            <>
-              <div className="idea-deck">
-                {suggestions.map((s, i) => (
-                  <article key={s.topic} className="idea-entry stack-sm">
-                    <div className="between">
-                      <span className="line">
-                        <b className="idea-index">{String(i + 1).padStart(2, '0')}</b>
-                        <h3>{s.topic}</h3>
-                      </span>
-                      <Tag tone="good">
-                        {s.score} {t('分')}
-                      </Tag>
-                    </div>
-                    <p>{s.angle}</p>
-                    {s.signal ? (
-                      <small className="muted">
-                        {t('参考帖中的问题')} · {s.signal}
-                      </small>
-                    ) : (
-                      s.highlight && (
-                        <a
-                          className="pitch-evidence small clamp"
-                          href={s.sources[0].url}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          @{s.sources[0].handle} · {s.highlight}
-                        </a>
-                      )
-                    )}
-                    <div className="line wrap small muted">
-                      {s.rising && <Tag tone="good">升温</Tag>}
-                      {s.authors} {t('位作者')} · {s.count} {t('条帖子')} · {relative(s.latest, w.dataAt)}
-                    </div>
-                    {s.reasons.length > 0 && <p className="small">{s.reasons.join(' · ')}</p>}
-                    <div className="muted small">
-                      {t('准备成本')} · {t(s.cost)} · {t(s.need)}
-                    </div>
-                    <details className="small">
-                      <summary className="accent">
-                        {t('查看参考与依据')} ({s.sources.length})
-                      </summary>
-                      <div className="stack-sm mt">
-                        {s.sources.map((row) => (
-                          <div key={row.id} className="stack-xs">
-                            <A className="link" to={'/insight/' + row.id}>
-                              @{row.handle} · {fmt(row.views)} {t('曝光')} · {fmt(row.bookmarks)}{' '}
-                              {t('收藏')} · {fmt(row.replies)} {t('回复')}
-                            </A>
-                            <p className="clamp">{row.text}</p>
-                            <a className="link" href={row.url} target="_blank" rel="noreferrer">
-                              {t('看原帖')} ↗
-                            </a>
-                          </div>
-                        ))}
-                      </div>
-                    </details>
-                    <div className="actions">
-                      <Button size="sm" onClick={() => candidate(s)}>
-                        <BookmarkPlus />
-                        {t('存为选题')}
-                      </Button>
-                      <A
-                        className="link"
-                        to={
-                          '/studio?topic=' + encodeURIComponent(s.topic) + '&goal=' + goal + '&start=pick'
-                        }
-                        state={{ pick: s }}
-                      >
-                        {t('直接起草')}
-                        <ChevronRight size={15} />
-                      </A>
-                    </div>
-                  </article>
-                ))}
-              </div>
-              <details className="small muted">
-                <summary>{t('推荐依据和局限')}</summary>
-                <p className="mt">
-                  {t(
-                    '仅使用本地最近 24 小时至少两位作者参与的话题，与前 24 小时对比。跳过已存选题和已用参考。匹配 25 分，趋势 15 分，目标互动 12 分，时效、稀缺度、本人历史各 10 分，角度空间 8 分，已有素材及计划缺口 10 分。缺少成熟样本时，历史项取中性值。咨询只识别提问线索，不推断实际转化。',
-                  )}
-                </p>
-              </details>
-            </>
           ) : (
-            <p className="muted">
-              {t('暂无两位以上作者参与的新话题。')}{' '}
-              <A className="link" to="/settings#data">
-                导入数据
-              </A>
-            </p>
+            <Segments
+              items={{ 全部: '全部', 选题: '选题', 素材: '素材', 'AI 选题': 'AI 选题' }}
+              value={kind}
+              onChange={filter}
+            />
           )}
+          <div className="line studio-search">
+            <input
+              type="search"
+              aria-label={t('搜索选题、笔记或来源')}
+              value={search}
+              onChange={(e) => set(e.target.value)}
+              placeholder={t('搜索选题、笔记或来源')}
+            />
+            <select aria-label={t('排序')} value={sort} onChange={(e) => order(e.target.value)}>
+              {['优先级', 'AI 评分', '最近编辑', '计划时间'].map((v) => (
+                <option value={v} key={v}>
+                  {t(v)}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
-      </Box>
-      <Box title="创作库" id="library" icon={BookMarked}>
-        <div className="stack">
-          <div className="between">
-            {batch ? (
-              <div className="line wrap">
-                <Tag>
-                  {t('本批 AI 选题')} · {rows.length}
-                </Tag>
-                <A className="link small" to="/studio?tab=ideas#library">
-                  查看全部选题
-                </A>
-              </div>
+
+        <div className="between">
+          <h2>
+            {t('创作库')} <small className="muted">{message('{0} 条', rows.length)}</small>
+          </h2>
+          <div className="actions">
+            <A className="link line" to={'/studio?tab=today&goal=' + goal}>
+              {t('今日选题')}
+              <ArrowRight size={16} />
+            </A>
+            <A className="link line" to="/studio?tab=knowledge">
+              {t('个人知识库')}
+              <ArrowRight size={16} />
+            </A>
+          </div>
+        </div>
+        {!rows.length && (
+          <div className="empty">
+            <Library />
+            <b>{t(!w.ideas?.length ? '还没有选题和素材' : '暂无匹配的选题或素材。')}</b>
+            {!w.ideas?.length ? (
+              <Button tone="primary" onClick={() => open({ kind: '素材' })}>
+                添加素材
+              </Button>
             ) : (
-              <Segments
-                items={{ 全部: '全部', 选题: '选题', 素材: '素材', 'AI 选题': 'AI 选题' }}
-                value={kind}
-                onChange={filter}
-              />
+              <Button
+                onClick={() => {
+                  set('')
+                  filter('全部')
+                  patch({ batch: null, kind: null })
+                }}
+              >
+                清除筛选
+              </Button>
             )}
-            <div className="line studio-search">
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => set(e.target.value)}
-                placeholder={t('搜索选题、笔记或来源')}
-              />
-              <select aria-label={t('排序')} value={sort} onChange={(e) => order(e.target.value)}>
-                {['优先级', 'AI 评分', '最近编辑', '计划时间'].map((v) => (
-                  <option value={v} key={v}>
-                    {t(v)}
-                  </option>
-                ))}
-              </select>
-            </div>
           </div>
-          {!rows.length && <p className="muted">{t('暂无匹配的选题或素材。')}</p>}
-          <div className="cols-2">
-            {rows.map((i) => (
-              <div className="inset stack-sm" key={i.id}>
-                <div className="line wrap">
-                  <Tag>{i.kind}</Tag>
-                  {i.auto && (
-                    <>
-                      <Tag tone="good">
-                        AI · {i.auto.score} {t('分')}
-                      </Tag>
-                      <span className="small muted">
-                        {[...new Set(i.auto.origins.map((o) => t(ideaChannels[o.kind])))].join(' · ')}
-                      </span>
-                    </>
-                  )}
-                  {i.kind === '选题' && (
-                    <>
-                      <Tag>{i.stage}</Tag>
-                      <span className="small">{t(i.priority + '优先级')}</span>
-                    </>
-                  )}
-                  {i.due && <small>{new Date(i.due).toLocaleString()}</small>}
-                </div>
-                <b>{i.title}</b>
-                {i.angle && <p>{i.angle}</p>}
-                {i.notes && !i.auto && <p className="clamp muted">{i.notes}</p>}
-                <AutoEvidence idea={i} />
-                <Images ids={i.images} />
-                {!!i.links.length && (
-                  <div className="line wrap">
-                    {i.links.map((s, n) => (
-                      <a href={s} key={s} target="_blank" rel="noreferrer" className="link small">
-                        {t('来源')} {n + 1} ↗
-                      </a>
-                    ))}
-                  </div>
+        )}
+        <div className="idea-grid">
+          {rows.map((i) => (
+            <article className="idea-item" key={i.id}>
+              <Cover item={i} show={() => show(i)} />
+              <div className="meta line muted">
+                <Tag>{t(i.kind)}</Tag>
+                <span className="ellipsis">
+                  {i.auto
+                    ? [...new Set(i.auto.origins.map((o) => t(ideaChannels[o.kind])))].join(' · ')
+                    : i.topic && i.topic !== i.title
+                      ? i.topic
+                      : i.kind === '选题'
+                        ? t(i.stage)
+                        : relative(i.updated)}
+                </span>
+                {i.auto ? (
+                  <span className="accent">
+                    AI · {i.auto.score} {t('分')}
+                  </span>
+                ) : i.due ? (
+                  <span>{new Date(i.due).toLocaleDateString()}</span>
+                ) : (
+                  i.priority === '高' && <span className="warn">{t('高优先级')}</span>
                 )}
-                <div className="actions">
-                  <Button size="sm" onClick={() => open(i)}>
-                    编辑
-                  </Button>
-                  <A className="btn primary sm" to={'/studio?idea=' + i.id}>
-                    带入起草
-                  </A>
-                  <A className="link small" to={entryPath('idea:' + i.id)}>
-                    整理为知识
-                  </A>
-                  {w.drafts.some((d) => d.brief?.ideaId === i.id) && (
-                    <A className="link" to={'/drafts?idea=' + i.id}>
-                      查看关联草稿
-                    </A>
-                  )}
-                </div>
               </div>
-            ))}
-          </div>
+              <button className="idea-title" onClick={() => show(i)}>
+                {i.title}
+              </button>
+              {i.angle && i.angle !== i.title && (i.images.length || i.notes || i.reason) && (
+                <p className="clamp muted">{i.angle}</p>
+              )}
+              <div className="actions">
+                <A className="btn light sm" to={ideaLink(i)}>
+                  <PenLine />
+                  {t('带入起草')}
+                </A>
+                <Button size="sm" tone="ghost" onClick={() => show(i)}>
+                  {t(i.kind === '素材' ? '查看素材' : '查看依据')}
+                </Button>
+                <button className="icon" aria-label={t('编辑') + ' · ' + i.title} onClick={() => open(i)}>
+                  <Pencil size={17} />
+                </button>
+              </div>
+            </article>
+          ))}
         </div>
-      </Box>
+      </section>
+      <div id="auto" className="mt">
+        <AutoIdeas />
+      </div>
+      {item && (
+        <IdeaDetails
+          item={item}
+          close={close}
+          edit={(i) => {
+            close()
+            open(i)
+          }}
+        />
+      )}
       {initial && (
         <IdeaForm
           initial={initial}
@@ -294,6 +237,6 @@ export function IdeaLibrary() {
           }}
         />
       )}
-    </>
+    </div>
   )
 }

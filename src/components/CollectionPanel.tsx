@@ -2,6 +2,7 @@ import { CoveragePanel } from './CoveragePanel'
 import { MasterSwitch, CollectionSwitch } from './CollectionSwitch'
 import { useState } from 'react'
 import {
+  ArrowRight,
   Activity,
   RefreshCw,
   Play,
@@ -281,7 +282,7 @@ export function CollectionPanel() {
               本人和观察名单逐个跟踪。作者池按活跃度分批轮巡，缺少数字的项目不会生成假快照。
             </span>
             <A className="link small" to="/watchlist">
-              {t('管理观察名单 →')}
+              {t('管理观察名单')} <ArrowRight aria-hidden="true" size={15} />
             </A>
           </div>
           <Backfills note={note} />

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { FlaskConical, Plus } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, FlaskConical, Plus } from 'lucide-react'
 import { criteria, goalForTrial, trialReport, type Arm, type Trial } from '../../shared/trials'
 import { authorOf } from '../../shared/creator'
 import { same, dateKey } from '../../shared/types'
@@ -169,7 +169,8 @@ function Comparison({ trial: x }: { trial: Trial }) {
                           target="_blank"
                           rel="noreferrer"
                         >
-                          {p ? dateKey(p.at) + ' · ' + p.text.slice(0, 44) : row.id} ↗
+                          {p ? dateKey(p.at) + ' · ' + p.text.slice(0, 44) : row.id}{' '}
+                          <ArrowUpRight aria-hidden="true" size={15} />
                         </a>
                         <b>{value(row.value)}</b>
                         {!decision && (
@@ -185,7 +186,7 @@ function Comparison({ trial: x }: { trial: Trial }) {
                   })}
                 {!decision && (
                   <A className="link" to={'/studio?trial=' + x.id + '&arm=' + arm + '&goal=' + goal}>
-                    {t('按这组写法起草')} →
+                    {t('按这组写法起草')} <ArrowRight aria-hidden="true" size={15} />
                   </A>
                 )}
               </div>
@@ -325,7 +326,7 @@ export function Trials() {
     return (
       <Box title="创作实验">
         <A to="/studio?tab=voice" className="link">
-          先在档案中关联本人公开账号 →
+          {t('先在档案中关联本人公开账号')} <ArrowRight aria-hidden="true" size={15} />
         </A>
       </Box>
     )

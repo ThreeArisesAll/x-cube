@@ -1,3 +1,4 @@
+import { ArrowUpRight } from 'lucide-react'
 import { lazy } from 'react'
 import { useParams } from 'react-router-dom'
 import { A, t } from '../core'
@@ -23,7 +24,14 @@ export default function Tools() {
     )
   return (
     <>
-      <Header title={entry[0]} />
+      <Header
+        title={entry[0]}
+        side={
+          <A className="btn" to={studioToolsUrl}>
+            {t('创作工具')} <ArrowUpRight aria-hidden="true" size={15} />
+          </A>
+        }
+      />
       {id === 'article-to-image' ? (
         <Article />
       ) : id === 'statechart-video' ? (

@@ -1,0 +1,50 @@
+[
+  {
+    "id": "glass",
+    "dimensions": [
+      1440,
+      900
+    ],
+    "controlCount": 24,
+    "untitled": [],
+    "outside": [],
+    "invalid": 0,
+    "matches": true,
+    "requests": [],
+    "errors": [],
+    "noFocusChange": [],
+    "invalidFocus": []
+  },
+  {
+    "id": "print",
+    "dimensions": [
+      1440,
+      900
+    ],
+    "controlCount": 26,
+    "untitled": [],
+    "outside": [],
+    "invalid": 0,
+    "matches": true,
+    "requests": [],
+    "errors": [],
+    "noFocusChange": [],
+    "invalidFocus": []
+  },
+  {
+    "id": "canon",
+    "dimensions": [
+      1440,
+      900
+    ],
+    "controlCount": 33,
+    "untitled": [],
+    "outside": [],
+    "invalid": 0,
+    "matches": true,
+    "requests": [],
+    "errors": [],
+    "noFocusChange": [],
+    "invalidFocus": []
+  }
+]

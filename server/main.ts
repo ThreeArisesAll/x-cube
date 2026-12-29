@@ -48,8 +48,27 @@ import { resolve } from 'node:path'
 import { existsSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { z } from 'zod'
-import { dataDir, get, requireThat, user, save, snapshotFor, workspace, syncFor, ingest } from './store.ts'
-import { aiRequest, generate, available, grok, exactPost, visibilityEvidence } from './grok.ts'
+import {
+  dataDir,
+  get,
+  requireThat,
+  user,
+  save,
+  snapshotFor,
+  workspace,
+  syncFor,
+  ingest,
+  hash,
+} from './store.ts'
+import {
+  aiRequest,
+  writingInputs,
+  generate,
+  available,
+  grok,
+  exactPost,
+  visibilityEvidence,
+} from './grok.ts'
 import { breakdown, apiRouter } from './interface.ts'
 import { parseInput, parseLink } from './ingest.ts'
 import { authorOf } from '../shared/creator.ts'
@@ -391,11 +410,23 @@ api.post('/publish/:key', (req, res) => {
 })
 api.post('/action/:op', (req, res) => {
   const { id } = res.locals
+  if (
+    (req.params.op === 'draft-new' || req.params.op === 'draft') &&
+    (req.body.citations !== undefined || req.body.images !== undefined)
+  )
+    requireThat(req.headers['x-workspace'] === id, '请先刷新并核对当前工作区')
   if (req.params.op === 'draft-new') {
-    if (req.body.citations) requireThat(req.headers['x-workspace'] === id, '请先刷新并核对当前工作区')
     const { citations } = resolveKnowledge(user(id), req.body.citations, req.body.brief?.goal)
     res.json({
-      result: addDrafts(id, [req.body.text], '手写草稿', req.body.source, req.body.brief, citations),
+      result: addDrafts(
+        id,
+        [req.body.text],
+        '手写草稿',
+        req.body.source,
+        req.body.brief,
+        citations,
+        req.body.images,
+      ),
       ok: true,
     })
     return
@@ -493,38 +524,57 @@ api.get('/usage', async (_, res) => {
   recordUsage(res.locals.id, receipt)
   res.json(receipt)
 })
-api.post('/generate', async (req, res) => {
-  const id = res.locals.id,
-    body = aiRequest.parse(req.body),
-    u = user(id),
-    { me, creator, prefs } = u
-  body.provider ??= prefs.writer || 'grok'
-  const brief = briefSchema.optional().parse(req.body.brief)
-  if (req.body.citations) requireThat(req.headers['x-workspace'] === id, '请先刷新并核对当前工作区')
-  const { citations, context: knowledge } = resolveKnowledge(
-    u,
-    body.op === 'write' ? req.body.citations : undefined,
-    brief?.goal,
-  )
-  if (body.op === 'breakdown') {
-    const p = body.ref && get<Post>('post', body.ref)
-    requireThat(p, '找不到素材')
-    res.json({ result: await breakdown(p, body.provider), provider: body.provider })
-    return
+const writingRequest =
+  (preview: boolean): express.RequestHandler =>
+  async (req, res) => {
+    if (preview)
+      requireThat(
+        ['write', 'voice'].includes(req.body.op) && req.headers['x-workspace'] === res.locals.id,
+        '请先刷新并核对当前工作区',
+      )
+    const id = res.locals.id,
+      body = aiRequest.parse(req.body),
+      u = user(id),
+      { me, creator, prefs } = u
+    body.provider ??= prefs.writer || 'grok'
+    const brief = briefSchema.optional().parse(req.body.brief)
+    if (req.body.citations) requireThat(req.headers['x-workspace'] === id, '请先刷新并核对当前工作区')
+    const { citations, context: knowledge } = resolveKnowledge(
+      u,
+      body.op === 'write' ? req.body.citations : undefined,
+      brief?.goal,
+    )
+    if (body.op === 'breakdown') {
+      const p = body.ref && get<Post>('post', body.ref)
+      requireThat(p, '找不到素材')
+      res.json({ result: await breakdown(p, body.provider), provider: body.provider })
+      return
+    }
+    const posts = writingMaterials(
+      authorOf({ me, creator }),
+      [body.ref, ...(body.examples || [])],
+      get<number>('meta', 'dataAt') || Date.now(),
+      body.op === 'write' || body.op === 'voice',
+    )
+    const context = { me, posts, creator, knowledge }
+    if (preview || req.body.previewVersion) {
+      const inputs = writingInputs(body, context)
+      const previewVersion = hash(JSON.stringify({ provider: body.provider, inputs }))
+      if (preview) {
+        res.json({ inputs, previewVersion })
+        return
+      }
+      requireThat(previewVersion === req.body.previewVersion, '写作资料已变化，请重新预览。')
+    }
+    const result = await generate(body, context)
+    const drafts =
+      body.op === 'write' && req.body.alternative !== true
+        ? addDrafts(id, result as string[], '起草', body.ref, brief, citations, req.body.images)
+        : undefined
+    res.json({ result, drafts, provider: body.provider })
   }
-  const posts = writingMaterials(
-    authorOf({ me, creator }),
-    [body.ref, ...(body.examples || [])],
-    get<number>('meta', 'dataAt') || Date.now(),
-    body.op === 'write' || body.op === 'voice',
-  )
-  const result = await generate(body, { me, posts, creator, knowledge })
-  const drafts =
-    body.op === 'write' && req.body.alternative !== true
-      ? addDrafts(id, result as string[], '起草', body.ref, brief, citations)
-      : undefined
-  res.json({ result, drafts, provider: body.provider })
-})
+api.post('/writing-preview', writingRequest(true))
+api.post('/generate', writingRequest(false))
 app.use('/api', api)
 app.use('/api', (_req, res) => res.status(404).json({ error: '未找到请求路径' }))
 app.use(((err, _req, res, next) => {

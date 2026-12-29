@@ -2,6 +2,7 @@ import { Suspense, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useLocation, Outlet } from 'react-router-dom'
 import {
+  ArrowRight,
   Bell,
   SlidersHorizontal,
   ChevronDown,
@@ -17,15 +18,15 @@ import { lastSnap } from '../../shared/analytics'
 import { same } from '../../shared/types'
 import { Avatar, Busy } from './ui'
 import { MasterSwitch } from './CollectionSwitch'
-import { SectionNav } from './SectionNav'
-import { navigation, type Section } from '../navigation'
+import { Finder, SectionNav } from './SectionNav'
+import type { Section } from '../navigation'
 
 const themes = [
-  ['light', '简约浅色', '#25685f'],
+  ['light', '琉璃合稿', '#5930b8'],
   ['slate', '雾蓝', '#455e83'],
   ['forest', '护眼', '#476545'],
   ['white', '极简白', '#27292b'],
-  ['night', '夜幕', '#8ccebf'],
+  ['night', '夜幕', '#23183b'],
 ] as const
 function useDisplay() {
   const [selection, setTheme] = useLocal('theme', 'light'),
@@ -142,19 +143,13 @@ export function Topbar({ guest = false, section }: { guest?: boolean; section?: 
       </a>
       <A to="/studio" className="brand" aria-label={t('首页')}>
         <img src="/mark.svg" alt="" />
+        <span>{t('X 工坊')}</span>
       </A>
-      <nav className="primary-nav" aria-label={t('主导航')}>
-        <A to="/studio" aria-current={section === 'studio' ? 'page' : undefined}>
-          {t(navigation.studio.title)}
-        </A>
-        <A to="/account" aria-current={section === 'account' ? 'page' : undefined}>
-          {t(navigation.account.title)}
-        </A>
-      </nav>
+      {!guest && <SectionNav section={section} />}
       <div className="top-actions" role="group" aria-label={t('顶部工具')}>
         {!guest && (
           <>
-            <MasterSwitch compact />
+            <Finder section={section} />
             <A
               to="/account?tab=alerts"
               className="top-trigger reminders"
@@ -167,15 +162,11 @@ export function Topbar({ guest = false, section }: { guest?: boolean; section?: 
           </>
         )}
         {display}
-        <A
-          to="/settings"
-          className="top-trigger"
-          title={t('设置')}
-          aria-label={t('设置')}
-          aria-current={loc.pathname.endsWith('/settings') ? 'page' : undefined}
-        >
-          <Settings size={18} />
-        </A>
+        {guest && (
+          <A to="/settings" className="top-trigger" title={t('设置')} aria-label={t('设置')}>
+            <Settings size={18} />
+          </A>
+        )}
         {!guest && (
           <div className="menu-holder">
             <button
@@ -186,6 +177,7 @@ export function Topbar({ guest = false, section }: { guest?: boolean; section?: 
               onClick={() => toggle('account')}
             >
               <Avatar name={w.me.name} src={w.me.avatar} />
+              <span className="workspace-name ellipsis">{w.me.name}</span>
               <ChevronDown className="not-phone" size={14} />
             </button>
             {menu === 'account' && (
@@ -203,6 +195,16 @@ export function Topbar({ guest = false, section }: { guest?: boolean; section?: 
                   </div>
                 </div>
                 <hr />
+                <A role="menuitem" className="menu-action" to="/settings">
+                  <Settings size={16} />
+                  {t('设置')}
+                </A>
+                <div className="between account-switch">
+                  <A to="/settings#collection" className="link">
+                    {t('采集设置')}
+                  </A>
+                  <MasterSwitch compact />
+                </div>
                 <A role="menuitem" className="menu-action" to="/watchlist">
                   <Eye size={16} />
                   {t('观察名单')}
@@ -212,7 +214,7 @@ export function Topbar({ guest = false, section }: { guest?: boolean; section?: 
                   {t('密码保护')}
                 </A>
                 <A role="menuitem" className="menu-action" to="/login">
-                  {t('切换或添加账号 →')}
+                  {t('切换或添加账号')} <ArrowRight aria-hidden="true" size={15} />
                 </A>
                 {!w.me.browserOnly && (
                   <button role="menuitem" className="menu-action" onClick={logout}>
@@ -235,7 +237,6 @@ export function Shell({ section, loading }: { section?: Section; loading: boolea
       <Topbar section={section} />
       <main id="main">
         <div className="page">
-          {section && <SectionNav section={section} />}
           <Suspense fallback={<Busy />}>
             {loading ? (
               <Busy />

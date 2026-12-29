@@ -3,7 +3,7 @@
   padding-top: 24px;
   border-top: 1px solid var(--border);
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--small-size);
   gap: 16px;
 }
 .docs-footer a:hover {
@@ -34,7 +34,7 @@
   margin-bottom: 28px;
 }
 .doc-layout > article h2 {
-  font-size: 20px;
+  font-size: var(--lead-size);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -42,13 +42,13 @@
 }
 .doc-layout > article h2 span {
   padding: 2px 9px;
-  border-radius: 4px;
+  border-radius: var(--r-mark);
   color: var(--accent-ink);
   background: var(--soft);
-  font-size: 14px;
+  font-size: var(--label-size);
 }
 .doc-layout > article p {
-  font-size: 16px;
+  font-size: var(--base-size);
   line-height: 1.9;
 }
 .doc-layout aside {
@@ -64,5 +64,43 @@
   }
   .doc-layout aside {
     position: static;
+  }
+}
+.docs-page {
+  padding-top: 32px;
+}
+.docs-page > h1,
+.docs-page > nav,
+.docs-page > .base,
+.docs-page > .docs-footer,
+.docs-page > .docs-footer a {
+  color: white;
+}
+.docs-page > nav {
+  flex-wrap: wrap;
+}
+.doc-layout aside > .box {
+  background: var(--veil);
+  backdrop-filter: blur(32px);
+  border-color: var(--veil-border);
+}
+.doc-layout aside {
+  top: calc(var(--top) + 16px);
+}
+.doc-layout > article h2 span {
+  border-radius: var(--r-sm);
+}
+.docs-page > .docs-footer {
+  border-color: var(--glass-line);
+}
+.docs-page > .docs-footer a:hover {
+  color: var(--lime);
+}
+@media (max-width: 700px) {
+  .docs-page {
+    padding-top: 20px;
+  }
+  .docs-page > .base {
+    font-size: var(--label-size);
   }
 }

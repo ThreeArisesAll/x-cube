@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>最后三只可颂 · X 工坊</title>
+<style>
+*{box-sizing:border-box;outline:none!important;box-shadow:none!important;text-shadow:none!important}
+::selection{background:#d7ff71;color:#331572}
+body{width:1440px;height:900px;position:relative;isolation:isolate;overflow:hidden;margin:0;background:linear-gradient(126deg,#30106a 0,#4821a6 42%,#7853d8 65%,#331572);color:white;font:400 15px/1.45 "PingFang SC",-apple-system,sans-serif;letter-spacing:.02em;caret-color:#7853d8}
+.art{position:absolute;inset:0;z-index:-1}
+q{quotes:none;text-decoration:underline dotted #8466bf;text-underline-offset:6px;text-decoration-thickness:1.5px}header,nav,button,.bar,.row,footer,.brand,.state,.switch{display:flex;align-items:center}
+button{font:inherit;cursor:pointer;letter-spacing:inherit;border:1px solid transparent;color:inherit;background:none;gap:9px;justify-content:center;padding:0 13px;height:40px;border-radius:11px;white-space:nowrap}
+button:is(:hover,:focus-visible){background-color:#7756d8;border-color:#d7ff71;color:white}
+header{height:78px;border-bottom:1px solid #fff3;background:#23075099;backdrop-filter:blur(22px) saturate(125%);padding:0 54px}
+.brand{font-size:23px;font-weight:680;gap:12px;letter-spacing:.035em}
+nav{margin-left:66px;gap:12px}
+nav button{font-size:16px;padding:0 19px;color:#f0eafe}
+nav .now{background:#f6f3ff;color:#331572;font-weight:640;border-radius:26px}
+.grow{flex:1}
+.divider{height:20px;width:1px;background:currentColor;opacity:.22;margin:0 14px}
+.icon{width:38px;height:38px;padding:0}
+.profile{padding-right:1px;gap:11px;font-size:14px}
+.bar{height:119px;margin:0 54px;gap:12px}
+b{border-radius:50%;width:21px;background:#ffffff24;font-size:13px;font-weight:550;line-height:21px}h1{font-size:33px;font-weight:650;line-height:1.2;letter-spacing:.025em;margin:0 0 0 4px}
+.bar button{background:#260b6077;border-color:#ffffff45;backdrop-filter:blur(14px);height:44px;padding:0 19px;border-radius:13px}
+.bar button:first-child{padding:0;width:42px;height:42px;border-radius:50%}
+.bar .save{background:#d7ff71;color:#2c1157;font-weight:650;padding:0 23px;border-color:#e4ffa2}
+.bar button:is(:hover,:focus-visible){border-color:#d7ff71;background:#331572;color:#fff}
+main{margin:0 54px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+section{height:625px;border:1px solid #ffffffc9;border-radius:23px;background:#f1eeffdf;backdrop-filter:blur(38px) saturate(115%);color:#44355f;display:flex;flex-direction:column;overflow:hidden}
+.live{background:#fffefafc;color:#241638}
+.row{height:73px;margin:0 44px;gap:16px;border-bottom:1px solid #42326924;flex-shrink:0}
+.row button,.row strong{font-size:19px;font-weight:650;gap:7px;padding:0}
+.row strong{color:#30115e}
+.state{font-size:14px;gap:6px;font-weight:400;color:#594677}
+.live .state{color:#6134bd}
+.row time{font-size:13px;font-variant-numeric:tabular-nums;color:#594677}
+.row aside{display:flex;align-items:center;gap:1px;color:#503b76}
+.row aside button{width:36px;height:36px}
+.row aside button:disabled{color:#b7afc6}
+.row .divider{margin:0 10px}
+article{padding:31px 44px 0;font-size:20px;line-height:1.86;font-weight:400;letter-spacing:.023em;line-break:strict}
+p{margin:0 0 20px;position:relative}
+mark{white-space:nowrap;padding:2px .14em;margin-inline:-.14em;border-radius:4px;color:inherit;background:#cfbafa;text-decoration:line-through;text-decoration-thickness:1px;text-decoration-color:#775198}
+.live mark{background:#d7ff71;text-decoration:none;color:#20103e}
+.live p:last-child:after{content:"";display:inline-block;height:1.2em;width:2px;vertical-align:-.21em;margin-left:2px;background:#7853d8}
+footer{margin:auto 44px 0;height:71px;border-top:1px solid #42326924;font-size:14px;gap:10px;color:#584275}
+footer button{font-size:14px;color:#48218c;gap:8px;border:1px solid #63479647;border-radius:10px;height:36px}
+footer .choice{background:#43208c;color:#fff;border-color:#43208c}
+footer .more{border-color:transparent;padding:0;width:36px}
+.foot{height:78px;padding:0 57px;background:linear-gradient(90deg,#33157222 10%,#33157288 20%,transparent 35% 65%,#33157288 80%,#33157222 90%);display:flex;align-items:center;gap:12px;font-size:14px}
+.foot button{height:33px;padding:0 7px}
+.switch{width:35px;height:20px;background:#d7ff71;border-radius:22px;padding:3px;justify-content:flex-end}
+.switch:after{content:"";height:14px;width:14px;background:#32166c;border-radius:50%}
+.foot .divider{margin:0 6px}
+button:not(:disabled):focus-visible{background-color:#d7ff71!important;color:#2c1157!important;border-color:#412365!important}.bar .save:focus-visible,footer .choice:focus-visible{background-color:#ffedbc!important;color:#391c64!important;border-color:#47147e!important}footer .choice:hover{background-color:#5529bc}button:disabled:hover{background:none;border-color:transparent;cursor:default}
+</style>
+<body>
+<svg class="art" width="1440" height="900" viewBox="0 0 1440 900" fill="none" aria-hidden="true">
+<defs>
+<linearGradient id="blade" x1="0" y1="0" x2=".85" y2=".68">
+<stop stop-color="#270664"/><stop offset=".24" stop-color="#703ae4"/><stop offset=".51" stop-color="#af80ff"/><stop offset=".68" stop-color="#f2f6ff"/><stop offset=".76" stop-color="#ac9cfd"/><stop offset=".98" stop-color="#6534df"/>
+</linearGradient>
+<linearGradient id="back" x1="0" y1=".85" x2=".86" y2=".08">
+<stop stop-color="#4d15ad"/><stop offset=".34" stop-color="#8964f5"/><stop offset=".66" stop-color="#5534d1"/><stop offset=".88" stop-color="#bfb3fc"/><stop offset=".96" stop-color="#d7ff71"/><stop offset="1" stop-color="#eeffe7"/>
+</linearGradient>
+<linearGradient id="edge" x1=".15" y1=".58" x2="1" y2=".47">
+<stop stop-color="#5326c0" stop-opacity="0"/><stop offset=".46" stop-color="#5c23d3" stop-opacity=".42"/><stop offset=".87" stop-color="#aa9eff"/><stop offset="1" stop-color="#fff"/>
+</linearGradient>
+<g id="fold">
+<path d="M-182 -225C68 128 212 109 347 180C387 200 379 238 331 275L220 357C295 252 152 240 29 211C-16 198 -67 168 -116 132Z" fill="url(#back)"/>
+<path d="M-162 -250C-43 -25 118 50 284 95C361 116 410 139 391 179C381 202 350 233 313 258C318 227 274 211 204 198C83 176 -110 129 -162 -250Z" fill="url(#blade)" stroke="url(#edge)" stroke-width="1.3"/>
+<path d="M-115 -218C-32 18 129 75 286 114C350 130 395 148 391 179C369 133 123 181 12 27Z" fill="url(#edge)" opacity=".72"/>
+<path d="M81 393C157 256 369 232 391 179C368 224 233 186 117 243C67 267 0 333 -26 404Z" fill="url(#back)" stroke="url(#edge)" stroke-width="1.1"/>
+<path d="M-24 371C87 158 324 263 391 179C372 234 180 235 91 326Z" fill="url(#edge)" opacity=".7"/>
+<path d="M38 71C171 190 347 128 391 179C372 216 306 188 219 225" stroke="#fcfaff" stroke-width="1.1" opacity=".58"/>
+<path d="M392 177C373 244 284 204 169 297C221 211 354 230 392 177" fill="url(#edge)" opacity=".51"/>
+<path d="M53 17C182 111 365 85 391 166C374 107 181 153 53 17" fill="url(#edge)" opacity=".55"/>
+</g>
+</defs>
+<use href="#fold" transform="translate(437 -42) scale(.68 1)"/>
+<use href="#fold" transform="translate(1003 -42) scale(-.68 1)"/>
+<use href="#fold" transform="translate(785 920) scale(-2.09 -1.52)"/>
+<use href="#fold" transform="translate(655 920) scale(2.09 -1.52)"/>
+</svg>
+<header>
+<div class="brand"><svg width="38" height="38" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#d7ff71"/><path d="M8.5 8.5 14 16l-5.5 7.5M23.5 8.5 18 16l5.5 7.5" stroke="#331572" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>X 工坊</div>
+<nav><button>今日选题</button><button class="now">写作台</button><button>选题与素材</button><button>发布复盘</button><button>我的 X</button></nav>
+<div class="grow"></div><button class="icon" aria-label="搜索"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg></button><div class="divider"></div>
+<button class="profile"><svg xmlns="http://www.w3.org/2000/svg" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-user-round lucide-user-circle-2" aria-hidden="true"><path d="M17.925 20.056a6 6 0 0 0-11.851.001"></path><circle cx="12" cy="11" r="4"></circle><circle cx="12" cy="12" r="10"></circle></svg>示例工作区<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+</header>
+<div class="bar">
+<button aria-label="返回草稿列表"><svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-left" aria-hidden="true"><path d="m12 19-7-7 7-7"></path><path d="M19 12H5"></path></svg></button><h1>最后三只可颂</h1>
+<div class="grow"></div>
+<button><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-book-open-text" aria-hidden="true"><path d="M12 5v16"></path><path d="M16 13h2"></path><path d="M16 9h2"></path><path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"></path><path d="M6 13h2"></path><path d="M6 9h2"></path></svg>查看来源<b>2</b></button><button><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-scan" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"></path><path d="M17 3h2a2 2 0 0 1 2 2v2"></path><path d="M21 17v2a2 2 0 0 1-2 2h-2"></path><path d="M7 21H5a2 2 0 0 1-2-2v-2"></path></svg>专注写作</button><button class="save"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-save" aria-hidden="true"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"></path><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"></path><path d="M7 3v4a1 1 0 0 0 1 1h7"></path></svg>保存草稿</button>
+</div>
+<main>
+<section>
+<div class="row"><button>上一稿<svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button><span class="state"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-lock-keyhole" aria-hidden="true"><circle cx="12" cy="16" r="1"></circle><rect x="3" y="10" width="18" height="12" rx="2"></rect><path d="M7 10V7a5 5 0 0 1 10 0v3"></path></svg>只读</span><div class="grow"></div><time>今天 14:20</time></div>
+<article><p>打烊前，街角的面包店还剩三只可颂。</p>
+<p>我把一年的销量和天气喂给模型。它说明天该烤 80 只。<span style="white-space:nowrap">老板看了一眼</span>，拿笔划掉了 30 只。</p>
+<p>我问她为什么。</p>
+<p><mark>她告诉我</mark>：<q>“明天，学校放假。”</q></p>
+<p>我盯着那张表看了半天。上面有气温，有降雨量，<mark>没有学校的假期</mark>。</p>
+<p>第二天，我给表格加了一列，</p></article>
+<footer>123 字<div class="grow"></div><button><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-rotate-ccw" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>恢复为新稿</button></footer>
+</section>
+<section class="live">
+<div class="row"><strong>当前稿</strong><span class="state"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-pencil-line" aria-hidden="true"><path d="M13 21h8"></path><path d="m15 5 4 4"></path><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"></path></svg>正在编辑</span><div class="grow"></div>
+<aside><button aria-label="撤销"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-undo-2" aria-hidden="true"><path d="M9 14 4 9l5-5"></path><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"></path></svg></button><button disabled aria-label="重做"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-redo-2" aria-hidden="true"><path d="m15 14 5-5-5-5"></path><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5 5.5 5.5 0 0 0 9.5 20H13"></path></svg></button><div class="divider"></div><button aria-label="文字样式"><svg xmlns="http://www.w3.org/2000/svg" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-case-sensitive" aria-hidden="true"><path d="m2 16 4.039-9.69a.5.5 0 0 1 .923 0L11 16"></path><path d="M22 9v7"></path><path d="M3.304 13h6.392"></path><circle cx="18.5" cy="12.5" r="3.5"></circle></svg></button><button aria-label="插入链接"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-link-horizontal lucide-link-2" aria-hidden="true"><path d="M9 17H7A5 5 0 0 1 7 7h2"></path><path d="M15 7h2a5 5 0 1 1 0 10h-2"></path><line x1="8" x2="16" y1="12" y2="12"></line></svg></button><button aria-label="插入图片"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-image" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"></rect><circle cx="9" cy="9" r="2"></circle><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"></path></svg></button></aside></div>
+<article><p>打烊前，街角的面包店还剩三只可颂。</p>
+<p>我把一年的销量和天气喂给模型。它说明天该烤 80 只。<span style="white-space:nowrap">老板看了一眼</span>，拿笔划掉了 30 只。</p>
+<p>我问她为什么。</p>
+<p><mark>她朝街对面一指</mark>：<q>“明天，学校放假。”</q></p>
+<p>我盯着那张表看了半天。上面有气温，有降雨量，<mark>唯独没有那扇校门</mark>。</p>
+<p>第二天，我给表格加了一列，</p></article>
+<footer>127 字<div class="grow"></div><button class="more" aria-label="更多操作"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-ellipsis lucide-more-horizontal" aria-hidden="true"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg></button><button class="choice"><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>选用此稿</button></footer>
+</section>
+</main>
+<div class="foot">
+<button><span class="switch"></span>显示改动</button><div class="divider"></div>共 2 处<button aria-label="上一个改动"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-up" aria-hidden="true"><path d="m18 15-6-6-6 6"></path></svg></button><button aria-label="下一个改动"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+<div class="grow"></div><button><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-rotate-ccw-clock lucide-history" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M12 7v5l4 2"></path></svg>版本记录</button><div class="divider"></div><button><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-panel-left-close lucide-sidebar-close" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M9 3v18"></path><path d="m16 15-3-3 3-3"></path></svg>收起对照</button>
+</div>
+</body>
+</html>

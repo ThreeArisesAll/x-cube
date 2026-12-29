@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Gauge, History } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Gauge, History } from 'lucide-react'
 import { A, useApp, useQuery, t } from '../core'
 import { dollars, estimate, defaultRates, type Rates, type Usage } from '../../shared/spending'
-import { deliveryLabel } from '../../shared/delivery'
+import { draftName, reviewPath } from './draftLinks'
+import { locked, deliveryLabel } from '../../shared/delivery'
 import { Box, Button, Tag, Meter } from '../components/ui'
 import { DAY } from '../../shared/types'
 import type { Draft } from '../../shared/types'
@@ -44,7 +45,7 @@ export function Estimate({ draft }: { draft: Draft }) {
           {t('单次尝试估算')}　{dollars(summary.cost)} {summary.unknown ? ' + ' + t('媒体待定价') : ''}
         </b>
         <A to="/studio?tab=ops" className="link">
-          单价与预算 →
+          {t('单价与预算')} <ArrowRight aria-hidden="true" size={15} />
         </A>
       </div>
       <span>
@@ -70,6 +71,10 @@ export function Operations() {
   if (!config) return null
   const { access, rates, day, month, events } = config
   const jobs = w.drafts.filter((d) => d.delivery).sort((a, b) => b.delivery!.changed - a.delivery!.changed)
+  const manual = w.drafts
+    .filter((d) => d.status === '草稿' && (d.scheduled || d.ready) && !locked(d.delivery))
+    .sort((a, b) => (a.scheduled || Infinity) - (b.scheduled || Infinity))
+  const receipts = w.drafts.filter((d) => d.status === '已发布').sort((a, b) => b.updated - a.updated)
   const focus = q.get('draft')
   const visible = events.filter((e) => !focus || focus === e.draft)
   const expired = access.expires && access.expires < Date.now() + DAY
@@ -80,8 +85,60 @@ export function Operations() {
     invalid: '授权文件不可用',
   }[access.state]
   return (
-    <div className="stack">
+    <div className="dispatch-grid">
+      <section className="dispatch-queue porcelain paper-body stack">
+        <div className="between">
+          <h2>{t('手动发布')}</h2>
+          <A className="link" to="/drafts">
+            {t('草稿箱')} <ArrowUpRight aria-hidden="true" size={15} />
+          </A>
+        </div>
+        <p className="muted">{t('到点提醒，核对账号与配图。发布后回来登记原帖链接。')}</p>
+        <div>
+          {manual.length ? (
+            manual.map((d) => (
+              <div key={d.id} className="growth-row line">
+                <time className="muted small">
+                  {d.scheduled ? localTime(d.scheduled).replace('T', ' ').slice(5) : t('未安排')}
+                </time>
+                <A className="grow link ellipsis" to={reviewPath(d.id)}>
+                  {draftName(d)}
+                </A>
+                <A className="btn sm primary" to={reviewPath(d.id)}>
+                  {t('核对稿件')}
+                </A>
+              </div>
+            ))
+          ) : (
+            <p className="inset">
+              {t('暂无待发布草稿。')}{' '}
+              <A className="link" to="/studio?tab=calendar">
+                {t('内容日历')} <ArrowUpRight aria-hidden="true" size={15} />
+              </A>
+            </p>
+          )}
+        </div>
+        <div className="between">
+          <h3>{t('已发布')}</h3>
+          <A className="link small" to="/drafts?status=已发布">
+            {t('查看全部')} <ArrowUpRight aria-hidden="true" size={15} />
+          </A>
+        </div>
+        {receipts.length ? (
+          <div>
+            {receipts.slice(0, 5).map((d) => (
+              <A key={d.id} className="line growth-row" to={reviewPath(d.id)}>
+                <span className="grow ellipsis">{draftName(d)}</span>
+                <Tag tone="good">{t(d.review ? '已复盘' : '待复盘')}</Tag>
+              </A>
+            ))}
+          </div>
+        ) : (
+          <p className="muted small">{t('登记原帖后，可在这里查看记录。')}</p>
+        )}
+      </section>
       <Box
+        className="dispatch-budget frost"
         title="X 发布与预算"
         icon={Gauge}
         extra={
@@ -166,22 +223,26 @@ export function Operations() {
               target="_blank"
               rel="noreferrer"
             >
-              {t('核对费率')} ↗
+              {t('核对费率')} <ArrowUpRight aria-hidden="true" size={15} />
             </a>
           </small>
         </div>
       </Box>
-      <Box title="投递任务" sub="在草稿箱逐稿确认。休眠或停机超过排期 15 分钟会提示重新确认。">
+      <Box
+        className="dispatch-jobs"
+        title="投递任务"
+        sub="在草稿箱逐稿确认。休眠或停机超过排期 15 分钟会提示重新确认。"
+      >
         {!jobs.length && (
           <A className="link" to="/drafts">
-            前往草稿箱 →
+            {t('前往草稿箱')} <ArrowRight aria-hidden="true" size={15} />
           </A>
         )}
         {jobs.map((d) => (
           <div className="between growth-row" key={d.id}>
             <div className="grow stack-xs">
               <A className="link" to={'/drafts?draft=' + d.id}>
-                {d.text.slice(0, 55)} ↗
+                {d.text.slice(0, 55)} <ArrowUpRight aria-hidden="true" size={15} />
               </A>
               <small className="muted">
                 {localTime(d.delivery!.due).replace('T', ' ')} · {d.delivery!.message}
@@ -196,6 +257,7 @@ export function Operations() {
       </Box>
       {(events.length > 0 || focus) && (
         <Box
+          className="dispatch-jobs"
           title="执行记录"
           icon={History}
           extra={focus && <Button onClick={() => patch({ draft: null })}>查看全部</Button>}

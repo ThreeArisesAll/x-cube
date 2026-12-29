@@ -1,6 +1,6 @@
 import { useWorkspace } from '../editorState'
 import { useState, useRef, useMemo, useEffect } from 'react'
-import { Layers, Download } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Layers, Download } from 'lucide-react'
 import { A, t, useApp, useQuery, useJob, request, download } from '../core'
 import { Box, Button, Segments, CopyButton, Tag, Meter } from '../components/ui'
 import { type Draft } from '../../shared/types'
@@ -55,14 +55,14 @@ export function Versions() {
   if (!source)
     return (
       <Box title="从一份草稿开始">
-        <A className="btn primary" to="/studio">
+        <A className="btn primary" to="/studio?tab=write">
           新建草稿
         </A>
       </Box>
     )
   return (
-    <div className="stack">
-      <div className="between">
+    <div className="stack version-desk">
+      <div className="between frost version-options">
         <select
           aria-label={t('来源稿件')}
           className="grow"
@@ -76,7 +76,7 @@ export function Versions() {
           ))}
         </select>
         <A className="link" to={'/drafts?draft=' + source.id}>
-          打开来源稿 ↗
+          {t('打开来源稿')} <ArrowUpRight aria-hidden="true" size={15} />
         </A>
       </div>
       <Segments items={names} value={format} onChange={(format) => patch({ draft: source.id, format })} />
@@ -334,7 +334,7 @@ function Make({ d, f }: { d: Draft; f: Format }) {
               </Button>
               {saved && (
                 <A to={'/drafts?draft=' + saved} className="link">
-                  打开新草稿 →
+                  {t('打开新草稿')} <ArrowRight aria-hidden="true" size={15} />
                 </A>
               )}
             </div>
@@ -352,13 +352,13 @@ function Make({ d, f }: { d: Draft; f: Format }) {
             </details>
             {idea?.links.map((link, i) => (
               <a className="link small" href={link} key={i} target="_blank" rel="noreferrer">
-                {link} ↗
+                {link} <ArrowUpRight aria-hidden="true" size={15} />
               </a>
             ))}
             {relatives.map((r) => (
               <A to={'/drafts?draft=' + r.id} key={r.id} className="line wrap small">
                 <Tag>{t(r.mode)}</Tag>
-                {sourceTitle(r)} ↗
+                {sourceTitle(r)} <ArrowUpRight aria-hidden="true" size={15} />
               </A>
             ))}
           </div>
@@ -514,7 +514,7 @@ function Make({ d, f }: { d: Draft; f: Format }) {
                       target="_blank"
                       className="link small"
                     >
-                      {t('打开 X 文章编辑器')} ↗
+                      {t('打开 X 文章编辑器')} <ArrowUpRight aria-hidden="true" size={15} />
                     </a>
                   </>
                 )}

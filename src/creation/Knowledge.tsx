@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
+  ArrowUpRight,
   Archive,
   ArrowLeft,
   BookOpen,
@@ -16,7 +17,8 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { A, clock, message, request, t, useApp, useJob, useQuery } from '../core'
-import { Button, Tag } from '../components/ui'
+import { imageUrl } from './MediaShelf'
+import { Header, Button, Tag } from '../components/ui'
 import { Diff } from '../components/Diff'
 import { goals } from '../../shared/creator'
 import { citationReport } from '../../shared/feedback'
@@ -53,7 +55,7 @@ const hints: Record<Layer, string> = {
 }
 const links: Record<Layer, [string, string]> = {
   material: ['选题与素材', '/studio?tab=ideas'],
-  insight: ['去起草', '/studio'],
+  insight: ['去起草', '/studio?tab=write'],
   voice: ['创作者档案', '/studio?tab=voice'],
   review: ['发布复盘', '/studio?tab=review'],
 }
@@ -143,7 +145,7 @@ function PastPosts({ id }: { id: string }) {
       {rows?.map((p) => (
         <div key={p.url} className="stack-xs kb-origin">
           <a className="link small" href={p.url} target="_blank" rel="noreferrer">
-            {dateKey(p.at)} {clock(p.at)} ↗
+            {dateKey(p.at)} {clock(p.at)} <ArrowUpRight aria-hidden="true" size={15} />
           </a>
           <p>{p.text}</p>
         </div>
@@ -237,6 +239,7 @@ function Detail({
       : undefined
   const evidence = items.filter((i) => i.evidence.some((e) => e.id === item.id))
   const original = item.trace?.sourceId || item.id
+  const picture = w.ideas?.find((i) => 'idea:' + i.id === original)?.images[0]
   const source = items.find((i) => i.id === original && i.id.startsWith('idea:'))
   const excerpts =
     source &&
@@ -327,7 +330,16 @@ function Detail({
             </span>
           )}
         </div>
-        {item.body && item.title !== item.body && <p className="kb-body pre">{item.body}</p>}
+        {((item.body && item.title !== item.body) || picture) && (
+          <div className="kb-fragment">
+            {picture && (
+              <a href={imageUrl(picture)} target="_blank" rel="noreferrer">
+                <img src={imageUrl(picture)} alt={t('来源配图')} />
+              </a>
+            )}
+            {item.body && item.title !== item.body && <p className="kb-body pre">{item.body}</p>}
+          </div>
+        )}
         {item.question && (
           <div className="stack-xs inset">
             <b className="small muted">{t('未回答的问题')}</b>
@@ -404,7 +416,7 @@ function Detail({
                 <>
                   <A
                     className="btn primary sm"
-                    to={'/studio' + (item.goal ? '?goal=' + item.goal : '')}
+                    to={'/studio?tab=write' + (item.goal ? '&goal=' + item.goal : '')}
                     state={{ workspace: w.me.id, knowledge: refOf(item) }}
                   >
                     {t('选用并起草')} <ChevronRight size={14} />
@@ -615,6 +627,21 @@ export function Knowledge() {
   const review = (items || []).filter((i) => i.status !== 'archived' && i.warnings.length)
   return (
     <div className="stack kb">
+      <Header
+        title="个人知识库"
+        side={
+          <>
+            <A className="btn" to={to} aria-label={t(label)}>
+              <Library />
+              <span>{t(label)}</span>
+            </A>
+            <Button tone="primary" onClick={() => edit(newEdition(layer))}>
+              <Plus />
+              {t('新建知识')}
+            </Button>
+          </>
+        }
+      />
       <div className="kb-rail" role="group" aria-label={t('知识分类')}>
         {(Object.keys(layers) as Layer[]).map((k) => {
           const Icon = icons[k]
@@ -637,27 +664,19 @@ export function Knowledge() {
           )
         })}
       </div>
-      <div className="between">
-        <div className="line wrap small muted">
-          <span>{t(hints[layer])}</span>
-          <A className="link" to={to}>
-            {t(label)} ↗
-          </A>
-        </div>
-        <Button size="sm" tone="primary" onClick={() => edit(newEdition(layer))}>
-          <Plus />
-          {t('新建知识')}
-        </Button>
-      </div>
       {error && (
-        <div className="between bad">
+        <div className="between bad inset">
           <span>{t(error)}</span>
           <Button size="sm" onClick={reload}>
             重新加载
           </Button>
         </div>
       )}
-      {!items && !error && <p role="status">{t('加载中…')}</p>}
+      {!items && !error && (
+        <p className="inset" role="status">
+          {t('加载中…')}
+        </p>
+      )}
       {items && (
         <>
           {!!review.length && (
@@ -682,10 +701,11 @@ export function Knowledge() {
             </details>
           )}
           {id && !focus && !loading && !error && (
-            <span className="warn">{t('这条知识暂不可用，请核对原记录。')}</span>
+            <span className="warn inset">{t('这条知识暂不可用，请核对原记录。')}</span>
           )}
           <div className="kb-layout" data-detail={!!focus} data-empty={!item}>
             <section className="box kb-index">
+              <p className="kb-hint muted">{t(hints[layer])}</p>
               <div className="kb-tools">
                 <label className="knowledge-search grow">
                   <Search size={15} />

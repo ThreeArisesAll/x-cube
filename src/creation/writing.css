@@ -1,0 +1,782 @@
+@property --fold-progress {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+.page:has(> .writing-desk) {
+  padding-bottom: 0;
+}
+.shell:has(.is-focused) > .top {
+  display: none;
+}
+.shell:has(.is-focused):before {
+  background:
+    linear-gradient(#241549de, #150633dd),
+    url('/folds.svg') center/cover,
+    #28164e;
+}
+.writing-desk {
+  --foot-height: 78px;
+  min-height: calc(100dvh - var(--top));
+  display: flex;
+  flex-direction: column;
+}
+.writing-desk.is-focused {
+  --top: 0px;
+  --foot-height: 22px;
+  max-width: 1050px;
+  margin: auto;
+}
+.writing-title {
+  flex-wrap: nowrap;
+  gap: 16px;
+}
+.writing-title h1 {
+  min-width: 0;
+}
+.writing-title .side {
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+}
+.writing-title .btn.back {
+  padding: 0;
+  border-radius: 50%;
+  width: 42px;
+  min-height: 42px;
+}
+.writing-title .btn.primary b,
+.narrow-pair {
+  display: none;
+}
+.draft-title {
+  font: inherit;
+  line-height: 1.29;
+  display: block;
+  max-width: 100%;
+  padding: 0 1px;
+  color: white;
+  border-radius: var(--r-sm);
+  white-space: nowrap;
+}
+.draft-title:hover {
+  background-color: #21084844;
+}
+
+.mini-count {
+  background: #ffffff24;
+  font-size: 0.8rem;
+  font-weight: 600;
+  min-width: 21px;
+  text-align: center;
+  border-radius: 49px;
+  line-height: 21px;
+  padding-inline: 5px;
+}
+
+.papers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  flex: 1;
+}
+.draft-sheet {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  height: max(418px, calc(100dvh - var(--top) - var(--head) - var(--foot-height)));
+  --text-pad: 44px;
+  --edit-size: 1.25rem;
+  --edit-face: var(--reading);
+  --single-pad: clamp(34px, 7vw, 110px);
+  --single-size: 1.31rem;
+  --pane-pad: calc(var(--text-pad) + (var(--single-pad) - var(--text-pad)) * var(--fold-progress));
+  --pane-size: calc(var(--edit-size) + (var(--single-size) - var(--edit-size)) * var(--fold-progress));
+  --headrow: 73px;
+  --footrow: 71px;
+}
+.sheethead,
+.sheetfoot {
+  display: flex;
+  align-items: center;
+  margin-inline: var(--pane-pad);
+  gap: 16px;
+  flex-shrink: 0;
+}
+.sheethead {
+  height: var(--headrow);
+  border-bottom: 1px solid var(--line);
+  color: var(--pair);
+}
+.sheethead > h2,
+.sheethead > .baseline {
+  font: 640 1.185rem/1.38 var(--display);
+  letter-spacing: 0.002em;
+}
+.sheetfoot {
+  border-top: 1px solid var(--line);
+  font-size: var(--label-size);
+  gap: 9px;
+  height: var(--footrow);
+  color: var(--sub);
+}
+.sheetfoot .btn {
+  min-height: 36px;
+  font-size: var(--label-size);
+  gap: 7px;
+  padding: 0 13px;
+}
+.sheetfoot .btn.only {
+  width: 36px;
+  padding: 0;
+}
+.sheetfoot .btn.recover {
+  border-color: var(--line);
+  color: var(--link);
+}
+.word-counter {
+  font-variant-numeric: tabular-nums;
+  padding: 4px 0;
+  border-radius: var(--r-tag);
+  white-space: nowrap;
+}
+.word-counter:hover {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.paired .working-sheet {
+  justify-self: end;
+  width: 100%;
+  z-index: 1;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.writing-title:has(.extended) {
+  isolation: isolate;
+  position: relative;
+}
+.writing-title:has(.extended):before {
+  position: absolute;
+  inset: 0 20% 0 calc(-1 * var(--gutter));
+  background: linear-gradient(90deg, #29105e00, #301267c9 42%, #220947d4 72%, #240b5800);
+  content: '';
+  z-index: -1;
+}
+.baseline {
+  padding: 4px 0;
+  border-radius: var(--r-sm);
+}
+.baseline:hover {
+  color: var(--link);
+}
+.mode-note {
+  color: var(--link);
+  font-size: 0.875rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.old-sheet .mode-note {
+  color: var(--sub);
+}
+.sheethead time {
+  white-space: nowrap;
+}
+.editing-tools {
+  gap: 1px;
+  color: var(--pair);
+}
+
+.editing-tools button {
+  min-height: 36px;
+  min-width: 36px;
+  padding: 0 5px;
+  font-size: var(--list-title);
+  font-weight: 520;
+  border-radius: var(--r-sm);
+}
+.editing-tools button:enabled:hover {
+  color: var(--link);
+  background: var(--wash);
+}
+.sep {
+  width: 1px;
+  height: 19px;
+  flex: none;
+  background: currentColor;
+  opacity: 0.25;
+  margin: 0 8px;
+}
+.ink-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  border: 1px solid transparent;
+  padding: calc(30px + 12px * var(--fold-progress)) calc(var(--pane-pad) - 1px)
+    calc(18px + 12px * var(--fold-progress));
+  overflow: auto;
+  font: 400 var(--pane-size)/1.86 var(--edit-face);
+  letter-spacing: 0.023em;
+  line-break: strict;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  scrollbar-width: thin;
+  scrollbar-color: var(--control) transparent;
+  overscroll-behavior: contain;
+  border-radius: var(--r-inner);
+}
+
+.ink-scroll {
+  overflow-anchor: none;
+}
+.old-sheet .ink-scroll {
+  color: var(--pair);
+}
+.old-sheet .ink-scroll:focus-visible {
+  background: var(--lift);
+  border-color: var(--link);
+}
+.ink-text,
+.working-sheet .ProseMirror {
+  position: relative;
+  min-height: 100%;
+  white-space: pre-wrap;
+  tab-size: 4;
+}
+.working-sheet .ink-scroll {
+  cursor: text;
+  caret-color: var(--link);
+}
+.working-sheet .ProseMirror {
+  display: flow-root;
+  z-index: 1;
+  font: inherit;
+  letter-spacing: inherit;
+  user-select: text;
+}
+.ink-text.blank:before {
+  content: attr(data-placeholder);
+  color: var(--quiet);
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+.ink-text p {
+  line-height: 1.86;
+  min-height: 1.86em;
+}
+.ink-text .blank-line {
+  min-height: 0;
+}
+.ink-text p.break-line,
+.ink-text p:has(> br:only-child),
+.ink-text .blank-change {
+  line-height: 1.06;
+  min-height: 1.06em;
+}
+.working-sheet:has(.ProseMirror:focus-visible) .sheethead {
+  border-color: var(--link);
+}
+.working-sheet:has(.ProseMirror:focus-visible) .mode-note {
+  background: var(--lift);
+  padding: 3px 8px;
+  border-radius: var(--r-sm);
+}
+.ink-text :is(.removed, .added) {
+  padding-block: 0.12em;
+  border-radius: var(--r-mark);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.ink-text .removed {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+  background: var(--old);
+  color: var(--ink);
+}
+.ink-text .added {
+  background: var(--lime);
+  color: #281347;
+}
+.ink-text .current-change {
+  background: #ffdf83;
+  color: #231326;
+}
+.ink-text .blank-change {
+  background-image: linear-gradient(90deg, #ffffff50 8px, transparent 8px);
+  background-size: 15px 100%;
+}
+
+.sheetfoot .btn.recover:hover {
+  background: var(--paper);
+}
+.write-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--foot-height);
+  font-size: var(--label-size);
+  color: white;
+}
+.write-foot :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  gap: 9px;
+  border-radius: var(--r-inner);
+  padding: 0 10px;
+  white-space: nowrap;
+}
+.write-foot :is(button:enabled, a):hover {
+  background: #22074f70;
+}
+.write-foot button[role='switch'] i {
+  display: flex;
+  align-items: center;
+  width: 35px;
+  height: 21px;
+  border-radius: var(--r-pill);
+  padding: 3px;
+  background: #e2dced;
+}
+.write-foot button[role='switch'] i:before {
+  content: '';
+  height: 15px;
+  width: 15px;
+  border-radius: 50%;
+  background: var(--grape);
+  transition: transform var(--fast) var(--ease);
+}
+.write-foot button[aria-checked='true'] i {
+  background: var(--lime);
+}
+.write-foot button[aria-checked='true'] i:before {
+  transform: translateX(14px);
+}
+.changes {
+  gap: 2px;
+  white-space: nowrap;
+}
+.changes span {
+  margin-inline: 6px;
+}
+.version-entry {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 14px;
+  border-radius: var(--r-action);
+  background: var(--wash);
+  border: 1px solid transparent;
+  font-size: var(--label-size);
+  text-align: left;
+}
+.version-entry[aria-pressed='true'],
+.version-entry:hover {
+  border-color: var(--link);
+  background: var(--lift);
+}
+.solo .papers {
+  grid-template-columns: minmax(0, 1fr);
+  width: min(100%, 952px);
+  margin: 0 auto;
+}
+.solo .draft-sheet {
+  --text-pad: var(--single-pad);
+  --edit-size: var(--single-size);
+}
+.solo .ink-scroll {
+  padding-block: 42px 30px;
+}
+.solo .write-foot {
+  width: min(100%, 952px);
+  align-self: center;
+}
+.solo .write-foot :is(button, a),
+.local-save {
+  border-radius: var(--r-btn);
+  color: white;
+  background: var(--button);
+  padding: 8px 14px;
+  border: 1px solid var(--glass-line);
+  backdrop-filter: blur(18px);
+}
+.solo .write-foot :is(button, a):hover {
+  background: var(--glass);
+}
+.is-serif .draft-sheet {
+  --edit-face: var(--literary);
+}
+.large-type .draft-sheet {
+  --edit-size: 1.48rem;
+  --single-size: 1.48rem;
+}
+.small-type .draft-sheet {
+  --edit-size: 1.08rem;
+  --single-size: 1.08rem;
+}
+.write-notice {
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  background: var(--notice);
+  color: var(--warn);
+  border-radius: var(--r-btn);
+}
+.writing-desk:has(.write-notice) .draft-sheet {
+  height: max(384px, calc(100dvh - var(--top) - var(--head) - var(--foot-height) - 76px));
+}
+@media (max-width: 1160px) {
+  .draft-sheet {
+    --text-pad: 28px;
+    --headrow: 66px;
+    --footrow: 64px;
+  }
+  .sheethead {
+    gap: 10px;
+  }
+  .editing-tools button {
+    min-width: 32px;
+  }
+  .draft-sheet .sep {
+    margin: 0 4px;
+  }
+}
+@media (max-width: 1000px) {
+  .paired .draft-sheet {
+    --text-pad: 22px;
+    --edit-size: 1.13rem;
+  }
+  .paired .working-sheet .mode-note {
+    display: none;
+  }
+  .write-foot {
+    gap: 6px;
+  }
+}
+@media (max-height: 800px) {
+  .draft-sheet {
+    --headrow: 60px;
+    --footrow: 58px;
+  }
+  .writing-desk {
+    --foot-height: 64px;
+  }
+  .ink-scroll,
+  .solo .ink-scroll {
+    padding-block: 21px;
+  }
+}
+@media (max-width: 850px) {
+  .writing-desk {
+    --foot-height: 68px;
+  }
+  .draft-sheet,
+  .paired .draft-sheet,
+  .solo .draft-sheet {
+    --text-pad: clamp(22px, 6vw, 48px);
+    --headrow: 62px;
+    --footrow: 62px;
+  }
+  .writing-desk .papers {
+    display: block;
+  }
+  .paired .draft-sheet {
+    height: max(350px, calc(100dvh - var(--top) - var(--head) - var(--foot-height) - 56px));
+  }
+  .paired.view-old .working-sheet,
+  .paired:not(.view-old) .old-sheet {
+    display: none;
+  }
+  .paired .narrow-pair {
+    display: flex;
+    border-radius: var(--r-tile);
+    padding: 4px;
+    background: var(--button);
+    gap: 4px;
+    margin-bottom: 10px;
+    height: 46px;
+    flex-shrink: 0;
+    border: 1px solid var(--glass-line);
+  }
+  .narrow-pair button {
+    border-radius: var(--r-inner);
+    flex: 1;
+    color: #fff;
+  }
+  .narrow-pair button[aria-pressed='true'] {
+    background: var(--paper);
+    color: var(--link);
+    font-weight: 620;
+  }
+  .old-sheet .ink-text .blank-line {
+    display: none;
+  }
+  .writing-title .focus-btn span {
+    display: none;
+  }
+  .write-foot button {
+    padding: 0 7px;
+  }
+  .paired .write-foot button > span {
+    display: none;
+  }
+  .writing-title .btn {
+    min-width: 40px;
+  }
+  .writing-title .side {
+    gap: 6px;
+  }
+}
+@media (max-width: 700px) {
+  .writing-desk {
+    --head: 76px;
+    --foot-height: 62px;
+  }
+  .writing-title {
+    gap: 7px;
+    padding-block: 12px;
+  }
+  .writing-title h1 {
+    font-size: var(--lead-size);
+  }
+  .writing-title .btn.back,
+  .writing-title .btn.focus-btn,
+  .writing-title .btn.source-btn {
+    width: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0;
+  }
+  .writing-title .source-btn span,
+  .writing-title .source-btn b,
+  .writing-title .btn.primary span {
+    display: none;
+  }
+  .writing-title .btn.primary b {
+    display: inline;
+  }
+  .writing-title .side {
+    gap: 4px;
+  }
+  .writing-title .btn.primary {
+    min-height: 36px;
+    min-width: 60px;
+    padding-inline: 9px;
+  }
+  .writing-title .btn.primary svg {
+    display: none;
+  }
+  .draft-sheet,
+  .paired .draft-sheet,
+  .solo .draft-sheet {
+    --text-pad: 18px;
+    --edit-size: 17px;
+    --headrow: 55px;
+    --footrow: 57px;
+  }
+  .ink-scroll,
+  .solo .ink-scroll {
+    padding-block: 19px;
+  }
+  .draft-sheet .sheethead {
+    gap: 4px;
+  }
+  .sheethead h2,
+  .sheethead .baseline {
+    font-size: var(--base-size);
+  }
+  .sheethead .mode-note {
+    display: none;
+  }
+  .editing-tools button {
+    min-width: 33px;
+    font-size: var(--body-size);
+  }
+  .sheetfoot .btn {
+    font-size: var(--small-size);
+    padding: 0 9px;
+  }
+  .sheetfoot .requirements span,
+  .sheetfoot .btn.recover svg {
+    display: none;
+  }
+  .sheetfoot {
+    gap: 4px;
+    font-size: var(--small-size);
+  }
+  .write-foot,
+  .write-foot .changes {
+    gap: 0;
+    font-size: var(--small-size);
+  }
+  .write-foot .changes span {
+    margin-inline: 4px;
+  }
+  .write-foot button[role='switch'] {
+    gap: 5px;
+  }
+  .write-foot .changes > button {
+    padding-inline: 5px;
+  }
+  .solo .write-foot {
+    gap: 6px;
+  }
+  .solo .write-foot :is(button, a),
+  .local-save {
+    padding: 6px 8px;
+    font-size: var(--caption);
+  }
+  .solo .write-foot button svg {
+    display: none;
+  }
+  .large-type .draft-sheet {
+    --edit-size: 20px;
+  }
+  .small-type .draft-sheet {
+    --edit-size: 16px;
+  }
+}
+@media (max-width: 380px) {
+  .write-foot .changes .sep,
+  .sheetfoot .btn.requirements {
+    display: none;
+  }
+  .write-foot .changes > button,
+  .write-foot > button {
+    padding-inline: 4px;
+  }
+  .editing-tools button {
+    min-width: 29px;
+    padding-inline: 3px;
+  }
+  .sheethead .editing-tools .sep {
+    display: none;
+  }
+  .solo .local-save {
+    padding-inline: 0;
+    background: transparent;
+    border: 0;
+  }
+}
+.preview-parts {
+  display: grid;
+  gap: 8px;
+}
+.preview-parts summary {
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 550;
+  color: var(--title);
+}
+.preview-parts p {
+  margin-top: 9px;
+}
+.previous-selection {
+  font-size: var(--small-size);
+  color: var(--link);
+  background: var(--wash);
+  padding: 4px 8px;
+  border-radius: var(--r-sm);
+}
+.word-counter .weighted {
+  margin-left: -3px;
+}
+@media (max-width: 1120px) {
+  .sheetfoot:has(.previous-selection) .word-counter .weighted {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .sheetfoot:has(.previous-selection) .word-counter {
+    display: none;
+  }
+  .sheetfoot .previous-selection {
+    font-size: var(--caption);
+    padding: 4px;
+  }
+  .writing-desk .sheetfoot .weighted {
+    font-size: var(--caption);
+  }
+  .writing-desk .sheetfoot .word-counter {
+    gap: 5px;
+  }
+}
+.paired .write-foot {
+  position: relative;
+  isolation: isolate;
+}
+.paired .write-foot:before {
+  content: '';
+  z-index: -1;
+  position: absolute;
+  inset: 0 calc(-1 * var(--gutter));
+  background: linear-gradient(90deg, var(--foot-tone) 18%, transparent 34% 64%, var(--foot-tone) 83%);
+  mask-image: linear-gradient(transparent, black 37%);
+  pointer-events: none;
+}
+.writing-title:has(.extended):before {
+  mask-image: linear-gradient(transparent, black 30% 74%, transparent);
+}
+@media (max-width: 850px) {
+  .writing-desk .write-foot {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .writing-desk .sheethead .mode-note {
+    display: flex;
+    font-size: var(--caption);
+  }
+  .writing-desk .sheethead .mode-note svg {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  .writing-desk .sheethead .mode-note {
+    font-size: var(--fine);
+  }
+  .working-sheet:has(.ProseMirror:focus-visible) .mode-note {
+    padding: 3px 4px;
+  }
+  .editing-tools button {
+    min-width: 29px;
+    padding: 0 4px;
+  }
+  .editing-tools .sep {
+    display: none;
+  }
+  .working-sheet:has(.editing-tools button:nth-of-type(5)) .sheethead {
+    gap: 4px;
+  }
+}
+@media (max-width: 365px) {
+  .working-sheet .sheethead > h2 {
+    font-size: var(--label-size);
+  }
+  .writing-desk .working-sheet .sheethead .mode-note {
+    max-width: 45px;
+    white-space: normal;
+    line-height: 1.4;
+  }
+  .working-sheet .sheetfoot .weighted {
+    display: none;
+  }
+}
+
+@media (max-width: 850px) {
+  .writing-desk {
+    --foot-height: calc(66px + env(safe-area-inset-bottom));
+  }
+  .paired .write-foot:before {
+    background: var(--glass);
+    mask-image: linear-gradient(transparent, black 24%);
+  }
+}

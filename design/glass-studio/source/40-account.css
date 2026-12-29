@@ -1,0 +1,455 @@
+.analytics-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.95fr) minmax(340px, 1fr);
+  gap: var(--gap);
+}
+.chart {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  flex: 1;
+}
+.metric-choice {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  align-items: stretch;
+}
+.metric-choice button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 5px;
+  padding: 14px 16px;
+  border-radius: 15px;
+  color: var(--title);
+}
+.metric-choice button[aria-pressed='true'] {
+  background: var(--wash);
+  color: var(--link);
+}
+.metric-choice button:hover {
+  background: var(--lift);
+}
+.metric-choice strong {
+  font-size: 0.9rem;
+  font-weight: 530;
+}
+.metric-choice small {
+  color: var(--good);
+  font-weight: 560;
+}
+.metric-choice b,
+.metric-money {
+  font-size: 1.94rem;
+  font-weight: 645;
+  letter-spacing: -0.017em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.33;
+}
+.charthead {
+  margin: 4px 0 0;
+  align-items: baseline;
+}
+.charthead output {
+  font-size: 0.88rem;
+  font-weight: 610;
+}
+.graph {
+  flex: 1;
+  cursor: crosshair;
+  position: relative;
+  min-height: 260px;
+  border-radius: 8px;
+}
+.graph svg {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+}
+.graph text {
+  font: 480 13px var(--font);
+  font-variant-numeric: tabular-nums;
+  fill: var(--sub);
+}
+.graph:focus-visible {
+  background-color: var(--wash) !important;
+}
+.top-posts {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.top-posts > button {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 15px 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  min-height: 84px;
+  flex: 1;
+}
+.top-posts > button:last-child {
+  border-bottom: none;
+}
+.top-posts > button:hover b {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.top-posts .photo,
+.top-posts .source-icon {
+  width: 76px;
+  height: 61px;
+  border-radius: 12px;
+}
+.top-posts .stack-sm {
+  gap: 6px;
+  flex: 1;
+}
+.top-posts b {
+  font-size: 0.99rem;
+  line-height: 1.45;
+}
+.account-nav {
+  display: flex;
+  gap: 10px;
+  padding: 22px 0 4px;
+  flex-wrap: wrap;
+}
+.account-nav .btn {
+  flex: 1 1 121px;
+  min-width: max-content;
+}
+.view-trend .account-nav {
+  padding-bottom: 20px;
+}
+.review-layout {
+  grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr);
+  align-items: stretch;
+}
+.review-title {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  margin-top: 8px;
+}
+.review-title .photo {
+  width: 154px;
+  aspect-ratio: 1.45;
+}
+.review-title h2 {
+  font-size: 1.65rem;
+}
+.review-title .meta {
+  margin-top: 10px;
+}
+.review .stats-row {
+  justify-content: space-between;
+  margin: 8px 0;
+}
+.review .stats-row b {
+  font-size: 1.68rem;
+}
+.observation {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  align-items: end;
+  gap: 22px;
+  padding-top: 8px;
+}
+.observation > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.observation b,
+.versus strong {
+  font-variant-numeric: tabular-nums;
+  font-size: 1.09rem;
+  color: var(--title);
+}
+.observation span {
+  display: block;
+  width: 74%;
+  border-radius: 8px 8px 1px 1px;
+  background: var(--link);
+}
+.observation .missed span {
+  background: var(--edge);
+}
+.versus {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.versus strong {
+  font-size: 1.52rem;
+}
+.versus > span {
+  height: 12px;
+  overflow: hidden;
+  background: #8364b522;
+  border-radius: 6px;
+}
+.versus > span i {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--link);
+  transition: width var(--slide) var(--ease);
+}
+.versus + .versus > span i {
+  background: #927ac7;
+}
+.review-note {
+  line-height: 1.8;
+  font-size: 1rem;
+}
+.trial-half > div {
+  background: var(--wash);
+  border-radius: var(--r-media);
+  padding: 26px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+.trial-half strong {
+  font-size: 2.75rem;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  color: var(--link);
+}
+.trial-half .btn {
+  padding: 0;
+  background: transparent;
+}
+.capped {
+  width: min(100%, 958px);
+  margin-inline: auto;
+}
+.data-link > .photo {
+  width: 106px;
+  height: 86px;
+  border-radius: 12px;
+}
+@media (max-width: 1250px) {
+  .metric-choice b {
+    font-size: 1.63rem;
+  }
+  .metric-choice button {
+    padding-inline: 10px;
+  }
+  .graph {
+    min-height: 230px;
+  }
+  .top-posts .photo,
+  .top-posts .source-icon {
+    width: 63px;
+    height: 54px;
+  }
+  .top-posts > button {
+    gap: 12px;
+  }
+  .chart {
+    gap: 16px;
+  }
+  .review-title .photo {
+    width: 122px;
+  }
+  .review-title h2 {
+    font-size: 1.4rem;
+  }
+  .review .stats-row b {
+    font-size: 1.4rem;
+  }
+  .analytics-layout {
+    grid-template-columns: minmax(0, 1.82fr) minmax(334px, 1fr);
+  }
+}
+@media (max-width: 1020px) {
+  .analytics-layout,
+  .review-layout {
+    grid-template-columns: 1fr;
+  }
+  .graph {
+    min-height: 247px;
+  }
+  .top-posts > button {
+    min-height: 0;
+  }
+  .account-nav {
+    gap: 7px;
+  }
+  .metric-choice b {
+    font-size: 1.88rem;
+  }
+  .analytics-layout .top-posts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 24px;
+  }
+  .analytics-layout .top-posts > button:nth-child(3) {
+    border: 0;
+  }
+}
+@media (max-width: 700px) {
+  .metric-choice button {
+    padding: 10px 8px;
+    gap: 2px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-items: baseline;
+  }
+  .metric-choice button b {
+    grid-row: 2;
+    grid-column: span 2;
+    font-size: 1.35rem;
+  }
+  .metric-choice button small {
+    justify-self: end;
+    font-size: 0.73rem;
+  }
+  .metric-choice {
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+  }
+  .metric-choice strong {
+    font-size: 0.82rem;
+  }
+  .graph {
+    min-height: 172px;
+  }
+  .graph text {
+    font-size: 11px;
+  }
+  .graph .even-tick {
+    display: none;
+  }
+  .charthead output,
+  .charthead .legend {
+    font-size: 0.76rem;
+  }
+  .charthead .legend {
+    gap: 7px;
+  }
+  .charthead .legend span {
+    gap: 4px;
+  }
+  .charthead .legend span:before {
+    width: 9px;
+  }
+  .chart > small {
+    font-size: 0.76rem;
+  }
+  .analytics-layout .top-posts {
+    display: flex;
+  }
+  .analytics-layout .top-posts > button:nth-child(3) {
+    border-bottom: 1px solid var(--line);
+  }
+  .view-account .headline .tabs button,
+  .view-trend .headline .tabs button {
+    padding: 0 11px;
+  }
+  .view-account .headline h1,
+  .view-trend .headline h1 {
+    font-size: 1.35rem;
+  }
+  .review-title {
+    gap: 14px;
+    margin-top: 0;
+  }
+  .review-title .photo {
+    width: 90px;
+    aspect-ratio: 1.1;
+  }
+  .review-title h2 {
+    font-size: 1.2rem;
+  }
+  .review-title .meta {
+    font-size: 0.76rem;
+  }
+  .stats-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 15px;
+  }
+  .review .stats-row {
+    margin: 0;
+  }
+  .observation {
+    gap: 9px;
+  }
+  .observation b {
+    font-size: 0.91rem;
+  }
+  .review .tabs button {
+    font-size: 0.8rem;
+    padding: 0 10px;
+  }
+  .review-layout .stack-lg {
+    gap: 18px;
+  }
+  .data-link > .photo {
+    width: 68px;
+    height: 64px;
+  }
+  .data-link {
+    gap: 10px;
+    padding: 12px;
+  }
+  .view-brief .data-link {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .view-brief .data-link > .photo {
+    width: 100%;
+    height: 128px;
+  }
+  .view-brief .data-link .grow {
+    flex-basis: 78%;
+  }
+}
+@media (max-width: 370px) {
+  .view-account .headline .tabs button,
+  .view-trend .headline .tabs button {
+    padding: 0 8px;
+  }
+  .charthead .legend span {
+    font-size: 0.7rem;
+  }
+  .metric-choice button {
+    padding: 10px 6px;
+  }
+  .metric-choice button small {
+    font-size: 0.66rem;
+  }
+}
+
+@media (max-width: 700px) {
+  .account-nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .account-nav .btn {
+    min-width: 0;
+    font-size: 0.85rem;
+    padding-inline: 5px;
+  }
+  .graph {
+    min-height: 192px;
+  }
+}
+@media (max-width: 1000px) {
+  .review-layout .stack-lg {
+    gap: 17px;
+  }
+}

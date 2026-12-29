@@ -1,0 +1,16 @@
+{
+  "engine": "Chrome",
+  "input": "CDP imeSetComposition and insertText",
+  "paste": "Synthetic ClipboardEvent, plain text",
+  "touch": "390x844 emulation, device scale 2",
+  "tests": [
+    "Chinese composition",
+    "paste",
+    "undo",
+    "redo",
+    "save",
+    "choose with touch",
+    "enter with touch",
+    "switch sheets with touch"
+  ]
+}

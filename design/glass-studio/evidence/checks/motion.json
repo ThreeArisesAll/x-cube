@@ -1,0 +1,45 @@
+{
+  "start": [
+    {
+      "left": 54,
+      "right": 712,
+      "center": 383,
+      "width": 658,
+      "opacity": "1"
+    },
+    {
+      "left": 728,
+      "right": 1386,
+      "center": 1057,
+      "width": 658,
+      "opacity": "1"
+    }
+  ],
+  "mid": [
+    {
+      "left": 274.76483154296875,
+      "right": 932.7648315429688,
+      "center": 603.7648315429688,
+      "width": 658,
+      "opacity": "0.344911"
+    },
+    {
+      "left": 410.939453125,
+      "right": 1261.533203125,
+      "center": 836.236328125,
+      "width": 850.59375,
+      "opacity": "1"
+    }
+  ],
+  "end": [
+    {
+      "left": 244,
+      "right": 1196,
+      "center": 720,
+      "width": 952,
+      "opacity": "1"
+    }
+  ],
+  "reduced": 0,
+  "small": 0
+}

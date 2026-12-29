@@ -1,141 +1,234 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import type { KeyboardEvent } from 'react'
+import { createPortal } from 'react-dom'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { ChevronDown } from 'lucide-react'
+import {
+  BookOpen,
+  Compass,
+  Feather,
+  FileText,
+  Grid2X2,
+  Inbox,
+  LayoutGrid,
+  Paperclip,
+  PenLine,
+  Search,
+  Settings,
+  Sun,
+} from 'lucide-react'
 import { A, t, useApp } from '../core'
-import { activePage, navigation, type Destination, type NavGroup, type Section } from '../navigation'
+import { entryPath } from '../../shared/knowledge'
+import { useKnowledge } from '../creation/KnowledgePicker'
+import { activePage, isToday, navigation, type Destination, type Section } from '../navigation'
+import { Modal } from './ui'
 import './section-nav.css'
 
-const narrow = window.matchMedia('(max-width: 919px)')
+const today = { id: 'today', to: '/studio', label: '今日选题', icon: Sun }
+const { studio, account } = navigation
+const directory = [
+  { label: '创作', links: [today, ...studio.direct.slice(0, 4)] },
+  {
+    label: '灵感与工具',
+    links: [
+      ...studio.direct.slice(4),
+      { id: 'versions', to: '/studio?tab=versions', label: '一稿多用', icon: Feather },
+      { id: 'voice', to: '/studio?tab=voice', label: '创作者档案', icon: PenLine },
+    ],
+  },
+  { label: '排期与复盘', links: studio.groups.flatMap((g) => g.links) },
+  { label: account.title, links: account.direct },
+  ...account.groups,
+  { label: '工作区', links: [{ id: 'settings', to: '/settings', label: '设置', icon: Settings }] },
+]
+const sections = [
+  [today, ['today']],
+  [studio.direct[0], ['write', 'drafts', 'tools']],
+  [studio.direct[2], ['ideas', 'knowledge', 'rankings', 'radar']],
+  [studio.groups[1].links[1], ['board', 'ops', 'engage', 'review']],
+  [account.direct[0], ['account']],
+] as const
+function usePage(section?: Section) {
+  const loc = useLocation()
+  if (!section) return 'settings'
+  if (loc.pathname.endsWith('/studio') && isToday(loc.search)) return 'today'
+  return activePage(section, loc).id
+}
 
-function SectionLink({ link, active }: { link: Destination; active: Destination }) {
-  const { icon: Icon, label, short, to } = link
+export function SectionNav({ section }: { section?: Section }) {
+  const id = usePage(section)
+  const active = section === 'account' ? 'account' : id
+  return (
+    <nav className="primary-nav" aria-label={t('主导航')}>
+      {sections.map(([link, ids]) => (
+        <A key={link.id} to={link.to} aria-current={ids.some((key) => key === active) ? 'page' : undefined}>
+          {t(link.id === 'overview' ? account.title : link.label)}
+        </A>
+      ))}
+    </nav>
+  )
+}
+
+function Directory({ close, section, search }: { close: () => void; section?: Section; search: boolean }) {
   const { w } = useApp()
-  const unread = link.id === 'alerts' ? w.alerts.filter((alert) => !alert.read).length : 0
-  return (
-    <A
-      to={to}
-      aria-current={link === active ? 'page' : undefined}
-      aria-label={t(label)}
-      aria-description={unread ? unread + ' ' + t('条未读') : undefined}
-    >
-      <Icon size={16} aria-hidden="true" />
-      {short ? (
-        <>
-          <span className="full-label">{t(label)}</span>
-          <span className="short-label">{t(short)}</span>
-        </>
-      ) : (
-        t(label)
-      )}
-      {unread > 0 && <span className="nav-count">{unread}</span>}
-    </A>
-  )
-}
-
-function NavMenu({ groups, active }: { groups: NavGroup[]; active: Destination }) {
-  const id = useId()
-  const trigger = useRef<HTMLButtonElement>(null)
-  const panel = useRef<HTMLDivElement>(null)
-  const [open, setOpen] = useState(false)
-  const location = useLocation()
-  const combined = groups.length > 1
-  const selected = groups.some((group) => group.links.includes(active))
+  const [input, set] = useState('')
+  const query = input.trim().toLowerCase()
+  const field = useRef<HTMLInputElement>(null)
+  const knowledge = useKnowledge(!!query)
+  const id = usePage(section)
   useEffect(() => {
-    if (panel.current?.contains(document.activeElement)) trigger.current?.focus({ preventScroll: true })
-    setOpen(false)
-  }, [location])
-  useEffect(() => {
-    if (!open) return
-    const outside = (event: Event) => {
-      if (!trigger.current?.parentElement?.contains(event.target as Node)) setOpen(false)
-    }
-    document.addEventListener('pointerdown', outside)
-    document.addEventListener('focusin', outside)
-    return () => {
-      document.removeEventListener('pointerdown', outside)
-      document.removeEventListener('focusin', outside)
-    }
-  }, [open])
-
-  function onKeyDown(event: KeyboardEvent) {
-    if (event.key === 'Escape' && open) {
-      event.preventDefault()
-      setOpen(false)
-      trigger.current?.focus()
-      return
-    }
-    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
-    if (!open && (event.key === 'Home' || event.key === 'End')) return
-    event.preventDefault()
-    setOpen(true)
-    const key = event.key
-    requestAnimationFrame(() => {
-      const links = Array.from(panel.current?.querySelectorAll('a') || [])
-      const index = links.findIndex((link) => link === document.activeElement)
-      if (key === 'Home') links[0]?.focus()
-      else if (key === 'End') links.at(-1)?.focus()
-      else if (key === 'ArrowDown') links[(index + 1) % links.length]?.focus()
-      else links[index <= 0 ? links.length - 1 : index - 1]?.focus()
-    })
+    if (search) field.current?.focus()
+  }, [search])
+  const matches = (...parts: (string | undefined)[]) => parts.join(' ').toLowerCase().includes(query)
+  const groups: { label: string; links: Destination[] }[] = directory.map((g) => ({
+    label: g.label,
+    links: g.links.filter((l) => matches(t(l.label), t(g.label), l.label)),
+  }))
+  if (query) {
+    groups.unshift(
+      {
+        label: '草稿箱',
+        links: w.drafts
+          .filter((d) => matches(d.text, d.brief?.title, d.brief?.topic, d.brief?.angle))
+          .slice(0, 6)
+          .map((d) => ({
+            id: d.id,
+            label: d.brief?.title || d.brief?.topic || d.text,
+            to: '/drafts?draft=' + encodeURIComponent(d.id),
+            icon: FileText,
+          })),
+      },
+      {
+        label: '选题与素材',
+        links: (w.ideas || [])
+          .filter((i) => matches(i.title, i.topic, i.notes, i.angle, ...i.links))
+          .slice(0, 6)
+          .map((i) => ({
+            id: i.id,
+            label: i.title,
+            to: '/studio?tab=ideas&item=' + encodeURIComponent(i.id) + '#library',
+            icon: Paperclip,
+          })),
+      },
+      {
+        label: '个人知识库',
+        links: (knowledge.items || [])
+          .filter((i) => matches(i.title, i.topic, i.body))
+          .slice(0, 6)
+          .map((i) => ({ id: i.id, label: i.title, to: entryPath(i.id), icon: BookOpen })),
+      },
+    )
   }
-
   return (
-    <div className="nav-disclosure" onKeyDown={onKeyDown}>
-      <button
-        ref={trigger}
-        type="button"
-        className="nav-toggle"
-        aria-controls={id}
-        aria-expanded={open}
-        data-current={selected || undefined}
-        aria-current={selected && !open ? 'location' : undefined}
-        aria-description={selected ? t(active.label) : undefined}
-        onClick={() => setOpen(!open)}
+    <Modal wide title={search ? '搜索工作区' : '全部功能'} className="directory" close={close}>
+      <div
+        className="stack"
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return
+          const items = Array.from(e.currentTarget.querySelectorAll('a'))
+          const i = items.findIndex((a) => a === document.activeElement)
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault()
+            const target = i + (e.key === 'ArrowDown' ? 1 : -1)
+            if (target < 0 || target >= items.length) field.current?.focus()
+            else items[target].focus()
+          } else if (e.key === 'Enter' && query && document.activeElement === field.current) {
+            e.preventDefault()
+            items[0]?.click()
+          }
+        }}
       >
-        {t(combined ? '更多' : groups[0].label)}
-        <ChevronDown size={15} aria-hidden="true" />
-      </button>
-      <div id={id} className="nav-panel" ref={panel} hidden={!open}>
-        {groups.map(({ label, links }) => (
-          <div key={label} role="group" aria-label={t(label)}>
-            {combined && <div className="nav-caption">{t(label)}</div>}
-            {links.map((link) => (
-              <SectionLink key={link.to} link={link} active={active} />
+        <input
+          ref={field}
+          type="search"
+          placeholder={t('搜索功能、草稿、选题、素材和知识')}
+          aria-label={t('搜索工作区')}
+          value={input}
+          onChange={(e) => set(e.target.value)}
+        />
+        <div className="directory-list">
+          {groups
+            .filter((g) => g.links.length)
+            .map((g) => (
+              <section key={g.label}>
+                <h3>{t(g.label)}</h3>
+                {g.links.map(({ to, icon: Icon, label, id: key }) => (
+                  <A key={to} to={to} onClick={close} aria-current={key === id ? 'page' : undefined}>
+                    <Icon size={17} />
+                    <span className="ellipsis">{t(label)}</span>
+                  </A>
+                ))}
+              </section>
             ))}
-          </div>
-        ))}
+        </div>
+        {query && knowledge.error && <p className="bad">{t(knowledge.error)}</p>}
+        {groups.every((g) => !g.links.length) && (
+          <p className="empty">{t(knowledge.loading ? '加载中…' : '没有匹配的内容')}</p>
+        )}
       </div>
-    </div>
+    </Modal>
   )
 }
 
-export function SectionNav({ section }: { section: Section }) {
-  const [compact, setCompact] = useState(narrow.matches)
-  const { title, direct, groups } = navigation[section]
-  const extra = compact ? direct.filter((link) => link.id === 'knowledge') : []
-  const active = activePage(section, useLocation())
+const dock = [
+  ['today', '今日', '/studio', Sun],
+  ['ideas', '素材', '/studio?tab=ideas', Compass],
+  ['write', '写作', '/studio?tab=write', PenLine],
+  ['drafts', '草稿', '/drafts', Inbox],
+] as const
+export function Finder({ section }: { section?: Section }) {
+  const [mode, set] = useState<'browse' | 'search'>()
+  const loc = useLocation()
+  const id = usePage(section)
+  useEffect(() => set(undefined), [loc])
   useEffect(() => {
-    const resize = () => setCompact(narrow.matches)
-    narrow.addEventListener('change', resize)
-    return () => narrow.removeEventListener('change', resize)
+    const key = (event: KeyboardEvent) => {
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        event.key.toLowerCase() === 'k' &&
+        !event.isComposing &&
+        !document.querySelector('dialog[open]')
+      ) {
+        event.preventDefault()
+        set('search')
+      }
+    }
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
   }, [])
   return (
-    <nav className="section-nav" aria-label={t(title)}>
-      {direct
-        .filter((link) => !extra.includes(link))
-        .map((link) => (
-          <SectionLink key={link.to} link={link} active={active} />
-        ))}
-      {compact ? (
-        <NavMenu
-          key={section}
-          groups={extra.length ? [{ label: title, links: extra }, ...groups] : groups}
-          active={active}
-        />
-      ) : (
-        groups.map((group) => <NavMenu key={group.label} groups={[group]} active={active} />)
+    <>
+      <button
+        className="top-trigger"
+        title={t('搜索工作区') + ' · ⌘ K / Ctrl K'}
+        aria-label={t('搜索工作区')}
+        aria-keyshortcuts="Meta+k Control+k"
+        onClick={() => set('search')}
+      >
+        <Search size={20} />
+      </button>
+      <button
+        className="top-trigger browse"
+        title={t('全部功能')}
+        aria-label={t('全部功能')}
+        onClick={() => set('browse')}
+      >
+        <Grid2X2 size={19} />
+      </button>
+      {createPortal(
+        <nav className="dock" aria-label={t('快捷导航')}>
+          {dock.map(([key, label, to, Icon]) => (
+            <A key={key} to={to} aria-current={id === key ? 'page' : undefined}>
+              <Icon size={18} />
+              {t(label)}
+            </A>
+          ))}
+          <button onClick={() => set('browse')}>
+            <LayoutGrid size={18} />
+            {t('更多')}
+          </button>
+        </nav>,
+        document.body,
       )}
-    </nav>
+      {mode && <Directory section={section} search={mode === 'search'} close={() => set(undefined)} />}
+    </>
   )
 }
