@@ -6,6 +6,7 @@ import { classify } from '../../shared/analytics'
 import { goals, goalFor } from '../../shared/creator'
 import type { Brief } from '../../shared/creator'
 import { Diff } from '../components/Diff'
+import { entryPath, writingDetails } from '../../shared/knowledge'
 
 export function BriefFields({ value, set }: { value: Brief; set: (b: Brief) => void }) {
   return (
@@ -59,6 +60,16 @@ export function CreationRecord({
   const [brief, set] = useState<Brief>(d.brief || { goal: goalFor(w.prefs.goal) })
   const [selected, choose] = useState(d.selected || '')
   const rows = w.drafts.filter((row) => row.group === d.group)
+  const details = writingDetails(d)
+  const sourceOf = (field: 'measure' | 'claim') =>
+    rows.find((row) => {
+      const match = writingDetails(row)
+      return (
+        row.status !== '归档' &&
+        match[field] === details[field] &&
+        (field === 'measure' || details.question === match.question)
+      )
+    }) || d
   const labels = classify({ text: d.text, source: 'draft', form: '纯文字' })
   const save = async (pick?: string) => {
     if (await act('draft', { id: d.id, brief, expected: d.updated, selected: pick }, '已更新创作记录'))
@@ -84,6 +95,28 @@ export function CreationRecord({
         </p>
       )}
       {brief.details && <p className="inset pre">{brief.details}</p>}
+      <div className="line wrap small">
+        {d.status !== '归档' && !d.derivation && details.measure && (
+          <A className="link" to={entryPath('measure:' + sourceOf('measure').id)}>
+            核对实测
+          </A>
+        )}
+        {d.status !== '归档' && !d.derivation && (details.claim || details.question) && (
+          <A className="link" to={entryPath('draft:' + sourceOf('claim').id)}>
+            {t(details.claim ? '核对判断' : '查看未回答的问题')}
+          </A>
+        )}
+        {d.status !== '归档' && d.selected && d.selected !== '已选用' && (
+          <A className="link" to={entryPath('pick:' + d.id)}>
+            整理选用理由
+          </A>
+        )}
+        {d.citations?.map((r, n) => (
+          <A key={r.id} className="link" to={entryPath(r.id) + '&v=' + r.version}>
+            {t('知识引用')} {n + 1} · v{r.version}
+          </A>
+        ))}
+      </div>
       <div className="line wrap">
         {Array.from(new Set([d.source, ...(brief.references || [])]))
           .filter(Boolean)

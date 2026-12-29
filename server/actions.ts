@@ -52,7 +52,14 @@ const prefs = z
   })
   .partial()
 
-export function addDrafts(id: string, versions: string[], mode: string, source?: string, input?: unknown) {
+export function addDrafts(
+  id: string,
+  versions: string[],
+  mode: string,
+  source?: string,
+  input?: unknown,
+  citations?: Draft['citations'],
+) {
   const u = user(id),
     now = Date.now(),
     group = uid()
@@ -67,6 +74,7 @@ export function addDrafts(id: string, versions: string[], mode: string, source?:
     parts: idea?.images.length ? [{ text: s.trim(), images: idea.images }] : undefined,
     planned: idea?.due,
     brief,
+    citations,
     group,
     mode: versions.length > 1 ? mode + ' · ' + (i + 1) : mode,
     source,

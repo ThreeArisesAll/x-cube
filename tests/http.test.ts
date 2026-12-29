@@ -11,6 +11,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { tools, isPostTool } from '../shared/interface.ts'
 import { DAY } from '../shared/types.ts'
+import { blankKnowledge, refOf } from '../shared/knowledge.ts'
 const password = 'workshop tests use a long phrase'
 const dir = mkdtempSync(join(tmpdir(), 'xw-http-'))
 let base: string,
@@ -751,4 +752,68 @@ test('创作编辑内容按工作区保存，旧版本和冲突可找回，跨�
   await start()
   assert.deepEqual(await read('editors'), [{ key, raw: incoming, version: 3 }])
   assert.equal((await read('editors/copies')).length, 4)
+})
+
+test('知识仅可在所属工作区保存、确认和引用，重启后可查旧版，禁止过期引用进入写作服务', async () => {
+  cookie = ''
+  assert.equal((await call('knowledge')).s, 401)
+  await call('connect', { open: true })
+  const first = cookie
+  const headers = { 'x-workspace': (await call('personal')).v.me.id }
+  assert.equal((await call('knowledge')).s, 400)
+  const input = {
+    fields: { ...blankKnowledge('insight'), title: '内部判断', body: '只留在这个工作区的测试判断' },
+    expected: 0,
+    status: 'active',
+  }
+  assert.equal((await call('knowledge', input, { ...headers, origin: 'https://untrusted.example' })).s, 403)
+  const insert = await call('knowledge', input, headers)
+  assert.equal(insert.s, 200)
+  const ref = refOf(insert.v)
+  const draft = { text: '起草内容', brief: { goal: 'bookmarks' }, citations: [ref] }
+  const generated = await call('action/draft-new', draft, headers)
+  assert.equal(generated.s, 200)
+  assert.deepEqual(generated.v.result[0].citations, [ref])
+  const path = 'knowledge/' + ref.id
+  assert.deepEqual((await call(path + '/related', undefined, headers)).v, [])
+  const update = {
+    ...input,
+    id: ref.id,
+    expected: ref.version,
+    fields: { ...input.fields, body: '已修订的判断' },
+    reason: '依据改变',
+  }
+  assert.equal((await call('knowledge', update, headers)).s, 200)
+  assert.equal((await call('knowledge', update, headers)).s, 400)
+  assert.equal((await call('action/draft-new', draft, headers)).s, 400)
+  assert.match((await call('generate', { ...draft, op: 'write' }, headers)).v.error, /未确认/)
+  for (const url of [
+    'public',
+    'personal',
+    'state',
+    'writing-view',
+    'writing-view?filter=tab%3Dknowledge',
+  ]) {
+    const r = await call(url)
+    assert.equal(r.s, 200)
+    for (const text of [input.fields.body, update.fields.body]) assert(!JSON.stringify(r.v).includes(text))
+  }
+  cookie = ''
+  await call('connect', { open: true })
+  const other = { 'x-workspace': (await call('personal')).v.me.id }
+  assert.equal((await call('knowledge', undefined, headers)).s, 409)
+  assert.deepEqual((await call(path, undefined, other)).v, [])
+  assert.deepEqual((await call('knowledge', undefined, other)).v, [])
+  assert.equal((await call('knowledge', update, other)).s, 400)
+  assert.equal((await call('action/draft-new', draft, other)).s, 400)
+  cookie = first
+  service.kill()
+  await once(service, 'exit')
+  await start()
+  assert.equal((await call('knowledge', undefined, headers)).v[0].body, update.fields.body)
+  assert.deepEqual(
+    (await call(path, undefined, headers)).v.map((entry: { body: string }) => entry.body),
+    [update.fields.body, input.fields.body],
+  )
+  assert.deepEqual((await call('writing-view')).v.drafts[0].citations, [ref])
 })

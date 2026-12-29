@@ -41,6 +41,7 @@ import { stateUpdates } from './updates.ts'
 import { collectReplies } from './feed/replies.ts'
 import { authRoutes } from './auth.ts'
 import { editorRoutes } from './editors.ts'
+import { knowledgeRoutes, resolveKnowledge } from './knowledge.ts'
 import { videoRoutes } from './videos.ts'
 import { resolve } from 'node:path'
 import { existsSync } from 'node:fs'
@@ -135,6 +136,7 @@ api.use((req, res, next) => {
   next()
 })
 api.use('/editors', editorRoutes())
+api.use('/knowledge', knowledgeRoutes())
 api.use('/videos', videoRoutes())
 let collector: ReturnType<typeof startCollector>
 let publicFeed: ReturnType<typeof startPublicFeed>
@@ -388,8 +390,10 @@ api.post('/publish/:key', (req, res) => {
 api.post('/action/:op', (req, res) => {
   const { id } = res.locals
   if (req.params.op === 'draft-new') {
+    if (req.body.citations) requireThat(req.headers['x-workspace'] === id, '请先刷新并核对当前工作区')
+    const { citations } = resolveKnowledge(user(id), req.body.citations, req.body.brief?.goal)
     res.json({
-      result: addDrafts(id, [req.body.text], '手写草稿', req.body.source, req.body.brief),
+      result: addDrafts(id, [req.body.text], '手写草稿', req.body.source, req.body.brief, citations),
       ok: true,
     })
     return
@@ -490,9 +494,16 @@ api.get('/usage', async (_, res) => {
 api.post('/generate', async (req, res) => {
   const id = res.locals.id,
     body = aiRequest.parse(req.body),
-    { me, creator, prefs } = user(id)
+    u = user(id),
+    { me, creator, prefs } = u
   body.provider ??= prefs.writer || 'grok'
   const brief = briefSchema.optional().parse(req.body.brief)
+  if (req.body.citations) requireThat(req.headers['x-workspace'] === id, '请先刷新并核对当前工作区')
+  const { citations, context: knowledge } = resolveKnowledge(
+    u,
+    body.op === 'write' ? req.body.citations : undefined,
+    brief?.goal,
+  )
   if (body.op === 'breakdown') {
     const p = body.ref && get<Post>('post', body.ref)
     requireThat(p, '找不到素材')
@@ -505,10 +516,10 @@ api.post('/generate', async (req, res) => {
     get<number>('meta', 'dataAt') || Date.now(),
     body.op === 'write' || body.op === 'voice',
   )
-  const result = await generate(body, { me, posts, creator })
+  const result = await generate(body, { me, posts, creator, knowledge })
   const drafts =
     body.op === 'write' && req.body.alternative !== true
-      ? addDrafts(id, result as string[], '起草', body.ref, brief)
+      ? addDrafts(id, result as string[], '起草', body.ref, brief, citations)
       : undefined
   res.json({ result, drafts, provider: body.provider })
 })

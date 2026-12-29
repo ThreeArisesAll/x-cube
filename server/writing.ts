@@ -106,7 +106,7 @@ export function writingView(
   const includeMine =
     filter !== undefined &&
     !!handle &&
-    !['board', 'calendar', 'engage', 'ops', 'versions'].includes(tab || '')
+    !['board', 'calendar', 'engage', 'ops', 'versions', 'knowledge'].includes(tab || '')
   const posts = writingMaterials(handle, [ref, ...sources, ...links], w.dataAt, includeMine)
   const publishing =
     tab === 'ops' || filter === undefined
@@ -171,6 +171,7 @@ export function writingView(
     tab === 'calendar' ||
     tab === 'ops' ||
     tab === 'trials' ||
+    tab === 'knowledge' ||
     tab === 'versions'
   )
     return base

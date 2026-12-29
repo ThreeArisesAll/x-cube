@@ -38,6 +38,8 @@ function overlap(chars: string[], reference: string) {
   return { coverage, excerpt: best, high: coverage >= 65 || best.length >= size * 4 }
 }
 export const similarity = (text: string, reference: string) => overlap(clean(text), reference)
+export const factTokens = (text: string) =>
+  new Set(text.match(/https?:\/\/[^\s，。！？]+|\d+(?:[.,]\d+)*(?:%|％|万|亿|元|小时|天)?/g) || [])
 export function reviewOriginality(d: Draft, w: Pick<Workshop, 'me' | 'creator' | 'posts'>) {
   const handle = authorOf(w)
   const references = new Set([d.source, ...(d.brief?.references || [])].filter(Boolean))
@@ -81,9 +83,7 @@ export function reviewOriginality(d: Draft, w: Pick<Workshop, 'me' | 'creator' |
         .slice(0, 3)
         .map((p) => ({ url: p.url, id: p.id, text: p.text.slice(0, 96) }))
     : []
-  const claims = [
-    ...new Set(d.text.match(/https?:\/\/[^\s，。！？]+|\d+(?:[.,]\d+)*(?:%|％|万|亿|元|小时|天)?/g) || []),
-  ].slice(0, 24)
+  const claims = [...factTokens(d.text)].slice(0, 24)
   const facts = claims.map((claim) => ({
     claim,
     source: selected.find((p) => p.text.includes(claim))?.url,

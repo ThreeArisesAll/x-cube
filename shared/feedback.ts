@@ -33,6 +33,21 @@ export function rate(s: Sample | undefined, goal: Goal) {
   const total = s[goal]
   return total == null ? null : (1000 * total) / s.views
 }
+export function goalReading(
+  draft: Draft,
+  post: Post | undefined,
+  results: Workshop['results'],
+  now: number,
+) {
+  const goal = draft.brief?.goal || 'bookmarks'
+  const item = post && draft.publication && same(post.handle, draft.publication.handle) ? post : undefined
+  if (goal === 'leads')
+    return { label: '累计咨询', value: (item && results?.[item.id]?.leads) ?? draft.review?.leads }
+  return {
+    label: goal === 'replies' ? '24 小时每千曝光回复' : '24 小时每千曝光收藏',
+    value: rate(item && reading(item, daily, now), goal),
+  }
+}
 export function baseline(p: Post, posts: Post[], goal: Goal, window: ObservationWindow, now: number) {
   const samples = posts.flatMap((peer) => {
     if (
@@ -69,6 +84,50 @@ export type Finding = {
   examples: { id: string; url: string }[]
 }
 export type HistoryView = Pick<Workshop, 'drafts' | 'posts' | 'me' | 'creator' | 'results'>
+export function citationReport(w: HistoryView, id: string, now: number) {
+  const author = authorOf(w)
+  const posts = new Map(w.posts.map((p) => [p.id, p]))
+  const groups = new Map<
+    string,
+    { owner: string; version: number; label: string; total: number; values: number[] }
+  >()
+  const seen = new Set<string>()
+  const works = w.drafts.flatMap<{
+    draft: Draft
+    version: number
+    reading?: ReturnType<typeof goalReading>
+  }>((d) => {
+    const ref = d.citations?.find((r) => r.id === id)
+    if (!ref) return []
+    const urlId = d.url?.split('/').at(-1)
+    const owner = d.publication?.handle
+    if (d.status !== '已发布' || !urlId || !owner || (author && !same(owner, author)) || seen.has(urlId))
+      return [{ draft: d, version: ref.version, reading: undefined }]
+    seen.add(urlId)
+    const reading = goalReading(d, posts.get(urlId), w.results, now)
+    const key = [owner.toLowerCase(), ref.version, reading.label].join('/')
+    const group = groups.get(key) || {
+      owner,
+      version: ref.version,
+      label: reading.label,
+      total: 0,
+      values: [] as number[],
+    }
+    group.total++
+    if (reading.value != null) group.values.push(reading.value)
+    groups.set(key, group)
+    return [{ draft: d, version: ref.version, reading }]
+  })
+  const summaries = [...groups.values()].map(({ owner, version, label, total, values }) => ({
+    owner,
+    version,
+    label,
+    total,
+    measured: values.length,
+    median: values.length >= 3 ? median(values) : null,
+  }))
+  return { works, summaries }
+}
 // Compare mutually exclusive groups within one author, goal, and observation window.
 export function performanceReview(w: HistoryView, goal: Goal, now: number) {
   const handle = authorOf(w)

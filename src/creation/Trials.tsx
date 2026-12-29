@@ -134,6 +134,11 @@ function Comparison({ trial: x }: { trial: Trial }) {
         <div className="line wrap small">
           <b>{t(criteria[x.metric])}</b> · {t('每组至少')} {x.minimum} {t('篇')} · {t('目标提升')}{' '}
           {x.target}
+          {decision && (
+            <A className="link" to={'/studio?tab=knowledge&entry=trial:' + x.id}>
+              查看实验结论
+            </A>
+          )}
         </div>
         {x.factors && <p className="small muted pre">{x.factors}</p>}
         <div className="cols-2">

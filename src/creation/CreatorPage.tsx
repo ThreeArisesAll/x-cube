@@ -114,6 +114,9 @@ export function CreatorPage() {
               <Button disabled={!form.usePosts} busy={busy} onClick={() => save(true)}>
                 保存并提炼
               </Button>
+              <A className="link" to="/studio?tab=knowledge&layer=voice">
+                查看表达库
+              </A>
             </div>
             {error && <span className="bad">{error}</span>}
           </div>

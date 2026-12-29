@@ -12,7 +12,7 @@ test('写作台与我的 X 的直达入口和分组链接分别指向唯一页�
     assert.deepEqual(
       direct.map((page) => page.id),
       section === 'studio'
-        ? ['write', 'drafts', 'ideas', 'rankings', 'radar', 'tools']
+        ? ['write', 'drafts', 'ideas', 'knowledge', 'rankings', 'radar', 'tools']
         : ['overview', 'brief', 'posts', 'articles'],
     )
     for (const page of [...direct, ...groups.flatMap((group) => group.links)]) {
@@ -30,6 +30,7 @@ test('过滤参数、话题和榜单详情保留所属的写作台入口', () =>
     ['/studio?ref=7251789&start=rank_row', 'write'],
     ['/drafts?draft=42&status=草稿', 'drafts'],
     ['/studio?tab=ideas&goal=leads#library', 'ideas'],
+    ['/studio?tab=knowledge&layer=insight&entry=abc', 'knowledge'],
     ['/rankings?tab=surge&window=1h', 'rankings'],
     ['/rankings/daily/accounts/2026-12-23', 'rankings'],
     ['/rankings/articles/123456', 'rankings'],

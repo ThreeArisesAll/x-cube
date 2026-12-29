@@ -199,7 +199,7 @@ const instructions: Record<AiRequest['op'], string> = {
     '写一段中文流程动画的文字脚本，返回合法 JSON 数组，3 个章节，每章 {"title":"标题最多14字","steps":["动作一","动作二","动作三","动作四"]}，步骤各 4 至 12 字，含正常流程和异常处理。不要额外输出。',
   brief: '用提供的数据写文中所要求的选题或复盘简报。列出样本口径、借鉴角度、原帖链接，不要推断全网结论。',
 }
-type WritingContext = Pick<Workshop, 'me' | 'posts' | 'creator'>
+type WritingContext = Pick<Workshop, 'me' | 'posts' | 'creator'> & { knowledge?: string }
 export function writingPrompt(input: AiRequest, ctx?: WritingContext) {
   const ref = ctx?.posts.find((p) => p.id === input.ref)
   const useVoice = ctx && ['write', 'voice', 'comment'].includes(input.op)
@@ -227,6 +227,9 @@ export function writingPrompt(input: AiRequest, ctx?: WritingContext) {
     .map((p) => ({ url: p.url, text: p.text.slice(0, 250) }))
   return (
     instructions[input.op] +
+    (input.op === 'write' && ctx?.knowledge
+      ? '\nknowledge 只含作者本次选用的资料。按来源区分实测、转述、提问或模拟，写明判断的限制。表达规则只影响措辞，手填要求优先。复盘仅作写法参考，不得当成事实，也不要在正文中暴露私人备注。'
+      : '') +
     (useVoice
       ? '\n只用 identity 和 voice 把握作者表达。人工规则优先于历史习惯。外部参考只能借鉴角度和结构，严禁照搬措辞或把他人的经历当作作者的经历。'
       : '') +
@@ -234,6 +237,7 @@ export function writingPrompt(input: AiRequest, ctx?: WritingContext) {
     JSON.stringify({
       ...input,
       provider: undefined,
+      knowledge: input.op === 'write' ? ctx?.knowledge : undefined,
       voice,
       identity,
       examples,

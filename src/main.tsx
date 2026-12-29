@@ -50,7 +50,8 @@ function pageRequest(pathname: string, search: string) {
   if (part === 'studio') {
     const tab = q.get('tab')
     if (tab === 'tools') return 'personal'
-    const filter = tab === 'board' || tab === 'calendar' ? 'tab=board' : search
+    const filter =
+      tab === 'board' || tab === 'calendar' ? 'tab=board' : tab === 'knowledge' ? 'tab=knowledge' : search
     return 'writing-view?filter=' + encodeURIComponent(filter)
   }
   if (part.startsWith('radar/topics/')) {

@@ -25,6 +25,7 @@ export function DraftCard({ draft: d }: { draft: Draft }) {
     ),
     [link, url] = useState(d.url || '')
   const { busy, run, error } = useJob()
+  const [assisted, setAssisted] = useState(false)
   const frozen = locked(d.delivery)
   const thread = !!d.parts && d.parts.length > 1
   const story = d.derivation?.format === 'X 长文'
@@ -33,7 +34,12 @@ export function DraftCard({ draft: d }: { draft: Draft }) {
   const save = async (extra: object = {}, msg = '已保存') => {
     const result = await act(
       'draft',
-      { id: d.id, expected: d.updated, ...(mode === 'edit' ? { text } : {}), ...extra },
+      {
+        id: d.id,
+        expected: d.updated,
+        ...(mode === 'edit' ? { text, manualEdit: !assisted, assisted } : {}),
+        ...extra,
+      },
       msg,
     )
     if (result !== undefined) open('')
@@ -42,6 +48,7 @@ export function DraftCard({ draft: d }: { draft: Draft }) {
     run(async () => {
       const { result } = await request<{ result: string }>('generate', { op: 'voice', text })
       set(result)
+      setAssisted(true)
       open('edit')
     })
   return (
@@ -52,6 +59,11 @@ export function DraftCard({ draft: d }: { draft: Draft }) {
           <b>{t(d.mode)}</b>
           {d.brief && <Tag>{goals[d.brief.goal]}</Tag>}
           {d.selected && <Tag tone="good">已选</Tag>}
+          {!!d.citations?.length && (
+            <button type="button" className="link small" onClick={() => open('record')}>
+              {t('知识引用')} · {d.citations.length}
+            </button>
+          )}
           <span className="subtle small">{relative(d.updated)}</span>
         </div>
         <span className="small muted">
@@ -134,6 +146,7 @@ export function DraftCard({ draft: d }: { draft: Draft }) {
                 size="sm"
                 onClick={() => {
                   set(d.text)
+                  setAssisted(false)
                   open('')
                 }}
               >
@@ -249,6 +262,7 @@ export function DraftCard({ draft: d }: { draft: Draft }) {
                 ? undefined
                 : (value) => {
                     set(value)
+                    setAssisted(true)
                     open('edit')
                   }
             }

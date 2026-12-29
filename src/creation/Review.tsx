@@ -44,7 +44,23 @@ function SingleReview({ d }: { d: Draft }) {
       <div className="stack">
         <div className="line wrap">
           <Tag>{goals[goal]}</Tag>
-          {d.review && <Tag tone="good">已复盘</Tag>}
+          {d.review && (
+            <>
+              <Tag tone="good">已复盘</Tag>
+              <A className="link small" to={'/studio?tab=knowledge&entry=review:' + d.id}>
+                查看复盘知识
+              </A>
+            </>
+          )}
+          {d.citations?.map((r, n) => (
+            <A
+              key={r.id}
+              className="link small"
+              to={'/studio?tab=knowledge&entry=' + encodeURIComponent(r.id) + '&v=' + r.version}
+            >
+              {t('知识引用')} {n + 1} · v{r.version}
+            </A>
+          ))}
           <a className="link" href={d.url} target="_blank" rel="noreferrer">
             @{d.url?.split('/')[3]} ↗
           </a>

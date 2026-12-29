@@ -113,6 +113,7 @@ function NavMenu({ groups, active }: { groups: NavGroup[]; active: Destination }
 export function SectionNav({ section }: { section: Section }) {
   const [compact, setCompact] = useState(narrow.matches)
   const { title, direct, groups } = navigation[section]
+  const extra = compact ? direct.filter((link) => link.id === 'knowledge') : []
   const active = activePage(section, useLocation())
   useEffect(() => {
     const resize = () => setCompact(narrow.matches)
@@ -121,11 +122,17 @@ export function SectionNav({ section }: { section: Section }) {
   }, [])
   return (
     <nav className="section-nav" aria-label={t(title)}>
-      {direct.map((link) => (
-        <SectionLink key={link.to} link={link} active={active} />
-      ))}
+      {direct
+        .filter((link) => !extra.includes(link))
+        .map((link) => (
+          <SectionLink key={link.to} link={link} active={active} />
+        ))}
       {compact ? (
-        <NavMenu key={section} groups={groups} active={active} />
+        <NavMenu
+          key={section}
+          groups={extra.length ? [{ label: title, links: extra }, ...groups] : groups}
+          active={active}
+        />
       ) : (
         groups.map((group) => <NavMenu key={group.label} groups={[group]} active={active} />)
       )}

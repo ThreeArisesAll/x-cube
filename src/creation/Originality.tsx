@@ -1,16 +1,20 @@
 import { useState, useEffect } from 'react'
 import { ShieldCheck } from 'lucide-react'
-import { t, useApp, request, useJob } from '../core'
+import { A, t, useApp, request, useJob } from '../core'
 import { Button, Tag } from '../components/ui'
 import type { reviewOriginality } from '../../shared/originality'
 import { goals } from '../../shared/creator'
 import type { Draft } from '../../shared/types'
+import { citedEntries, entryPath } from '../../shared/knowledge'
+import { useKnowledge } from './KnowledgePicker'
 export function Originality({ draft: d, close }: { draft: Draft; close: () => void }) {
   const { act } = useApp()
   const [check, show] = useState<ReturnType<typeof reviewOriginality>>()
   const { busy, run, error } = useJob()
   const [copy, set] = useState('')
   const [point, note] = useState(d.brief?.angle || '')
+  const knowledge = useKnowledge(!!d.citations?.length)
+  const citations = knowledge.items ? citedEntries(knowledge.items, d.citations || [], d.brief?.goal) : []
   useEffect(() => {
     void run(async () => {
       const { check } = await request<{ check: ReturnType<typeof reviewOriginality> }>(
@@ -87,21 +91,60 @@ export function Originality({ draft: d, close }: { draft: Draft; close: () => vo
         <small className="good">{t('当前样本中没有明显重合的片段。')}</small>
       )}
       {check.experience && <p>{t('请确认文中第一人称经历确由你本人完成。')}</p>}
+      {!!d.citations?.length && (
+        <div className="stack-xs small">
+          <b>{t('核对知识引用')}</b>
+          {knowledge.error ? (
+            <Button size="sm" onClick={knowledge.reload}>
+              {t('重新加载')}
+            </Button>
+          ) : (
+            !knowledge.items && <span role="status">{t('加载中…')}</span>
+          )}
+          {citations.map(({ ref, item }, n) => (
+            <A
+              className={item ? 'link' : 'link warn'}
+              key={ref.id}
+              to={entryPath(ref.id) + '&v=' + ref.version}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {n + 1}. {item?.title || t('原引用已变化或不再适用，发布前请核对')} · v{ref.version} ↗
+            </A>
+          ))}
+          <small className="muted">
+            {t('数字或链接相同只表明原文中出现过，仍需核对单位、语境和有效期。')}
+          </small>
+        </div>
+      )}
       {!!check.facts.length && (
         <div className="stack-xs">
           <b>{t('请核对数字和链接')}</b>
-          {check.facts.map((f) => (
-            <div className="line wrap small" key={f.claim}>
-              <b>{f.claim}</b>
-              {f.source ? (
-                <a href={f.source} className="link" target="_blank" rel="noreferrer">
-                  {t('在参考帖中出现，核对出处')} ↗
-                </a>
-              ) : (
-                <span className="muted">{t('请补充依据')}</span>
-              )}
-            </div>
-          ))}
+          {check.facts.map((f) => {
+            const matches = citations.filter((c) => c.facts?.has(f.claim))
+            return (
+              <div className="line wrap small" key={f.claim}>
+                <b>{f.claim}</b>
+                {matches.map(({ ref, item }) => (
+                  <A
+                    className="link"
+                    key={ref.id}
+                    to={entryPath(ref.id) + '&v=' + ref.version}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {item?.title} · v{ref.version} ↗
+                  </A>
+                ))}
+                {f.source && (
+                  <a href={f.source} className="link" target="_blank" rel="noreferrer">
+                    {t('在参考帖中出现，核对出处')} ↗
+                  </a>
+                )}
+                {!f.source && !matches.length && <span className="muted">{t('请补充依据')}</span>}
+              </div>
+            )
+          })}
         </div>
       )}
       {high && (d.parts?.length || 0) > 1 && (
@@ -129,7 +172,7 @@ export function Originality({ draft: d, close }: { draft: Draft; close: () => vo
                   if (
                     await act(
                       'draft',
-                      { id: d.id, expected: d.updated, text: copy },
+                      { id: d.id, expected: d.updated, text: copy, assisted: true },
                       '已保留原稿并采用新版本',
                     )
                   )

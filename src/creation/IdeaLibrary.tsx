@@ -4,6 +4,7 @@ import { A, t, fmt, relative, useApp, useQuery, clock } from '../core'
 import { Box, Button, Segments, Tag } from '../components/ui'
 import { goals, goalFor } from '../../shared/creator'
 import type { Idea, Suggestion } from '../../shared/ideas'
+import { entryPath } from '../../shared/knowledge'
 import { dateKey, HOUR } from '../../shared/types'
 import { IdeaForm } from './IdeaForm'
 import { Images } from './MediaShelf'
@@ -58,6 +59,9 @@ export function IdeaLibrary() {
           {t('查看创作库')} · {w.ideas?.length || 0} ↓
         </a>
         <div className="actions">
+          <A className="link small" to="/studio?tab=knowledge">
+            个人知识库
+          </A>
           <Button size="sm" onClick={() => open({ kind: '素材' })}>
             添加素材
           </Button>
@@ -233,6 +237,9 @@ export function IdeaLibrary() {
                   </Button>
                   <A className="btn primary sm" to={'/studio?idea=' + i.id}>
                     带入起草
+                  </A>
+                  <A className="link small" to={entryPath('idea:' + i.id)}>
+                    整理为知识
                   </A>
                   {w.drafts.some((d) => d.brief?.ideaId === i.id) && (
                     <A className="link" to={'/drafts?idea=' + i.id}>

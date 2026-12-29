@@ -61,6 +61,7 @@ export function derive(u: UserData, body: unknown, at: number) {
     updated: at,
     group: uid(),
     mode: format + '版本',
+    citations: source.citations,
     status: '草稿',
     text: content,
     parts,

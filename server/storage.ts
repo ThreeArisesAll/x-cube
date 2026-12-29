@@ -80,7 +80,15 @@ export function isSystem(kind: string, id: string) {
   return kind === 'meta' ? !publicMeta.has(id) : !marketDocs.has(kind)
 }
 const privateKinds = new Set(['user', 'collectors', 'inbox', 'publish-events'])
-const keyedKinds = new Set(['studio-media', 'reader-history', 'publish-usage', 'tool-receipt', 'video-job'])
+const keyedKinds = new Set([
+  'studio-media',
+  'reader-history',
+  'publish-usage',
+  'tool-receipt',
+  'video-job',
+  'knowledge-entry',
+  'knowledge-revision',
+])
 export function isPrivate(kind: string) {
   return (
     privateKinds.has(kind) ||

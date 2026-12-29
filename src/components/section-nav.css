@@ -131,6 +131,16 @@
   .section-nav {
     --nav-gap: 14px;
   }
+}
+@media (min-width: 920px) and (max-width: 1280px) {
+  :root[lang='en'] .section-nav > a .full-label {
+    display: none;
+  }
+  :root[lang='en'] .section-nav > a .short-label {
+    display: inline;
+  }
+}
+@media (min-width: 920px) and (max-width: 1080px) {
   :root[lang='en'] .section-nav > a svg {
     display: none;
   }

@@ -6,6 +6,8 @@ import { readerReport, demandIdea } from '../shared/readers.ts'
 import { planItems } from '../shared/planner.ts'
 import { trialReport } from '../shared/trials.ts'
 import { scorecard } from '../shared/feedback.ts'
+import { unavailableReviews } from '../shared/knowledge.ts'
+import { library } from './knowledge.ts'
 import { writesStudio, studioAllowed, type KeyRight } from '../shared/interface.ts'
 import { user, save, get, put, hash, transaction, requireThat, postsFor } from './store.ts'
 import { trialFields, trialAction } from './trials.ts'
@@ -133,12 +135,15 @@ export function studioTool(uid: string, right: KeyRight, name: string, input: un
           })),
         (d) => d.text + ' ' + (d.topic || ''),
       )
-    case 'get_creator_profile':
+    case 'get_creator_profile': {
+      const adopted = trials.filter((t) => t.decision?.adopted)
+      const excluded = unavailableReviews(adopted.length ? library(u, now) : [])
       return {
         author,
         profile: u.creator ?? null,
-        strategies: trials.filter((t) => t.decision?.adopted).map((t) => t.decision?.lesson),
+        strategies: adopted.filter((t) => !excluded.has('trial:' + t.id)).map((t) => t.decision?.lesson),
       }
+    }
     case 'compare_drafts': {
       const row = u.drafts.find((d) => d.id === args.id)
       requireThat(row, '未找到本工作区的草稿')

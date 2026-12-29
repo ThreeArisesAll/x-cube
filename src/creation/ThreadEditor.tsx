@@ -33,6 +33,7 @@ const linkText = (text: string) =>
 export function ThreadEditor({ draft, close }: { draft: Draft; close: () => void }) {
   const { w, toast, reload } = useApp()
   const [parts, set] = useState(asSections(draft))
+  const [origin, markEdited] = useState<'manual' | 'split'>()
   const [quote, cite] = useState(draft.quote || '')
   const [media, attach] = useState<number | null>(null)
   const [showFilm, film] = useState(false)
@@ -72,7 +73,13 @@ export function ThreadEditor({ draft, close }: { draft: Draft; close: () => void
   const reindex = (i: number, j: number) => change(reorder(parts, i, j))
   const save = () =>
     run(async () => {
-      await request('action/draft', { id: draft.id, expected: draft.updated, parts, quote })
+      await request('action/draft', {
+        id: draft.id,
+        expected: draft.updated,
+        parts,
+        quote,
+        manualEdit: origin === 'manual',
+      })
       await reload()
       toast('已保存串推和配图')
       close()
@@ -100,7 +107,13 @@ export function ThreadEditor({ draft, close }: { draft: Draft; close: () => void
         )}
         <div className="between">
           <div className="actions">
-            <Button size="sm" onClick={() => change(splitSections(parts))}>
+            <Button
+              size="sm"
+              onClick={() => {
+                markEdited('split')
+                change(splitSections(parts))
+              }}
+            >
               <Scissors />
               {t('按 280 自动拆分')}
             </Button>
@@ -196,7 +209,10 @@ export function ThreadEditor({ draft, close }: { draft: Draft; close: () => void
                     value={s.text}
                     rows={4}
                     maxLength={30000}
-                    onChange={(e) => update(i, { text: e.target.value })}
+                    onChange={(e) => {
+                      if (!origin) markEdited('manual')
+                      update(i, { text: e.target.value })
+                    }}
                   />
                   <div className="actions">
                     <Button

@@ -223,6 +223,14 @@ export function editDraft(u: UserData, key: string, body: Record<string, unknown
       d.parts[0].text = change.text
     }
     d.firstText ??= d.versions?.at(-1) || d.text
+    d.editOrigins = [
+      body.assisted === true
+        ? ('assisted' as const)
+        : body.manualEdit === true
+          ? ('manual' as const)
+          : ('other' as const),
+      ...(d.editOrigins || []),
+    ].slice(0, 12)
     d.versions = [d.text, ...(d.versions || [])].slice(0, 12)
     d.text = change.text
   }

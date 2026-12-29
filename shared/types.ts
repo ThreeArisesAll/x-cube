@@ -70,6 +70,8 @@ export type Alert = {
   postIds?: string[]
 }
 export type Draft = {
+  citations?: import('./knowledge.ts').Reference[]
+  editOrigins?: ('manual' | 'assisted' | 'other')[]
   derivation?: import('./formats').Derivation
   brief?: import('./creator').Brief
   selected?: string

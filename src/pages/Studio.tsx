@@ -17,6 +17,8 @@ import { Engagement } from '../creation/Engagement'
 import { Readers } from '../creation/Readers'
 import { Planner } from '../creation/Planner'
 import { IdeaLibrary } from '../creation/IdeaLibrary'
+import { KnowledgePicker, useKnowledge } from '../creation/KnowledgePicker'
+import { citedEntries, unavailableReviews, type Reference } from '../../shared/knowledge'
 import { Images } from '../creation/MediaShelf'
 import type { Suggestion } from '../../shared/ideas'
 import { DraftCard } from '../creation/DraftCard'
@@ -30,6 +32,7 @@ import type { Brief } from '../../shared/creator'
 import './studio.css'
 import { structures as shapes } from '../../shared/types'
 const Versions = lazy(() => import('../creation/Versions').then((m) => ({ default: m.Versions })))
+const Knowledge = lazy(() => import('../creation/Knowledge').then((m) => ({ default: m.Knowledge })))
 const structures = ['自动选择', ...shapes]
 const lengths = ['短（80 字以内）', '中（120–260 字）', '长（300–600 字）']
 function Drafts() {
@@ -118,6 +121,10 @@ function Write() {
     mine = byAuthor(w.posts, authorOf(w)).filter(original)
   const formula = w.research!.cards[0]
   const source = useLocation()
+  const knowledge = useKnowledge()
+  const [chosenRefs, setRefs] = useState<Reference[]>(() =>
+    source.state?.workspace === w.me.id && source.state?.knowledge ? [source.state.knowledge] : [],
+  )
   const { related } = w.research!.writing!
   const idea = typeof source.state?.idea === 'string' ? source.state.idea : ''
   const pick: Suggestion | undefined = source.state?.pick
@@ -138,6 +145,9 @@ function Write() {
     ...(chosen ? [chosen.id, chosen.updated] : []),
     ...(source.state?.experiment ? [source.key] : []),
     ...(pick ? [pick.sources[0].id] : []),
+    ...(source.state?.knowledge && source.state?.workspace === w.me.id
+      ? ['knowledge', source.state.knowledge.id]
+      : []),
   ].join('.')
   const [text, set] = useWorkspace(draftKey, initial)
   const preferred = q.get('structure') || ref?.structure || '自动选择'
@@ -172,12 +182,22 @@ function Write() {
       .join('\n'),
   }
   const hint = useMemo(() => writingHint(w, brief.goal, Date.now()), [w, brief.goal])
+  const selectedEntries = useMemo(
+    () => citedEntries(knowledge.items || [], chosenRefs, brief.goal),
+    [knowledge.items, chosenRefs, brief.goal],
+  )
+  const citedTopic = selectedEntries.find(
+    (r) => r.item?.layer === 'material' || r.item?.layer === 'insight',
+  )?.item?.title
+  const excluded = useMemo(() => knowledge.items && unavailableReviews(knowledge.items), [knowledge.items])
   const lessons = [
     ...new Set(
       w.drafts
         .filter(
           (d) =>
             d.status === '已发布' &&
+            excluded &&
+            !excluded.has('review:' + d.id) &&
             d.brief?.goal === brief.goal &&
             d.review?.lesson &&
             d.publication?.handle.toLowerCase() === authorOf(w).toLowerCase(),
@@ -191,6 +211,8 @@ function Write() {
       ?.filter(
         (x) =>
           x.decision?.adopted &&
+          excluded &&
+          !excluded.has('trial:' + x.id) &&
           x.author.toLowerCase() === authorOf(w).toLowerCase() &&
           goalForTrial(x.metric) === brief.goal,
       )
@@ -200,8 +222,11 @@ function Write() {
   ]
   const write = async (manual = false) =>
     run(async () => {
+      if (selectedEntries.some((r) => !r.item)) throw Error(t('引用已变化或与目标不符，请先核对本次引用。'))
+      const citations = chosenRefs.length ? chosenRefs : undefined
       if (manual) {
         await request('action/draft-new', {
+          citations,
           text,
           source: ref?.id,
           brief,
@@ -210,7 +235,8 @@ function Write() {
       } else {
         const { drafts } = await request<{ drafts: Draft[] }>('generate', {
           op: 'write',
-          text: text.trim() || ref?.text || topic,
+          citations,
+          text: text.trim() || ref?.text || topic || citedTopic,
           brief,
           goal: goals[brief.goal],
           style: structure,
@@ -342,6 +368,21 @@ function Write() {
                 placeholder={t('写下你的观点、经历或参考素材…')}
               />
             </label>
+            {chosen?.notes &&
+              chosen.notes !== chosen.title &&
+              (text === chosen.notes || text === chosen.title) && (
+                <div className="between small">
+                  <span className="muted">
+                    {t('正文会随起草请求发送。只想引用摘录时，可先收起原笔记。')}
+                  </span>
+                  <Button
+                    size="sm"
+                    onClick={() => set(text === chosen.notes ? chosen.title : chosen.notes)}
+                  >
+                    {t(text === chosen.notes ? '仅保留选题标题' : '恢复原笔记')}
+                  </Button>
+                </div>
+              )}
             {w.ideas?.some((i) => i.kind === '素材' && i.notes) && (
               <label className="field">
                 {t('从素材库追加笔记')}
@@ -456,13 +497,21 @@ function Write() {
                 </div>
               </div>
             </details>
+            <KnowledgePicker
+              {...knowledge}
+              chosen={chosenRefs}
+              change={setRefs}
+              query={[brief.topic, brief.angle, text, brief.details].filter(Boolean).join(' ')}
+              goal={brief.goal}
+              ideaId={chosen?.id}
+            />
             <WriterSelect />
             <div className="actions">
               <Button
                 tone="primary"
                 size="big"
                 busy={busy}
-                disabled={!text.trim() && !ref}
+                disabled={!text.trim() && !ref && !citedTopic}
                 onClick={() => write()}
               >
                 <Sparkles />
@@ -479,7 +528,7 @@ function Write() {
             </div>
             {error && <div className="bad">{error}</div>}
             <div className="small muted">
-              {t('AI 起草会将正文、要求、参考帖和启用的文风样本发给所选服务，使用订阅额度。')}
+              {t('AI 起草会将正文、要求、参考帖、已选知识和启用的文风样本发给所选服务，使用订阅额度。')}
             </div>
           </div>
         </Box>
@@ -575,6 +624,10 @@ export default function Studio() {
         <Planner calendar={tab === 'calendar'} />
       ) : tab === 'ideas' ? (
         <IdeaLibrary />
+      ) : tab === 'knowledge' ? (
+        <Suspense fallback={t('加载中…')}>
+          <Knowledge />
+        </Suspense>
       ) : tab === 'voice' ? (
         <CreatorPage />
       ) : tab === 'tools' ? (
