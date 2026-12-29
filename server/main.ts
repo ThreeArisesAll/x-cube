@@ -42,6 +42,7 @@ import { collectReplies } from './feed/replies.ts'
 import { authRoutes } from './auth.ts'
 import { editorRoutes } from './editors.ts'
 import { knowledgeRoutes, resolveKnowledge } from './knowledge.ts'
+import { startTopics, topicRoutes } from './autoIdeas.ts'
 import { videoRoutes } from './videos.ts'
 import { resolve } from 'node:path'
 import { existsSync } from 'node:fs'
@@ -137,6 +138,7 @@ api.use((req, res, next) => {
 })
 api.use('/editors', editorRoutes())
 api.use('/knowledge', knowledgeRoutes())
+api.use('/auto-ideas', topicRoutes())
 api.use('/videos', videoRoutes())
 let collector: ReturnType<typeof startCollector>
 let publicFeed: ReturnType<typeof startPublicFeed>
@@ -551,9 +553,11 @@ app.get(pages, (req, res, next) => {
   res.set('Cache-Control', 'no-cache')
   next()
 })
+let closeDev: (() => Promise<void>) | undefined
 if (dev) {
   const { createServer } = await import('vite')
   const vite = await createServer({ server: { middlewareMode: true }, appType: 'mpa' })
+  closeDev = () => vite.close()
   app.use(vite.middlewares)
 } else {
   const dir = resolve('dist')
@@ -561,6 +565,7 @@ if (dev) {
   app.use(express.static(dir))
 }
 let stopPublisher: (() => void) | undefined
+let stopTopics: (() => void) | undefined
 const server = app.listen(port, '127.0.0.1', () => {
   markRunning(dataDir, port)
   stateUpdates()
@@ -569,14 +574,17 @@ const server = app.listen(port, '127.0.0.1', () => {
   collector = startCollector()
   publicFeed = startPublicFeed()
   stopPublisher = startPublisher()
+  stopTopics = startTopics()
   console.log(appName + ' · 本机工作区 ' + origin + '/zh-CN')
 })
 function stop() {
+  stopTopics?.()
   stopPublisher?.()
   collector?.close()
   publicFeed?.close()
   closeInboxes()
   server.close()
+  void closeDev?.()
 }
 process.once('SIGTERM', stop)
 process.once('SIGINT', stop)

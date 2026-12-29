@@ -57,8 +57,11 @@ export async function preloadDay(signal: AbortSignal) {
   const at = get<number>('meta', 'dataAt')
   if (!at) return
   const span = get<{ mode: string }>('meta', 'ranking-policy')?.mode === 'auto' ? 7 * DAY : DAY
+  await preloadWindow(at, span, signal)
+}
+export async function preloadWindow(at: number, span: number, signal?: AbortSignal) {
   for (let from = at; from >= at - span; from -= HOUR) {
-    if (signal.aborted || (index && index.since <= at - span)) return
+    if (signal?.aborted || (index && index.since <= at - span)) return
     loadWindow(from, at)
     await setImmediate()
   }

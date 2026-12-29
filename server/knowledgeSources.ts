@@ -53,7 +53,13 @@ export function knowledgeSources(u: UserData, now: number) {
           links: i.links,
           role: reader ? '读者提问' : '个人笔记',
         },
-        { label: reader ? '读者需求' : i.kind, idea: i.id, title: i.title, links: i.links, quote: notes },
+        {
+          label: i.auto ? 'AI 选题' : reader ? '读者需求' : i.kind,
+          idea: i.id,
+          title: i.title,
+          links: i.links,
+          quote: notes,
+        },
       ),
     )
   }

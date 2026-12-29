@@ -817,3 +817,57 @@ test('知识仅可在所属工作区保存、确认和引用，重启后可查�
   )
   assert.deepEqual((await call('writing-view')).v.drafts[0].citations, [ref])
 })
+
+test('定时选题要求本工作区登录，配置能持久化且异步回执和个人设置不会跨工作区', async () => {
+  cookie = ''
+  assert.equal((await call('auto-ideas')).s, 401)
+  await call('connect', { open: true })
+  const first = cookie
+  const headers = { 'x-workspace': (await call('personal')).v.me.id }
+  const api = 'auto-ideas'
+  const read = async () => (await call(api, undefined, headers)).v
+  assert.equal((await call(api)).s, 400)
+  const initial = await read()
+  assert.equal(initial.plan.enabled, false)
+  assert.equal(initial.missingProfile, true)
+  const settings = {
+    version: 0,
+    plan: { ...initial.plan, enabled: true, time: '00:01', channels: ['insight'] },
+  }
+  assert.equal((await call(api, settings, headers)).s, 400)
+  assert.equal(
+    (await call('action/creator', { version: 0, positioning: '设备测评', audience: '维修人员' }, headers))
+      .s,
+    200,
+  )
+  for (const change of [
+    { limit: 0 },
+    { minimum: 101 },
+    { channels: [] },
+    { channels: ['reader', 'reader'] },
+    { time: '29:55' },
+  ]) {
+    assert.equal((await call(api, { ...settings, plan: { ...settings.plan, ...change } }, headers)).s, 400)
+  }
+  assert.equal((await call(api, settings, { ...headers, origin: 'https://untrusted.example' })).s, 403)
+  assert.equal((await call(api, settings, headers)).s, 200)
+  assert.equal((await call(api, settings, headers)).s, 400)
+  assert.equal((await call(api + '/run', { version: 1 }, headers)).s, 202)
+  const state = await read()
+  assert.equal(state.runs[0].status, 'empty')
+  assert.equal(state.runs[0].counts.insight, 0)
+  assert(!JSON.stringify((await call('public')).v).includes(state.runs[0].id))
+  cookie = ''
+  await call('connect', { open: true })
+  const second = { 'x-workspace': (await call('personal')).v.me.id }
+  assert.equal((await call(api, undefined, headers)).s, 409)
+  assert.equal((await call(api + '/run', { version: 1 }, headers)).s, 409)
+  assert.equal((await call(api, undefined, second)).v.plan.enabled, false)
+  cookie = first
+  service.kill()
+  await once(service, 'exit')
+  await start()
+  const after = await read()
+  assert.deepEqual(after.plan, settings.plan)
+  assert.deepEqual(after.runs, state.runs)
+})

@@ -1,0 +1,98 @@
+.topic-auto .box-head > .line {
+  flex-basis: min(350px, 100%);
+}
+.topic-auto .box-head .small,
+.topic-auto .actions {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+.topic-plan-fields {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.topics-modal .writer-choice {
+  flex-wrap: wrap;
+}
+.topics-modal .writer-choice select {
+  max-width: 100%;
+}
+.topic-channels {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.topic-channels legend {
+  padding: 0 0 8px;
+  font-weight: 600;
+}
+.topic-channels label {
+  display: grid;
+  grid-template-columns: auto minmax(82px, auto) 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 9px;
+  border: 1px solid transparent;
+  border-top-color: var(--faint);
+  cursor: pointer;
+}
+.topic-channels input {
+  accent-color: var(--accent);
+}
+.topic-channels label:has(input:focus-visible),
+.topics-modal label:has(input[type='checkbox']:focus-visible) {
+  background: var(--soft);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.topic-channels label:hover {
+  background: var(--bg);
+}
+.topic-run {
+  border-top: 1px solid var(--faint);
+  padding: 10px 0 4px;
+}
+.topic-result {
+  text-wrap: balance;
+  font-variant-numeric: tabular-nums;
+}
+.topics-modal .topic-save {
+  position: sticky;
+  bottom: 0;
+  padding: 10px 0 5px;
+  border-top: 1px solid var(--border);
+  background: var(--paper);
+}
+.topic-auto summary svg {
+  vertical-align: text-bottom;
+}
+.topic-evidence > div {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.topic-auto details[open] {
+  max-height: 310px;
+  overflow-y: auto;
+}
+@media (max-width: 740px) {
+  .topic-plan-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .topic-channels label {
+    grid-template-columns: auto 1fr;
+    row-gap: 3px;
+    min-height: 44px;
+  }
+  .topic-channels label span {
+    grid-column: 2;
+  }
+  .topic-auto .btn {
+    min-height: 40px;
+  }
+  .topics-modal .writer-choice {
+    width: 100%;
+  }
+  .topics-modal .writer-choice select {
+    flex: 1 1 210px;
+  }
+}

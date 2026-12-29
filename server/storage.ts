@@ -79,7 +79,7 @@ const publicMeta = new Set(['dataAt', 'revision', 'radar-copy', 'boardCutoff', '
 export function isSystem(kind: string, id: string) {
   return kind === 'meta' ? !publicMeta.has(id) : !marketDocs.has(kind)
 }
-const privateKinds = new Set(['user', 'collectors', 'inbox', 'publish-events'])
+const privateKinds = new Set(['user', 'collectors', 'inbox', 'publish-events', 'auto-ideas'])
 const keyedKinds = new Set([
   'studio-media',
   'reader-history',

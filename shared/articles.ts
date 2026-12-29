@@ -16,6 +16,7 @@ function closeTitle(a: string, b: string) {
     large = Math.max(a.length, b.length)
   return small >= 8 && (2 * small) / (small + large) >= 0.86 && diceCoefficient(a, b) >= 0.86
 }
+export const sameHeadline = (a: string, b: string) => closeTitle(clean(a), clean(b))
 
 type Body = { text: string; counts?: Map<string, number> }
 // dice-coefficient scans the other array for every bigram. Reuse the same

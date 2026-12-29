@@ -4,10 +4,12 @@ import { A, t, fmt, relative, useApp, useQuery, clock } from '../core'
 import { Box, Button, Segments, Tag } from '../components/ui'
 import { goals, goalFor } from '../../shared/creator'
 import type { Idea, Suggestion } from '../../shared/ideas'
+import { ideaChannels } from '../../shared/autoIdeas'
 import { entryPath } from '../../shared/knowledge'
 import { dateKey, HOUR } from '../../shared/types'
 import { IdeaForm } from './IdeaForm'
 import { Images } from './MediaShelf'
+import { AutoEvidence, AutoIdeas } from './AutoIdeas'
 
 export function IdeaLibrary() {
   const { w } = useApp()
@@ -20,11 +22,13 @@ export function IdeaLibrary() {
   const [kind, filter] = useState('全部')
   const [sort, order] = useState('优先级')
   const goal = goalFor(q.get('goal') || w.prefs.goal)
+  const batch = q.get('batch')
   const suggestions = w.suggestions || []
   const rows = (w.ideas || [])
     .filter(
       (i) =>
-        (kind === '全部' || kind === i.kind) &&
+        (!batch || i.auto?.run === batch) &&
+        (kind === '全部' || kind === i.kind || (kind === 'AI 选题' && !!i.auto)) &&
         [i.title, i.angle, i.topic, i.notes, i.links.join(' ')]
           .join(' ')
           .toLowerCase()
@@ -32,11 +36,13 @@ export function IdeaLibrary() {
     )
     .sort(
       (a, b) =>
-        (sort === '优先级'
-          ? '高中低'.indexOf(a.priority) - '高中低'.indexOf(b.priority)
-          : sort === '计划时间'
-            ? (a.due ?? Infinity) - (b.due ?? Infinity)
-            : 0) || b.updated - a.updated,
+        (sort === 'AI 评分'
+          ? (b.auto?.score || 0) - (a.auto?.score || 0)
+          : sort === '优先级'
+            ? '高中低'.indexOf(a.priority) - '高中低'.indexOf(b.priority)
+            : sort === '计划时间'
+              ? (a.due ?? Infinity) - (b.due ?? Infinity)
+              : 0) || b.updated - a.updated,
     )
   function candidate(s: Suggestion) {
     const m = w.ideas?.find((i) => i.id === s.materialId)
@@ -71,6 +77,7 @@ export function IdeaLibrary() {
           </Button>
         </div>
       </div>
+      <AutoIdeas />
       <Box
         title="今日选题"
         icon={Compass}
@@ -187,7 +194,22 @@ export function IdeaLibrary() {
       <Box title="创作库" id="library" icon={BookMarked}>
         <div className="stack">
           <div className="between">
-            <Segments items={{ 全部: '全部', 选题: '选题', 素材: '素材' }} value={kind} onChange={filter} />
+            {batch ? (
+              <div className="line wrap">
+                <Tag>
+                  {t('本批 AI 选题')} · {rows.length}
+                </Tag>
+                <A className="link small" to="/studio?tab=ideas#library">
+                  查看全部选题
+                </A>
+              </div>
+            ) : (
+              <Segments
+                items={{ 全部: '全部', 选题: '选题', 素材: '素材', 'AI 选题': 'AI 选题' }}
+                value={kind}
+                onChange={filter}
+              />
+            )}
             <div className="line studio-search">
               <input
                 type="search"
@@ -196,7 +218,7 @@ export function IdeaLibrary() {
                 placeholder={t('搜索选题、笔记或来源')}
               />
               <select aria-label={t('排序')} value={sort} onChange={(e) => order(e.target.value)}>
-                {['优先级', '最近编辑', '计划时间'].map((v) => (
+                {['优先级', 'AI 评分', '最近编辑', '计划时间'].map((v) => (
                   <option value={v} key={v}>
                     {t(v)}
                   </option>
@@ -210,6 +232,16 @@ export function IdeaLibrary() {
               <div className="inset stack-sm" key={i.id}>
                 <div className="line wrap">
                   <Tag>{i.kind}</Tag>
+                  {i.auto && (
+                    <>
+                      <Tag tone="good">
+                        AI · {i.auto.score} {t('分')}
+                      </Tag>
+                      <span className="small muted">
+                        {[...new Set(i.auto.origins.map((o) => t(ideaChannels[o.kind])))].join(' · ')}
+                      </span>
+                    </>
+                  )}
                   {i.kind === '选题' && (
                     <>
                       <Tag>{i.stage}</Tag>
@@ -220,7 +252,8 @@ export function IdeaLibrary() {
                 </div>
                 <b>{i.title}</b>
                 {i.angle && <p>{i.angle}</p>}
-                {i.notes && <p className="clamp muted">{i.notes}</p>}
+                {i.notes && !i.auto && <p className="clamp muted">{i.notes}</p>}
+                <AutoEvidence idea={i} />
                 <Images ids={i.images} />
                 {!!i.links.length && (
                   <div className="line wrap">

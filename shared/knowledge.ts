@@ -217,6 +217,7 @@ export function recommendations(
   goal: Goal,
   ideaId?: string,
   selected: Reference[] = [],
+  origins: Reference[] = [],
 ) {
   const picked = new Set(selected.map((r) => r.id))
   const chosen = items.filter(
@@ -230,6 +231,8 @@ export function recommendations(
   const hits = matchKnowledge(items, words, goal, ideaId)
     .filter((h) => !picked.has(h.item.id))
     .map((h) => {
+      if (origins.some((r) => r.id === h.item.id && r.version === h.item.version))
+        return { ...h, reason: '本次选题的依据', rank: h.rank + 250 }
       if (supports.has(h.item.id)) return { ...h, reason: '已选判断的依据', rank: h.rank + 200 }
       if (h.item.evidence.some((e) => picked.has(e.id)))
         return { ...h, reason: '引用了所选素材', rank: h.rank + 100 }

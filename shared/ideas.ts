@@ -7,6 +7,7 @@ import { promotional, topicOf, topics, examplesByAuthor } from './radar.ts'
 
 export const ideaStages = ['灵感', '待研究', '待创作'] as const
 export type Idea = {
+  auto?: import('./autoIdeas.ts').AutoTopic
   id: string
   title: string
   topic: string
@@ -165,7 +166,7 @@ function pitch(name: string, examples: Post[], goal: Goal, material?: Idea) {
   }
 }
 // Rank only local observations. Questions are a proxy for a useful discussion, never a lead count.
-export function recommend(w: Scope, pool: Post[], own: Post[], goal: Goal): Suggestion[] {
+export function recommend(w: Scope, pool: Post[], own: Post[], goal: Goal, limit = 8): Suggestion[] {
   const at = w.dataAt,
     handle = authorOf(w)
   const mine = own.filter((p) => same(p.handle, handle) && recent(p, at))
@@ -283,5 +284,5 @@ export function recommend(w: Scope, pool: Post[], own: Post[], goal: Goal): Sugg
   }
   return out
     .sort((a, b) => b.score - a.score || b.latest - a.latest || a.topic.localeCompare(b.topic))
-    .slice(0, 8)
+    .slice(0, limit)
 }

@@ -74,13 +74,23 @@ export function KnowledgePicker({
   const [search, set] = useState('')
   const [all, browse] = useState(false)
   const [limit, more] = useState(30)
+  const { w, toast } = useApp()
+  const auto = w.ideas?.find((i) => i.id === ideaId)?.auto
   const term = useDeferredValue(search.trim())
   const topic = useDeferredValue(query)
   const options = useMemo(() => {
     if (!items) return []
-    if (!all && !term) return recommendations(items, topic, goal, ideaId, chosen)
+    if (!all && !term)
+      return recommendations(
+        items,
+        topic,
+        goal,
+        ideaId,
+        chosen,
+        auto?.origins.flatMap((o) => o.knowledge || []),
+      )
     return matchKnowledge(items, term, goal).filter((h) => !term || h.rank > 0)
-  }, [items, all, topic, term, goal, ideaId, chosen])
+  }, [items, all, topic, term, goal, ideaId, chosen, auto])
   const relevant = items?.filter((i) => ready(i) && (!i.goal || i.goal === goal)) || []
   const pending = useMemo(
     () =>
@@ -95,7 +105,6 @@ export function KnowledgePicker({
   const selected = resolved.flatMap((r) => r.item || [])
   const context = knowledgeContext(selected)
   const available = options.filter((o) => !chosen.some((c) => c.id === o.item.id))
-  const { toast } = useApp()
   function toggle(item: KnowledgeItem) {
     if (chosen.some((r) => r.id === item.id)) return change(chosen.filter((r) => r.id !== item.id))
     if (chosen.length >= maxSelections) return toast(message('最多选用 {0} 条知识', maxSelections))
